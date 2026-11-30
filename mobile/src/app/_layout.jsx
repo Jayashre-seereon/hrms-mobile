@@ -10,6 +10,7 @@ import { isMasterAdmin } from '@/lib/access';
 import { usePrefs } from '@/lib/prefs';
 import { queryClient } from '@/lib/queryClient';
 import { useSession } from '@/store/session';
+import { AppDialog } from '@/ui/AppDialog';
 import { useColors, useScheme } from '@/ui/theme';
 SplashScreen.preventAutoHideAsync();
 /** Navigation chrome in the brand / company colours (web theme). */
@@ -56,6 +57,8 @@ export default function RootLayout() {
               <Stack.Screen name="(app)" />
             </Stack.Protected>
           </Stack>
+          {/* Web preview only: Alert.alert as an in-app dialog (see lib/webAlert). */}
+          <AppDialog />
         </ThemeProvider>
       </QueryClientProvider>
     </SafeAreaProvider>
