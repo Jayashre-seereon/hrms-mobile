@@ -3,6 +3,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter } from 'expo-router';
 import { Alert, Pressable, RefreshControl, Text, View } from 'react-native';
 import { getMyPunches, getTodayStatus, punchIn, punchOut } from '@/api/attendance';
+import { ShiftNotes } from '@/features/self/AttendanceExtras';
+import { LinkText } from '@/features/self/parts';
 import { errorMessage } from '@/lib/api';
 import { Button, Card, ErrorText, Loading, Muted, Screen, Title } from '@/ui/components';
 import { fmtDate, fmtTime } from '@/ui/format';
@@ -61,6 +63,7 @@ export default function AttendanceScreen() {
               {punchedIn ? `Punched in at ${fmtTime(t?.active_punch?.in_time)}` : 'Not punched in'}
               {locked ? ' · Month locked' : ''}
             </Muted>
+            <ShiftNotes today={t} />
             <View style={{ alignSelf: 'stretch' }}>
               {punchedIn ? (
                 <Button
@@ -106,6 +109,10 @@ export default function AttendanceScreen() {
       </View>
 
       <Text style={{ fontSize: 16, fontWeight: '600', color: c.text }}>This month</Text>
+      <LinkText
+        label="Punch log, biometric punch and CSV / PDF export →"
+        onPress={() => router.push('/attendance/punches')}
+      />
       {punches.isLoading ? (
         <Loading />
       ) : punches.error ? (

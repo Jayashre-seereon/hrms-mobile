@@ -19,7 +19,7 @@ import {
   transferableEmployees,
   transferDestinations,
   useGroupTransfers,
-} from './group-transfer-data';
+} from '@/web/features/platform/data/group-transfer-data';
 
 const DISPOSITIONS = [
   { value: 'return', label: 'Return to source org' },

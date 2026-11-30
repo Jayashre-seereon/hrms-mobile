@@ -40,42 +40,45 @@ export default function NewCompOffScreen() {
       submitCompOffRedemption({ from_date: from, to_date: to, half_day: half && from === to, reason: reason.trim() }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['attendance', 'comp-off'] });
-      Alert.alert('Comp-off', 'Comp-off redemption submitted');
+      Alert.alert('Comp-off', 'Comp-off redemption submitted to your HOD');
       router.back();
     },
   });
   const problem =
     from && to && days === 0
-      ? 'Pick working days (the range is empty or reversed).'
+      ? 'The range has no working day.'
       : days > free
-        ? `You can redeem at most ${free} day(s).`
+        ? `${days} day(s) exceeds available balance${onHold ? ` (${onHold} on hold)` : ''}.`
         : '';
   const valid = from && to && days > 0 && days <= free && reason.trim();
   return (
     <Page>
       <Header title="Redeem comp-off" />
       <Card style={{ gap: 16 }}>
-        <Muted>Available to redeem: {free} day(s)</Muted>
+        <Muted>
+          Routed to your HOD for approval. You have {free} day(s) available
+          {onHold ? ` (${onHold} on hold in pending requests)` : ''}.
+        </Muted>
         <DateField
-          label="From"
+          label="From *"
           value={from}
           onChange={(v) => {
             setFrom(v);
             if (!to || to < v) setTo(v);
           }}
         />
-        <DateField label="To" value={to} onChange={setTo} />
+        <DateField label="To *" value={to} onChange={setTo} />
         {from && to && from === to ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-            <Text style={{ color: c.text, fontWeight: '600' }}>Half day</Text>
+            <Text style={{ color: c.text, fontWeight: '600' }}>Half day (0.5)</Text>
             <Switch value={half} onValueChange={setHalf} />
           </View>
         ) : null}
-        {from && to ? <Muted>{days} day(s) will be redeemed</Muted> : null}
-        <Field label="Reason" value={reason} onChangeText={setReason} placeholder="Reason" />
+        {from && to ? <Muted>{days} working day(s)</Muted> : null}
+        <Field label="Reason *" value={reason} onChangeText={setReason} placeholder="Reason" />
         {problem ? <ErrorText>{problem}</ErrorText> : null}
         {save.error ? <ErrorText>{errorMessage(save.error, 'Could not submit the redemption.')}</ErrorText> : null}
-        <Button title="Submit" onPress={() => save.mutate()} loading={save.isPending} disabled={!valid} />
+        <Button title="Submit request" onPress={() => save.mutate()} loading={save.isPending} disabled={!valid} />
       </Card>
     </Page>
   );

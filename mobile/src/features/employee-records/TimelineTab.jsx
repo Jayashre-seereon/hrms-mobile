@@ -1,19 +1,20 @@
 import { Text, View } from 'react-native';
 import { Card, Muted } from '@/ui/components';
 import { useColors } from '@/ui/theme';
+import NoServerData from './NoServerData';
 import { Heading } from './parts';
 
-/** Web "Timeline" tab: the server's timeline when it has one, otherwise the profile's. */
+/** Web "Timeline" tab: the server's timeline. */
 export default function TimelineTab({ record }) {
   const c = useColors();
-  const { merged, p } = record;
-  const rows = Array.isArray(merged.timeline) && merged.timeline.length > 0 ? merged.timeline : p.timeline;
+  const { merged } = record;
+  const rows = Array.isArray(merged.timeline) ? merged.timeline : [];
+  if (!rows.length) return <NoServerData what="timeline" />;
   const dot = { promotion: c.primary, award: c.gold, warning: c.danger };
   return (
     <>
       <Heading>Employment Timeline</Heading>
       <Card style={{ gap: 0 }}>
-        {rows.length === 0 ? <Muted>No events on record.</Muted> : null}
         {rows.map((t, i) => (
           <View key={i} style={{ flexDirection: 'row', gap: 12 }}>
             <View style={{ alignItems: 'center', width: 12 }}>

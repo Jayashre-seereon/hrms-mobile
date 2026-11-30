@@ -1,4 +1,4 @@
-/** The server-backed sections of the web record's "Profile" and "Job & Org" tabs, with the web's fallbacks. */
+/** The web record's "Profile" and "Job & Org" sections. Only what the server holds; anything else shows "—". */
 import { Muted, Row } from '@/ui/components';
 import { fmtDate } from '@/ui/format';
 import { Section } from './parts';
@@ -17,13 +17,13 @@ function ListRows({ rows, empty, render }) {
 }
 
 export function ProfileDetails({ record }) {
-  const { merged: e, p, workEmail, phone } = record;
+  const { merged: e, workEmail, phone } = record;
   return (
     <>
       <Section title="Personal Information">
-        <Row label="Date of birth" value={dt(e.date_of_birth || p.personal.dob)} />
-        <Row label="Gender" value={e.gender || p.personal.gender} />
-        <Row label="Personal email" value={e.personal_email || p.personal.personalEmail} />
+        <Row label="Date of birth" value={dt(e.date_of_birth)} />
+        <Row label="Gender" value={e.gender} />
+        <Row label="Personal email" value={e.personal_email} />
         <Row label="Work email" value={workEmail} />
         <Row label="Phone" value={phone} />
         <Row label="Marital status" value={e.marital_status} />
@@ -71,7 +71,7 @@ export function ProfileDetails({ record }) {
 }
 
 export function EmploymentDetails({ record }) {
-  const { merged: e, p, employee, companyName, branchName, dept, role, doj, grade, wageType, status } = record;
+  const { merged: e, employee, companyName, branchName, dept, role, doj, grade, wageType, status } = record;
   const probation = record.probationMonths;
   return (
     <Section title="Employment Details">
@@ -84,10 +84,10 @@ export function EmploymentDetails({ record }) {
       <Row label="Department" value={dept} />
       <Row label="Designation" value={role} />
       <Row label="Date of joining" value={dt(doj)} />
-      <Row label="Confirmation date" value={p.job.confirmationDate} />
-      <Row label="Employment type" value={e.employment_type || p.job.employmentType} />
+      <Row label="Confirmation date" value={dt(e.confirmation_date)} />
+      <Row label="Employment type" value={e.employment_type} />
       <Row label="Role (access)" value={e.role} />
-      <Row label="Reporting manager" value={e.manager_name || p.job.reportingManager} />
+      <Row label="Reporting manager" value={e.manager_name} />
       <Row label="HR" value={e.hr_partner_name} />
       <Row label="Shift" value={e.shift_name} />
       <Row label="Work location" value={WORK_MODE[e.work_mode] || e.work_mode} />
@@ -102,14 +102,13 @@ export function EmploymentDetails({ record }) {
 }
 
 export function StatutoryDetails({ record }) {
-  const { merged: e, p } = record;
-  const st = p.payroll.statutory;
+  const { merged: e } = record;
   return (
     <Section title="Statutory & Banking Details">
-      <Row label="PAN" value={e.pan_number || st.pan} />
-      <Row label="Aadhaar" value={masked(e.aadhaar_number || st.aadhaar)} />
-      <Row label="UAN" value={e.uan_number || st.uan} />
-      <Row label="ESIC" value={e.esic_number || st.esiNo} />
+      <Row label="PAN" value={e.pan_number} />
+      <Row label="Aadhaar" value={masked(e.aadhaar_number)} />
+      <Row label="UAN" value={e.uan_number} />
+      <Row label="ESIC" value={e.esic_number} />
       <Row label="Pension scheme" value={e.pension_scheme} />
       <Row label="Nominee" value={e.nominee_name} />
       <Row label="Family details" value={e.family_details} />

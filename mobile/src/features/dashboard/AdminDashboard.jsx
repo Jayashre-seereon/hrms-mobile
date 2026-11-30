@@ -91,10 +91,9 @@ export default function AdminDashboard({ home = false }) {
   const opens = (path) => canOpen(webRole, path);
   const samples = useDashboardSamples();
   // Each card loads on its own and only when its module is on for the company (web: permitted_modules) — no 403s.
-  const showEmployees = hasModule('employee') && opens('/org/employees');
-  const showAttendance = hasModule('attendance') && opens('/org/attendance');
-  const showLeaveTile = hasModule('attendance') && opens('/org/leave');
-  const showPayroll = hasModule('payroll') && opens('/org/finance');
+  const showEmployees = hasModule('employee');
+  const showAttendance = hasModule('attendance');
+  const showPayroll = hasModule('payroll');
   const showGrievances = !isSuperAdmin && hasModule('helpdesk');
   const showHolidays = hasModule('attendance', 'leave');
   const people = useQuery({
@@ -235,7 +234,7 @@ export default function AdminDashboard({ home = false }) {
                 onPress={() => router.push('/admin/attendance')}
               />
             ) : null}
-            {showLeaveTile ? (
+            {showAttendance ? (
               <StatTile
                 icon="airplane-outline"
                 label="On Leave Today"
@@ -381,6 +380,15 @@ export default function AdminDashboard({ home = false }) {
             </>
           ) : null}
 
+          {isOrgMode ? null : (
+            <Panel>
+              <Text style={{ color: c.text, fontWeight: '800' }}>Sample data — not from your server</Text>
+              <Muted>
+                The charts, compliance status, pending approvals, resignations and announcements use the same sample
+                data as the web. The cards above come from your server.
+              </Muted>
+            </Panel>
+          )}
           {isOrgMode ? null : <DashboardCharts role={webRole} data={samples} />}
 
           {!isOrgMode && opens('/org/compliance') ? (

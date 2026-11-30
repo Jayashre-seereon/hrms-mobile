@@ -1,18 +1,15 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
-import AttendanceTab from '@/features/employee-records/AttendanceTab';
 import CasesTab from '@/features/employee-records/CasesTab';
 import { EmploymentDetails, StatutoryDetails } from '@/features/employee-records/details';
 import DocumentsTab from '@/features/employee-records/DocumentsTab';
 import GroupTransfers from '@/features/employee-records/GroupTransfers';
 import HierarchyTab from '@/features/employee-records/HierarchyTab';
 import ManagerAssignment from '@/features/employee-records/ManagerAssignment';
-import PayrollTab from '@/features/employee-records/PayrollTab';
-import PerformanceTab from '@/features/employee-records/PerformanceTab';
+import NoServerData from '@/features/employee-records/NoServerData';
 import { RECORD_TABS, useEmployeeRecord } from '@/features/employee-records/record';
 import TimelineTab from '@/features/employee-records/TimelineTab';
-import TrainingTab from '@/features/employee-records/TrainingTab';
 import WorkConfigCard from '@/features/employee-records/WorkConfigCard';
 import { errorMessage } from '@/lib/api';
 import { useAccess } from '@/lib/access';
@@ -25,19 +22,29 @@ function TabBody({ tab, id, record }) {
   const { employee } = record;
   switch (tab) {
     case 'hierarchy':
-      return <HierarchyTab employee={employee} />;
+      return (
+        <>
+          <Muted>Sample organisation chart. For the real manager use Reporting lines on the Profile tab.</Muted>
+          <HierarchyTab employee={employee} />
+        </>
+      );
     case 'payroll':
-      return <PayrollTab record={record} />;
+      return <NoServerData what="salary breakdown or payslip history" />;
     case 'attendance':
-      return <AttendanceTab record={record} />;
+      return <NoServerData what="attendance or leave summary" />;
     case 'performance':
-      return <PerformanceTab record={record} />;
+      return <NoServerData what="performance records" />;
     case 'training':
-      return <TrainingTab record={record} />;
+      return <NoServerData what="training records" />;
     case 'documents':
       return <DocumentsTab id={id} record={record} />;
     case 'cases':
-      return <CasesTab empId={employee.id} />;
+      return (
+        <>
+          <Muted>Cases kept on the server are under Employees → Transfers, resignations, warnings & more.</Muted>
+          <CasesTab empId={employee.id} />
+        </>
+      );
     case 'timeline':
       return <TimelineTab record={record} />;
     default:
@@ -45,6 +52,7 @@ function TabBody({ tab, id, record }) {
         <>
           <EmploymentDetails record={record} />
           <ManagerAssignment employee={employee} />
+          <Muted>Employment configuration below is saved on this phone only; it is not on the server.</Muted>
           <WorkConfigCard empId={employee.id} branch={employee.branch} />
           <StatutoryDetails record={record} />
         </>

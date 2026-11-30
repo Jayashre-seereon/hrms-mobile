@@ -1,11 +1,11 @@
 /**
- * What the web's EmployeeDetail shows for one person: the server record (GET /employees/{id}) laid over the web's
- * profile store. Payroll, attendance, performance, training, assets and so on always come from that store, and a few
- * profile fields fall back to it when the server has no value — exactly as the web does.
+ * What the web's EmployeeDetail shows for one person, from the server record (GET /employees/{id}) only.
+ *
+ * Deliberately unlike the web: it fills missing details (PAN, Aadhaar, date of birth, salary, attendance, ratings …)
+ * with generated sample values. Those would read as this employee's real records, so mobile shows "—" instead.
  */
 import { useQuery } from '@tanstack/react-query';
 import { getEmployeeById } from '@/api/admin/employees';
-import { getEmployeeProfile, useDirectory } from '@/web/features/employees/data/employee-directory';
 import { inr } from '@/web/features/finance/data/finance-data';
 
 /** The web tab bar of an employee record. "profile" is the /admin/employees/[id] screen itself. */
@@ -38,12 +38,10 @@ const listRow = (e, id) => ({
 export function recordOf(id, data = {}) {
   const employee = listRow(data, id);
   const merged = { ...employee, ...data };
-  const p = getEmployeeProfile(employee.id);
-  const ctc = merged.ctc !== undefined && merged.ctc !== '' ? Number(merged.ctc) : p.payroll.ctc;
+  const ctc = merged.ctc !== undefined && merged.ctc !== null && merged.ctc !== '' ? Number(merged.ctc) : null;
   return {
     employee,
     merged,
-    p,
     fullName: [merged.first_name, merged.last_name].filter(Boolean).join(' ') || merged.name || 'Employee',
     workEmail: merged.work_email || merged.email || '',
     phone: merged.phone || '',
@@ -52,18 +50,17 @@ export function recordOf(id, data = {}) {
     branchName: merged.branch_name || merged.branch || '—',
     companyName: merged.company_name || '',
     status: merged.status || 'Active',
-    grade: merged.grade || p.job.grade,
-    wageType: merged.wage_type || p.job.wageType,
-    ctcDisplay: inr(ctc),
-    monthlyGrossDisplay: inr(Math.round(ctc / 12)),
-    doj: merged.date_of_joining || p.job.dateOfJoining,
-    probationMonths: merged.probation_months !== undefined ? merged.probation_months : p.job.probationMonths,
+    grade: merged.grade || '',
+    wageType: merged.wage_type || '',
+    ctcDisplay: ctc == null ? '—' : inr(ctc),
+    monthlyGrossDisplay: ctc == null ? '—' : inr(Math.round(ctc / 12)),
+    doj: merged.date_of_joining || null,
+    probationMonths: merged.probation_months,
   };
 }
 
-/** Loads the server record (same cache as the profile screen) and re-reads the store when the directory changes. */
+/** Loads the server record (same cache as the profile screen). */
 export function useEmployeeRecord(id) {
-  useDirectory();
   const query = useQuery({
     queryKey: ['admin', 'employee', id],
     queryFn: () => getEmployeeById(String(id)),

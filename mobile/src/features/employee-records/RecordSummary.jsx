@@ -1,12 +1,12 @@
-/** The web record's header chips and its four stat cards. */
+/** The web record's header chips and the stat cards the server has data for. */
 import { View } from 'react-native';
 import { Muted } from '@/ui/components';
+import { fmtDate } from '@/ui/format';
 import { Badge } from '@/ui/kit';
 import { StatGrid } from './parts';
 
 export default function RecordSummary({ record }) {
-  const { merged, p, workEmail, phone, branchName, companyName, dept, role, status, grade, wageType } = record;
-  const a = p.attendance;
+  const { merged, workEmail, phone, branchName, companyName, dept, role, status, grade, wageType, doj } = record;
   return (
     <>
       <View style={{ alignItems: 'center', gap: 6 }}>
@@ -17,7 +17,7 @@ export default function RecordSummary({ record }) {
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6 }}>
           <Badge label={`Emp ID: ${merged.employee_code || '—'}`} tone="warning" />
           <Badge label={status} />
-          {grade ? <Badge label={`Grade ${grade} · ${wageType}`} tone="muted" /> : null}
+          {grade ? <Badge label={[`Grade ${grade}`, wageType].filter(Boolean).join(' · ')} tone="muted" /> : null}
         </View>
       </View>
 
@@ -30,22 +30,10 @@ export default function RecordSummary({ record }) {
             hint: `${record.monthlyGrossDisplay} monthly gross`,
           },
           {
-            icon: 'time-outline',
-            label: 'Attendance (Jul)',
-            value: `${a.present} P · ${a.absent} A`,
-            hint: `${a.leave} leave · ${a.halfDays} half-day`,
-          },
-          {
-            icon: 'ribbon-outline',
-            label: 'Overall Rating',
-            value: p.performance.overallRating,
-            hint: `Next review ${p.performance.nextReview}`,
-          },
-          {
             icon: 'briefcase-outline',
             label: 'Tenure',
-            value: `Since ${p.job.dateOfJoining}`,
-            hint: p.job.employmentType,
+            value: doj ? `Since ${fmtDate(doj)}` : '—',
+            hint: merged.employment_type || undefined,
           },
         ]}
       />

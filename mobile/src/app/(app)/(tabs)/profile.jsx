@@ -7,6 +7,7 @@ import { deleteMyPhoto, parseApiError, uploadMyPhoto } from '@/api/profile';
 import { MyRecord } from '@/features/profile/MyRecord';
 import { Personalisation } from '@/features/profile/Personalisation';
 import { Security } from '@/features/profile/Security';
+import { RecordExtras } from '@/features/self/RecordExtras';
 import { errorMessage } from '@/lib/api';
 import { displayName, profileOf, useSession } from '@/store/session';
 import { Button, Muted, Screen } from '@/ui/components';
@@ -66,6 +67,7 @@ export default function ProfileScreen() {
       }
       retried.current = false;
       await refreshMe();
+      Alert.alert('Profile photo', action === 'remove' ? 'Profile picture removed' : 'Profile picture updated');
     },
     onError: (err) =>
       Alert.alert('Profile photo', parseApiError(err).fields.photo || errorMessage(err, 'Could not update the photo.')),
@@ -108,6 +110,11 @@ export default function ProfileScreen() {
             </View>
           ) : null}
         </View>
+        <Muted style={{ textAlign: 'center', fontSize: 12 }}>
+          Your record as maintained by HR, plus your own personalisation — photo or avatar, font, light / dark and
+          background. Other record changes go through your HR team.
+        </Muted>
+
         <Segments
           value={tab}
           onChange={setTab}
@@ -117,7 +124,12 @@ export default function ProfileScreen() {
             { value: 'appearance', label: 'Appearance' },
           ]}
         />
-        {tab === 'record' ? <MyRecord /> : null}
+        {tab === 'record' ? (
+          <>
+            <MyRecord />
+            {p.employee_id ? <RecordExtras /> : null}
+          </>
+        ) : null}
         {tab === 'security' ? <Security /> : null}
         {tab === 'appearance' ? <Personalisation /> : null}
         <Button title="Sign out" variant="outline" onPress={signOut} />

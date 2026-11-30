@@ -1,5 +1,5 @@
-// Copied from hrms-frontenddev/src/features/platform/data/group-transfer-data.js (imports rewritten).
-// That module is not in src/web yet: once scripts/sync-web-logic.js lists it, import it from @/web and delete this.
+/* eslint-disable */
+// Copied from hrms-frontenddev/src/features/platform/data/group-transfer-data.js by scripts/sync-web-logic.js. Do not edit here.
 import '@/web/setup';
 // ---------------------------------------------------------------------------
 // Inter-company employee transfer — moving an employee from one Organization
