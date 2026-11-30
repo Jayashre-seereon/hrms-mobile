@@ -54,7 +54,7 @@ export async function downloadAttachment(name, fallbackText = '') {
   const file = attachmentOf(name);
   try {
     if (file?.dataUrl) {
-      const binary = atob(file.dataUrl.slice(file.dataUrl.indexOf(',') + 1));
+      const binary = globalThis.atob(file.dataUrl.slice(file.dataUrl.indexOf(',') + 1));
       await saveBytes(Uint8Array.from(binary, (ch) => ch.charCodeAt(0)), name, file.type);
     } else {
       const text = fallbackText || `${name}\n\nDemo build: the original file was not captured on this device.`;

@@ -83,6 +83,10 @@ export default function HelpdeskScreen() {
             <MenuRow icon="people-outline" label="All Tickets" onPress={() => router.push('/helpdesk/all')} />
           </>
         ) : null}
+        <MenuRow icon="book-outline" label="Service Catalogue" onPress={() => router.push('/helpdesk/catalog')} />
+        {admin ? (
+          <MenuRow icon="settings-outline" label="Desk Settings" onPress={() => router.push('/helpdesk/settings')} />
+        ) : null}
       </Card>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
         <StatTile

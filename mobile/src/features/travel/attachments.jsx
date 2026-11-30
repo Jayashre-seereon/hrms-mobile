@@ -7,7 +7,7 @@ import { saveBytes, saveText } from '@/lib/files';
 import { Button, Muted } from '@/ui/components';
 import { Sheet } from '@/ui/Sheet';
 import { useColors } from '@/ui/theme';
-import { attachmentOf, attachmentStore, isImageName, isPdfName } from '@/web/lib/attachments';
+import { attachmentStore, isImageName, isPdfName } from '@/web/lib/attachments';
 
 // The web's attachment store (src/lib/attachments) with the phone's file picker instead of <input type="file">.
 const MAX_FILE_BYTES = 1.5 * 1024 * 1024; // files above this are kept by name only (as on the web)
@@ -59,11 +59,14 @@ export async function pickFiles({ type = '*/*', multiple = false } = {}) {
 const fmtSize = (b) =>
   b >= 1024 * 1024 ? `${(b / 1024 / 1024).toFixed(1)} MB` : b >= 1024 ? `${Math.round(b / 1024)} KB` : `${b} B`;
 
-const bytesOf = (dataUrl) => Uint8Array.from(atob(dataUrl.slice(dataUrl.indexOf(',') + 1)), (ch) => ch.charCodeAt(0));
+const bytesOf = (dataUrl) =>
+  Uint8Array.from(globalThis.atob(dataUrl.slice(dataUrl.indexOf(',') + 1)), (ch) => ch.charCodeAt(0));
+
+// A named hook so the React Compiler re-reads the file when the store changes.
+const useAttachments = () => attachmentStore.use();
 
 function Viewer({ name, context, onClose }) {
-  attachmentStore.use();
-  const file = attachmentOf(name);
+  const file = useAttachments()[name] ?? null;
   const image = Boolean(file?.dataUrl) && (isImageName(name) || file.type.startsWith('image/'));
   const pdf = Boolean(file?.dataUrl) && (isPdfName(name) || file.type === 'application/pdf');
   const download = async () => {

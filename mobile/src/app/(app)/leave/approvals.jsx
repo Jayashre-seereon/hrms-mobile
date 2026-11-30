@@ -1,11 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Modal, StyleSheet, Text, TextInput, View } from 'react-native';
 import { decideLeaveApproval, listLeaveApprovals } from '@/api/leave';
+import { useOrgPage } from '@/features/ops/access';
 import { errorMessage } from '@/lib/api';
-import { Button, ErrorText, Muted } from '@/ui/components';
+import { Button, Card, ErrorText, Muted } from '@/ui/components';
 import { fmtDate } from '@/ui/format';
-import { Badge, Header, ItemCard, QueryList, Segments } from '@/ui/kit';
+import { Badge, Header, ItemCard, MenuRow, QueryList, Segments } from '@/ui/kit';
 import { useColors } from '@/ui/theme';
 import { ExportBar } from '@/ui/ExportBar';
 /** The web "Leave Applications Register" export. */
@@ -52,6 +54,9 @@ function registerExport(rows) {
 export default function LeaveApprovalsScreen() {
   const c = useColors();
   const qc = useQueryClient();
+  const router = useRouter();
+  // Web tabs "Balance Leave" and "Comp-off": only for people who get the organisation Leave page.
+  const leavePage = useOrgPage('/org/leave', 'leave');
   const [tab, setTab] = useState('pending');
   const [decision, setDecision] = useState(null);
   const [remark, setRemark] = useState('');
@@ -86,6 +91,22 @@ export default function LeaveApprovalsScreen() {
         empty={tab === 'pending' ? 'No requests waiting for you.' : 'No decided requests yet.'}
         header={
           <View style={{ gap: 12, marginBottom: 4 }}>
+            {leavePage.allowed ? (
+              <Card style={{ gap: 0, paddingVertical: 0 }}>
+                <MenuRow
+                  icon="wallet-outline"
+                  label="Balance Leave"
+                  hint="Balances credited to date, per employee"
+                  onPress={() => router.push('/admin/leave-balance')}
+                />
+                <MenuRow
+                  icon="repeat-outline"
+                  label="Comp-off"
+                  hint="Redemption requests and balances"
+                  onPress={() => router.push('/admin/comp-off')}
+                />
+              </Card>
+            ) : null}
             <Segments
               value={tab}
               onChange={(v) => setTab(v)}

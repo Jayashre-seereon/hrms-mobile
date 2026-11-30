@@ -1,7 +1,7 @@
 import { MASTER_GROUPS, MASTERS, masterModules } from '@/features/masters/registry';
 import { useAccess } from '@/lib/access';
 import { profileOf } from '@/store/session';
-import { canOpen, useCurrentUser } from '@/web/features/auth/data/auth-session';
+import { canOpen, ROLE_NAV, useCurrentUser } from '@/web/features/auth/data/auth-session';
 const item = (icon, label, href, show = true) => ({ icon, label, href, show });
 const visible = (groups) =>
   groups.map((g) => ({ ...g, items: g.items.filter((i) => i.show !== false) })).filter((g) => g.items.length);
@@ -246,6 +246,13 @@ export function useMenuGroups() {
           show: hasModule('employee'),
         },
         { icon: 'swap-horizontal-outline', label: 'Role delegation', href: '/admin/delegations' },
+        {
+          icon: 'pie-chart-outline',
+          label: 'Group Asset Rollup',
+          href: '/admin/asset-rollup',
+          // Web: a Super Admin item that only roles listing it (CFO, CHRO) also get in their menu.
+          show: Array.isArray(ROLE_NAV[webRole]) && org('/org/asset-rollup', 'assets'),
+        },
         { icon: 'settings-outline', label: 'Settings', href: '/admin/settings', show: can('settings.manage') },
       ],
     },

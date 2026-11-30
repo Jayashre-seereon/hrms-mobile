@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { View } from 'react-native';
 import { listRoles } from '@/api/admin/roles';
+import { useOrgPage } from '@/features/ops/access';
 import { useAccess } from '@/lib/access';
 import { CompanyScopeNotice } from '@/lib/CompanyScopeNotice';
 import { Card } from '@/ui/components';
@@ -12,6 +13,8 @@ export default function RolesScreen() {
   const router = useRouter();
   const { isAdmin, isOrgMode } = useAccess();
   const canManage = isAdmin && !isOrgMode;
+  // Web tabs "Temporary Access" and "Substitute Management".
+  const rolesPage = useOrgPage('/org/roles');
   const q = useQuery({ queryKey: ['admin', 'roles'], queryFn: listRoles });
   return (
     <View style={{ flex: 1 }}>
@@ -45,6 +48,22 @@ export default function RolesScreen() {
                   hint="A user's roles in each branch"
                   onPress={() => router.push('/admin/roles/branch-access')}
                 />
+              ) : null}
+              {rolesPage.allowed ? (
+                <>
+                  <MenuRow
+                    icon="key-outline"
+                    label="Temporary Access"
+                    hint="Time-boxed permissions that expire automatically"
+                    onPress={() => router.push('/admin/roles/temporary-access')}
+                  />
+                  <MenuRow
+                    icon="person-add-outline"
+                    label="Substitute Management"
+                    hint="Cover for a manager who is away"
+                    onPress={() => router.push('/admin/roles/substitutes')}
+                  />
+                </>
               ) : null}
             </Card>
           </View>

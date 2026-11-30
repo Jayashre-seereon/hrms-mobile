@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as DocumentPicker from 'expo-document-picker';
 import { useState } from 'react';
-import { FlatList, Modal, Pressable, Text, View } from 'react-native';
+import { Alert, FlatList, Modal, Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAccess } from '@/lib/access';
 import { Button, Card, ErrorText, Field, Muted } from '@/ui/components';
@@ -254,9 +254,11 @@ export function AttachmentsField({ value, onChange, label = 'Attachments', hint 
 }
 
 /** "Link label + URL → Add link" with the chosen links as chips. */
-export function LinkEditor({ links, onChange, label, setLabel, url, setUrl, labelHint, strict = true }) {
+export function LinkEditor({ links, onChange, label, setLabel, url, setUrl, labelHint, strict = true, explain }) {
   const duplicate = links.some((l) => l.url === url.trim());
   const add = () => {
+    // The goal form lets the button be pressed and explains what is wrong (web GoalForm).
+    if (!isWebUrl(url)) return Alert.alert('Add link', 'Enter a full link starting with https://');
     onChange([...links, { label: label.trim() || url.trim(), url: url.trim() }]);
     setLabel('');
     setUrl('');
@@ -279,7 +281,7 @@ export function LinkEditor({ links, onChange, label, setLabel, url, setUrl, labe
         disabled={(strict ? !isWebUrl(url) : !url.trim()) || duplicate}
         onPress={add}
       />
-      {strict && url.trim() && !isWebUrl(url) ? <ErrorText>Enter a full http(s):// link</ErrorText> : null}
+      {explain && url.trim() && !isWebUrl(url) ? <ErrorText>Enter a full http(s):// link</ErrorText> : null}
       <RemovableChips
         items={links.map((l) => ({ key: l.url, label: l.label }))}
         onRemove={(u) => onChange(links.filter((x) => x.url !== u))}

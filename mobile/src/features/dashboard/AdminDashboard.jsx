@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Stack, useFocusEffect, useRouter } from 'expo-router';
 import { setStatusBarStyle } from 'expo-status-bar';
 import { useCallback } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { attendanceToday, dashboardPeople, grievanceStats, payrollSummary } from '@/api/admin/dashboard';
 import { canBulkImportEmployees } from '@/api/admin/employees-import';
 import { loadEmployeeHolidays } from '@/api/holidays';
@@ -19,7 +19,13 @@ import { fmtDate } from '@/ui/format';
 import { toISODate } from '@/ui/kit';
 import { SuperTopBar } from '@/ui/SuperTopBar';
 import { useColors } from '@/ui/theme';
+import { canOpen, useCurrentUser } from '@/web/features/auth/data/auth-session';
 import { upcomingAnniversaries, upcomingBirthdays, upcomingRetirements } from './celebrations';
+import DashboardCharts from './DashboardCharts';
+import { ComplianceStatus, PendingApprovals } from './DashboardLists';
+import { dashboardLink } from './links';
+import Panel from './Panel';
+import { useDashboardSamples } from './useDashboardSamples';
 
 const money = (v) => (v == null ? '—' : `₹${Math.round(v).toLocaleString('en-IN')}`);
 const TONES = ['primary', 'info', 'orange', 'violet', 'gold', 'warning', 'danger'];
@@ -36,15 +42,6 @@ const statusTone = (s = '') =>
         : 'info';
 const inDays = (n) => (n === 0 ? 'Today' : `${n}d`);
 
-function Panel({ children, style }) {
-  const c = useColors();
-  return (
-    <View style={[styles.panel, { backgroundColor: c.panel, borderColor: c.border, shadowColor: c.primaryDark }, style]}>
-      {children}
-    </View>
-  );
-}
-
 /** A short "name · detail … when" list with an empty line (web CelebrationsWidget cards). */
 function People({ title, icon, rows, empty, detail, when }) {
   const c = useColors();
@@ -56,7 +53,7 @@ function People({ title, icon, rows, empty, detail, when }) {
         {rows.length ? <Pill label={String(rows.length)} tone="primary" /> : null}
       </View>
       {rows.length ? null : <Muted>{empty}</Muted>}
-      {rows.slice(0, 5).map((p) => (
+      {rows.map((p) => (
         <View key={p.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <View style={{ flex: 1 }}>
             <Text numberOfLines={1} style={{ color: c.text, fontWeight: '600' }}>
@@ -71,7 +68,10 @@ function People({ title, icon, rows, empty, detail, when }) {
   );
 }
 
-/** Company dashboard (web DashboardView): the cards the web reads from the backend. */
+/**
+ * Company dashboard (web DashboardView): the cards the web reads from the backend, then the charts, compliance status
+ * and pending approvals the web computes from its own stores. Each part follows the web's screen access (canOpen).
+ */
 export default function AdminDashboard({ home = false }) {
   const c = useColors();
   const router = useRouter();
@@ -87,10 +87,14 @@ export default function AdminDashboard({ home = false }) {
       return () => setStatusBarStyle('auto');
     }, []),
   );
+  const webRole = useCurrentUser().role;
+  const opens = (path) => canOpen(webRole, path);
+  const samples = useDashboardSamples();
   // Each card loads on its own and only when its module is on for the company (web: permitted_modules) — no 403s.
-  const showEmployees = hasModule('employee');
-  const showAttendance = hasModule('attendance');
-  const showPayroll = hasModule('payroll');
+  const showEmployees = hasModule('employee') && opens('/org/employees');
+  const showAttendance = hasModule('attendance') && opens('/org/attendance');
+  const showLeaveTile = hasModule('attendance') && opens('/org/leave');
+  const showPayroll = hasModule('payroll') && opens('/org/finance');
   const showGrievances = !isSuperAdmin && hasModule('helpdesk');
   const showHolidays = hasModule('attendance', 'leave');
   const people = useQuery({
@@ -130,6 +134,15 @@ export default function AdminDashboard({ home = false }) {
   const upcoming = (holidays.data ?? []).filter((h) => h.date >= today).slice(0, 4);
   const firstName = String(displayName(me)).split(' ')[0];
   const canAdd = showEmployees && canBulkImportEmployees(role, can);
+  const canAnnounce = opens('/org/announcements');
+  /** Opens a web screen's mobile route; nothing for a screen the app does not have yet. */
+  const go = (path) => {
+    const href = dashboardLink(webRole, path);
+    return href ? () => router.push(href) : undefined;
+  };
+  const announce =
+    go('/org/announcements') ??
+    (() => Alert.alert('New announcement', 'Announcements are not in the app yet. Publish them from the web.'));
 
   return (
     <View style={{ flex: 1, backgroundColor: c.screen }}>
@@ -184,9 +197,12 @@ export default function AdminDashboard({ home = false }) {
                   <Legend color={c.violet} label="On leave" value={a?.onLeave} />
                 </View>
               </>
-            ) : (
+            ) : hasModule('attendance') ? null : (
               <Muted>Attendance module is not enabled for this company.</Muted>
             )}
+            {canAnnounce && !isOrgMode ? (
+              <Button title="New announcement" variant="outline" onPress={announce} />
+            ) : null}
             {canAdd && !isOrgMode ? (
               <Button title="Add Employee" onPress={() => router.push('/admin/employees/new')} />
             ) : null}
@@ -219,7 +235,7 @@ export default function AdminDashboard({ home = false }) {
                 onPress={() => router.push('/admin/attendance')}
               />
             ) : null}
-            {showAttendance ? (
+            {showLeaveTile ? (
               <StatTile
                 icon="airplane-outline"
                 label="On Leave Today"
@@ -247,6 +263,26 @@ export default function AdminDashboard({ home = false }) {
                 hint={promotions.data ? `${promotions.data.length} in cycle` : undefined}
                 tone="gold"
                 onPress={() => router.push('/movements/manage')}
+              />
+            ) : null}
+            {!isOrgMode && opens('/org/exits') ? (
+              <StatTile
+                icon="person-remove-outline"
+                label="Resignations"
+                value={samples.inNotice}
+                hint="in exit process"
+                tone="danger"
+                onPress={go('/org/exits')}
+              />
+            ) : null}
+            {!isOrgMode && canAnnounce ? (
+              <StatTile
+                icon="megaphone-outline"
+                label="Announcements"
+                value={samples.announcementCount}
+                hint="published"
+                tone="info"
+                onPress={go('/org/announcements')}
               />
             ) : null}
             {showGrievances ? (
@@ -315,7 +351,7 @@ export default function AdminDashboard({ home = false }) {
               ))}
 
           {/* Celebrations, from the employees' date of birth and joining date */}
-          {!isOrgMode && showEmployees && people.data ? (
+          {!isOrgMode && !people.isLoading ? (
             <>
               <SectionHeader title="Celebrations" />
               <People
@@ -327,7 +363,7 @@ export default function AdminDashboard({ home = false }) {
                 when={(p) => inDays(p.daysAway)}
               />
               <People
-                title="Work anniversaries"
+                title="Work Anniversaries"
                 icon="ribbon-outline"
                 rows={upcomingAnniversaries(staff)}
                 empty="No anniversaries in the next 7 days."
@@ -335,7 +371,7 @@ export default function AdminDashboard({ home = false }) {
                 when={(p) => inDays(p.daysAway)}
               />
               <People
-                title="Upcoming retirements"
+                title="Approaching Retirement"
                 icon="hourglass-outline"
                 rows={upcomingRetirements(staff)}
                 empty="No retirements in the next 90 days."
@@ -343,6 +379,12 @@ export default function AdminDashboard({ home = false }) {
                 when={(p) => inDays(p.daysAway)}
               />
             </>
+          ) : null}
+
+          {isOrgMode ? null : <DashboardCharts role={webRole} data={samples} />}
+
+          {!isOrgMode && opens('/org/compliance') ? (
+            <ComplianceStatus role={webRole} rows={samples.complianceRows} />
           ) : null}
 
           {!isOrgMode && showHolidays ? (
@@ -363,6 +405,8 @@ export default function AdminDashboard({ home = false }) {
               </Panel>
             </>
           ) : null}
+
+          {isOrgMode ? null : <PendingApprovals role={webRole} items={samples.pendingApprovals} />}
         </View>
       </ScrollView>
     </View>
@@ -382,16 +426,6 @@ function Legend({ color, label, value }) {
 
 const styles = StyleSheet.create({
   body: { paddingHorizontal: 16, gap: 14 },
-  panel: {
-    borderWidth: 1,
-    borderRadius: 18,
-    padding: 16,
-    gap: 12,
-    shadowOpacity: 0.08,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 2,
-  },
   bigIcon: { width: 48, height: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   qaGrid: { flexDirection: 'row', flexWrap: 'wrap' },

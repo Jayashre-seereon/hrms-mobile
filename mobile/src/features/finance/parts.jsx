@@ -1,6 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
+import { CompanyScopeNotice } from '@/lib/CompanyScopeNotice';
 import { Card, Field, Muted, Row } from '@/ui/components';
 import { DateField, Header, Page } from '@/ui/kit';
 import { useColors } from '@/ui/theme';
@@ -61,6 +62,27 @@ export function Figures({ items }) {
           {hint ? <Text style={{ color: tone ? c[tone] : c.muted, fontSize: 11 }}>{hint}</Text> : null}
         </View>
       ))}
+    </View>
+  );
+}
+
+/** A label that may wrap, with its figure on the right (payslip and tax lines). */
+export function Line({ k, v, strong }) {
+  const c = useColors();
+  return (
+    <View
+      style={{
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        gap: 12,
+        paddingVertical: 6,
+        borderTopWidth: strong ? 1 : 0,
+        borderTopColor: c.border,
+      }}>
+      <Text style={{ color: strong ? c.text : c.muted, fontWeight: strong ? '700' : '400', fontSize: 13, flex: 1 }}>
+        {k}
+      </Text>
+      <Text style={{ color: c.text, fontWeight: strong ? '700' : '500', fontSize: 13 }}>{v}</Text>
     </View>
   );
 }
@@ -148,17 +170,20 @@ export function NoAccess({ title, reason, role }) {
   const why =
     reason === 'module'
       ? ['Module not available', 'This module is not available for your company.']
-      : reason === 'company'
-        ? ['Select a company', 'This screen belongs to one company. Pick the one you want to work in.']
-        : reason === 'permission'
-          ? ['No access', 'You do not have permission to open this. Ask your administrator if you need it.']
-          : ['Access restricted', `Your ${role ?? ''} role does not include this screen.`];
+      : reason === 'permission'
+        ? ['No access', 'You do not have permission to open this. Ask your administrator if you need it.']
+        : ['Access restricted', `Your ${role ?? ''} role does not include this screen.`];
   return (
     <Page>
       <Header title={title} />
-      <Panel title={why[0]}>
-        <Muted>{why[1]}</Muted>
-      </Panel>
+      {reason === 'company' ? (
+        // A Super Admin who has not picked a company yet.
+        <CompanyScopeNotice />
+      ) : (
+        <Panel title={why[0]}>
+          <Muted>{why[1]}</Muted>
+        </Panel>
+      )}
     </Page>
   );
 }

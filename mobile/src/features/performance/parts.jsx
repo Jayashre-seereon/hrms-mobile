@@ -3,7 +3,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { File } from 'expo-file-system';
 import * as WebBrowser from 'expo-web-browser';
 import { Children, useState } from 'react';
-import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
+import { Alert, Linking, Pressable, ScrollView, Text, View } from 'react-native';
 import { Button, Card, Field, Muted } from '@/ui/components';
 import { Progress } from '@/ui/dashboard';
 import { Badge } from '@/ui/kit';
@@ -32,7 +32,9 @@ export function Txt({ children, bold, small, color, strike, style, lines }) {
 
 /** A wrapping row for badges and chips. */
 export function Tags({ children, style }) {
-  return <View style={[{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' }, style]}>{children}</View>;
+  return (
+    <View style={[{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' }, style]}>{children}</View>
+  );
 }
 
 /** Badge coloured from the class string the web's tone helpers return (goalTone, pipTone, …). */
@@ -127,7 +129,15 @@ export function InfoGrid({ items }) {
       {items.map(([k, v]) => (
         <View
           key={k}
-          style={{ flexBasis: '45%', flexGrow: 1, borderWidth: 1, borderColor: c.border, borderRadius: 10, padding: 10, gap: 2 }}>
+          style={{
+            flexBasis: '45%',
+            flexGrow: 1,
+            borderWidth: 1,
+            borderColor: c.border,
+            borderRadius: 10,
+            padding: 10,
+            gap: 2,
+          }}>
           <Label>{k}</Label>
           <Txt bold small>
             {shown(v)}
@@ -196,15 +206,16 @@ export function RatingRow({ title, value, onChange }) {
   );
 }
 
-const ratingLabel = (n) =>
-  ['', 'Below expectations', 'Partially meets', 'Meets', 'Exceeds', 'Outstanding'][n] ?? '';
+const ratingLabel = (n) => ['', 'Below expectations', 'Partially meets', 'Meets', 'Exceeds', 'Outstanding'][n] ?? '';
 
 export function Stars({ value, onChange, size = 24, label }) {
   const c = useColors();
   return (
     <View
       accessible={!onChange}
-      accessibilityLabel={!onChange ? `${label ? `${label}: ` : ''}${value ? `${value} of 5` : 'not rated'}` : undefined}
+      accessibilityLabel={
+        !onChange ? `${label ? `${label}: ` : ''}${value ? `${value} of 5` : 'not rated'}` : undefined
+      }
       style={{ flexDirection: 'row', gap: onChange ? 6 : 2 }}>
       {[1, 2, 3, 4, 5].map((n) => {
         const on = Boolean(value) && n <= value;
@@ -347,7 +358,11 @@ export function Stepper({ steps, active, failed, title, badge }) {
               style={{ flexGrow: 1, width: 74, alignItems: 'center', gap: 6 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', alignSelf: 'stretch' }}>
                 <View
-                  style={{ flex: 1, height: 2, backgroundColor: i === 0 ? 'transparent' : done || current ? c.primary : c.border }}
+                  style={{
+                    flex: 1,
+                    height: 2,
+                    backgroundColor: i === 0 ? 'transparent' : done || current ? c.primary : c.border,
+                  }}
                 />
                 <View
                   style={{
@@ -401,7 +416,8 @@ const toNumber = (t) => {
 /** Numeric input that reports a number (or null when empty) while keeping what is being typed ("4."). */
 export function NumberField({ value, onChange, ...props }) {
   const [text, setText] = useState(value === null || value === undefined ? '' : String(value));
-  const display = toNumber(text) === (value ?? null) ? text : value === null || value === undefined ? '' : String(value);
+  const display =
+    toNumber(text) === (value ?? null) ? text : value === null || value === undefined ? '' : String(value);
   return (
     <Field
       keyboardType="decimal-pad"
@@ -427,7 +443,9 @@ export function safeUrl(url) {
 }
 
 export const openUrl = (url) =>
-  WebBrowser.openBrowserAsync(url).catch(() => Alert.alert('Link', 'Could not open the link.'));
+  (/^https?:/i.test(url) ? WebBrowser.openBrowserAsync(url) : Linking.openURL(url)).catch(() =>
+    Alert.alert('Link', 'Could not open the link.'),
+  );
 
 export function LinkRow({ label, url }) {
   const c = useColors();
@@ -488,6 +506,18 @@ export async function pickFiles(multiple = true) {
   }
 }
 
+/** File names as chips; removable with onRemove. */
+export function FileChips({ files, onRemove }) {
+  if (!files?.length) return null;
+  return (
+    <Tags>
+      {files.map((f, i) => (
+        <Chip key={`${f}-${i}`} label={f} icon="attach-outline" onRemove={onRemove ? () => onRemove(f) : undefined} />
+      ))}
+    </Tags>
+  );
+}
+
 /** Web AttachmentsInput: file names with remove chips. */
 export function Attachments({ value, onChange, label = 'Attachments', hint }) {
   const c = useColors();
@@ -502,14 +532,10 @@ export function Attachments({ value, onChange, label = 'Attachments', hint }) {
           if (names.length) onChange(Array.from(new Set([...value, ...names])));
         }}
       />
-      {value.length ? (
-        <Tags>
-          {value.map((f) => (
-            <Chip key={f} label={f} icon="attach-outline" onRemove={() => onChange(value.filter((x) => x !== f))} />
-          ))}
-        </Tags>
-      ) : null}
-      <Muted style={{ fontSize: 12 }}>{hint ?? 'PDF / DOCX / images · file names are recorded in this UI-only build'}</Muted>
+      <FileChips files={value} onRemove={(f) => onChange(value.filter((x) => x !== f))} />
+      <Muted style={{ fontSize: 12 }}>
+        {hint ?? 'PDF / DOCX / images · file names are recorded in this UI-only build'}
+      </Muted>
     </View>
   );
 }

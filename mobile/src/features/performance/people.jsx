@@ -2,15 +2,43 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { Field } from '@/ui/components';
 import { Select } from '@/ui/kit';
+import { useCurrentUser } from '@/web/features/auth/data/auth-session';
 import { useDirectory } from '@/web/features/employees/data/employee-directory';
-import { useScopeMatch } from '@/web/features/organization/data/tenancy';
+import { useActiveOrgId, useOrgs, useViewScope } from '@/web/features/organization/data/group-data';
+import { activeBranchStore, companiesOf, tenantOfOrg, useTenants } from '@/web/features/organization/data/tenancy';
 import { InfoGrid } from './parts';
 
-/** Employees visible in the current company / branch scope (web CasePieces useScopedEmployees). */
+const useActiveBranch = () => activeBranchStore.use();
+
+/**
+ * Employees visible in the current company / branch scope (web CasePieces useScopedEmployees). Same rules as the web's
+ * useScope + useScopeMatch, spelled out here because the compiled copy of useScope calls activeBranchStore.use()
+ * conditionally (see stores.js) and fails on re-render. Use useScopeMatch again once src/web is excluded.
+ */
 export function useScopedEmployees() {
   const dir = useDirectory();
-  const inScope = useScopeMatch();
-  return dir.filter((e) => inScope(e.orgId, null, e.branch));
+  const me = useCurrentUser();
+  const orgs = useOrgs();
+  const orgId = useActiveOrgId();
+  const view = useViewScope();
+  const branchId = useActiveBranch();
+  const tenants = useTenants();
+  const isSuper = me.role === 'SuperAdmin';
+  const tenant = tenantOfOrg(me.orgId, tenants, orgs) ?? null;
+  const all = tenant ? companiesOf(tenant, orgs) : orgs;
+  const companies = isSuper ? all : all.filter((o) => o.id === me.orgId);
+  const collective = isSuper && view === 'group' && companies.length > 1;
+  const company = collective ? null : (companies.find((o) => o.id === orgId) ?? companies[0] ?? null);
+  const lockedBranch = me.role === 'BranchAdmin' ? me.branchId : null;
+  const wanted = lockedBranch ?? branchId;
+  let branch = !collective && company ? ((company.branches ?? []).find((b) => b.id === wanted) ?? null) : null;
+  // A Branch Admin whose branch can no longer be resolved stays locked to their own branch name.
+  if (lockedBranch && !branch) branch = { id: lockedBranch, name: me.branch ?? '—' };
+  const branchName = branch && !branch.hidden ? branch.name : null;
+  const ids = new Set((collective ? companies : company ? [company] : []).map((o) => o.id));
+  return dir.filter(
+    (e) => !(e.orgId && !ids.has(e.orgId)) && (!branchName || e.branch == null || e.branch === branchName),
+  );
 }
 
 export function useScopedIds() {
