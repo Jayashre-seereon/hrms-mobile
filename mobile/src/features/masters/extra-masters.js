@@ -17,6 +17,7 @@ const STATUSES = ['Active', 'Inactive'];
 const LEAVE_BOOLEANS = ['encashable_at_year_end', 'clubbable', 'paid_leave', 'active'];
 const leaveTypes = {
   key: 'leave-types',
+  canImport: true,
   title: 'Leave types',
   singular: 'Leave type',
   group: 'Leave & holidays',

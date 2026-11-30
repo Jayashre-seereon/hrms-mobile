@@ -9,7 +9,31 @@ import { Button, Card, Field, Muted } from '@/ui/components';
 import { fmtDate } from '@/ui/format';
 import { Badge, Fab, Header, ItemCard, QueryList, Select } from '@/ui/kit';
 import { useColors } from '@/ui/theme';
+import { ExportBar } from '@/ui/ExportBar';
 const severityTone = (s) => (/high|critical/i.test(s ?? '') ? 'danger' : /medium/i.test(s ?? '') ? 'warning' : 'muted');
+/** The web "Grievance Redressal Report". */
+function registerExport(rows) {
+  const days = (g) =>
+    g.resolved_on ? Math.round((+new Date(g.resolved_on) - +new Date(g.raised_on)) / 86400000) : '—';
+  return {
+    name: 'grievance-register',
+    title: 'Grievance Redressal Report',
+    subtitle: 'Grievance Redressal',
+    columns: ['Ref', 'Employee', 'Dept', 'Category', 'Severity', 'Raised', 'Committee', 'Status', 'Resolved', 'Days'],
+    rows: rows.map((g) => [
+      g.code ?? g.id,
+      g.is_anonymous ? 'Anonymous' : (g.display_name ?? g.employee),
+      g.department ?? g.dept,
+      g.category,
+      g.severity,
+      g.raised_on ?? g.raisedOn,
+      g.committee,
+      g.status,
+      g.resolved_on ?? '—',
+      days(g),
+    ]),
+  };
+}
 export default function GrievancesScreen() {
   const c = useColors();
   const router = useRouter();
@@ -64,6 +88,7 @@ export default function GrievancesScreen() {
               variant="outline"
               onPress={() => router.push('/admin/grievances/routing')}
             />
+            <ExportBar formats={['pdf']} disabled={!filtered.data.length} getData={() => registerExport(filtered.data)} />
             <Select
               label="Status"
               value={status}

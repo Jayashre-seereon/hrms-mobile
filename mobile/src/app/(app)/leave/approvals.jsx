@@ -7,6 +7,48 @@ import { Button, ErrorText, Muted } from '@/ui/components';
 import { fmtDate } from '@/ui/format';
 import { Badge, Header, ItemCard, QueryList, Segments } from '@/ui/kit';
 import { useColors } from '@/ui/theme';
+import { ExportBar } from '@/ui/ExportBar';
+/** The web "Leave Applications Register" export. */
+function registerExport(rows) {
+  const count = (status) => String(rows.filter((r) => r.status === status).length);
+  return {
+    name: 'leave-applications',
+    title: 'Leave Applications Register',
+    subtitle: 'Leave requests with approval decisions and notes',
+    summary: [
+      { label: 'Applications', value: String(rows.length) },
+      { label: 'Pending', value: count('Pending') },
+      { label: 'Approved', value: count('Approved') },
+      { label: 'Rejected', value: count('Rejected') },
+    ],
+    columns: [
+      'Reference',
+      'Employee',
+      'Emp ID',
+      'Leave Type',
+      'From',
+      'To',
+      'Days',
+      'Description',
+      'Attachment',
+      'Status',
+      'Note',
+    ],
+    rows: rows.map((r) => [
+      r.id,
+      r.employee,
+      r.empCode,
+      r.leaveType,
+      r.from,
+      r.to,
+      r.days,
+      r.description,
+      r.documents.join(', ') || '—',
+      r.statusLabel || r.status,
+      r.decisionReason || '—',
+    ]),
+  };
+}
 export default function LeaveApprovalsScreen() {
   const c = useColors();
   const qc = useQueryClient();
@@ -52,6 +94,7 @@ export default function LeaveApprovalsScreen() {
                 { label: 'History', value: 'history' },
               ]}
             />
+            <ExportBar disabled={!all.length} getData={() => registerExport(all)} />
           </View>
         }
         renderItem={(r) => (

@@ -1,10 +1,12 @@
 import { Stack } from 'expo-router';
+import { ScreenBackdrop } from '@/ui/Backdrop';
 import { useColors } from '@/ui/theme';
 /** Platform Master Admin area: module catalogue only (no company, no HR screens). */
 export default function MasterAdminLayout() {
   const c = useColors();
   return (
     <Stack
+      screenLayout={({ children }) => <ScreenBackdrop>{children}</ScreenBackdrop>}
       screenOptions={{
         headerStyle: { backgroundColor: c.card },
         headerTintColor: c.text,

@@ -84,6 +84,15 @@ export async function deleteCompany(id) {
 export async function resetCompanyAdminPassword(id) {
   return unwrap((await api.post(`/super-admin/companies/${enc(id)}/admin/reset-password`)).data) ?? {};
 }
+/** POST /super-admin/companies/{id}/company-admins { employee_id } (web companyAdminApi.makeCompanyAdmin). */
+export async function makeCompanyAdmin(companyId, employeeId) {
+  return (await api.post(`/super-admin/companies/${enc(companyId)}/company-admins`, { employee_id: String(employeeId) }))
+    .data;
+}
+/** DELETE /super-admin/companies/{id}/company-admins/{employeeId}: back to an ordinary employee. */
+export async function removeCompanyAdmin(companyId, employeeId) {
+  return (await api.delete(`/super-admin/companies/${enc(companyId)}/company-admins/${enc(employeeId)}`)).data;
+}
 /** GET /companies/{id}/modules → { core, optional, enabled, available_optional } */
 export async function getCompanyModules(id) {
   const d = unwrap((await api.get(`/companies/${enc(id)}/modules`)).data) ?? {};

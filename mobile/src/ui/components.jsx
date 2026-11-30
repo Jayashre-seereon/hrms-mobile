@@ -4,7 +4,7 @@ import { useColors } from './theme';
 export function Screen({ children, scroll = true, refreshControl }) {
   const c = useColors();
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: c.background }} edges={['top']}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: c.screen }} edges={['top']}>
       {scroll ? (
         <ScrollView
           contentContainerStyle={styles.screen}
@@ -28,11 +28,13 @@ export function Muted({ children, style }) {
 }
 export function Card({ children, style }) {
   const c = useColors();
-  return <View style={[styles.card, { backgroundColor: c.card, borderColor: c.border }, style]}>{children}</View>;
+  return <View style={[styles.card, { backgroundColor: c.panel, borderColor: c.border }, style]}>{children}</View>;
 }
 export function Button({ title, onPress, loading, disabled, variant = 'primary' }) {
   const c = useColors();
-  const bg = variant === 'primary' ? c.primary : variant === 'danger' ? c.danger : 'transparent';
+  // Outline buttons get the panel colour over a wallpaper so they stay readable.
+  const clear = c.screen === 'transparent' ? c.panel : 'transparent';
+  const bg = variant === 'primary' ? c.primary : variant === 'danger' ? c.danger : clear;
   const fg = variant === 'outline' ? c.text : c.primaryText;
   return (
     <Pressable

@@ -7,6 +7,7 @@ import { errorMessage } from '@/lib/api';
 import { useAccess } from '@/lib/access';
 import { CompanyScopeNotice } from '@/lib/CompanyScopeNotice';
 import { Field } from '@/ui/components';
+import { ExportBar } from '@/ui/ExportBar';
 import { fmtDate } from '@/ui/format';
 import { Badge, Fab, Header, ItemCard, QueryList } from '@/ui/kit';
 import { useColors } from '@/ui/theme';
@@ -44,6 +45,16 @@ export default function PoliciesScreen() {
           <View style={{ gap: 8 }}>
             <CompanyScopeNotice />
             <Field label="Search" value={search} onChangeText={setSearch} placeholder="Name, code or category" />
+            <ExportBar
+              disabled={!list.data.length}
+              getData={() => ({
+                name: 'policies-circulars',
+                title: 'Policies & Circulars',
+                summary: [{ label: 'Records', value: String(list.data.length) }],
+                columns: ['Code', 'Name', 'Description'],
+                rows: list.data.map((p) => [p.code || p.id, p.name, p.description || '—']),
+              })}
+            />
           </View>
         }
         renderItem={(p) => (

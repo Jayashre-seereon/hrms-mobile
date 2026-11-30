@@ -1,4 +1,5 @@
 import { Stack } from 'expo-router';
+import { ScreenBackdrop } from '@/ui/Backdrop';
 import { SideMenu } from '@/ui/SideMenu';
 import { useColors } from '@/ui/theme';
 
@@ -73,6 +74,7 @@ export default function AppLayout() {
   return (
     <>
       <Stack
+        screenLayout={({ children }) => <ScreenBackdrop>{children}</ScreenBackdrop>}
         screenOptions={({ route }) => ({
           title: titleOf(route.name),
           headerShown: true,
