@@ -5,6 +5,7 @@ import { Switch, Text, View } from 'react-native';
 import {
   createMasterItem,
   getMasterItem,
+  listMaster,
   loadNameOptions,
   loadOptions,
   patchMasterItem,
@@ -16,14 +17,23 @@ import { Button, Card, ErrorText, Field, Loading, Muted } from '@/ui/components'
 import { DateField, Header, Page, Select } from '@/ui/kit';
 import { useColors } from '@/ui/theme';
 const staticOptions = (f) => (f.options ?? []).map((o) => (typeof o === 'string' ? { label: o, value: o } : o));
+async function optionsOf(src) {
+  if (src.names) return loadNameOptions(src.endpoint);
+  if (!src.allPages) return loadOptions(src.endpoint, src.labelKey, src.valueKey);
+  const rows = await listMaster(src.endpoint, { page: 1, page_size: 100 }, [], true);
+  return rows
+    .map((r) => ({ label: String(r[src.labelKey] ?? ''), value: String(r[src.valueKey ?? 'id'] ?? '') }))
+    .filter((o) => o.label && o.value);
+}
 function SelectField({ f, value, onChange, error }) {
   const src = f.optionsFrom;
   const q = useQuery({
-    queryKey: ['admin', 'master-options', src?.endpoint, src?.labelKey, src?.names],
-    queryFn: () => (src.names ? loadNameOptions(src.endpoint) : loadOptions(src.endpoint, src.labelKey, src.valueKey)),
+    queryKey: ['admin', 'master-options', src?.endpoint, src?.labelKey, src?.valueKey, src?.names],
+    queryFn: () => optionsOf(src),
     enabled: !!src,
   });
-  const options = src ? (q.data ?? []) : staticOptions(f);
+  const loaded = src ? (q.data ?? []) : staticOptions(f);
+  const options = f.emptyLabel ? [{ label: f.emptyLabel, value: '' }, ...loaded] : loaded;
   // Keep a saved value visible even when it is not in the loaded list (web does the same).
   const withCurrent =
     value && !options.some((o) => o.value === value) ? [{ label: value, value }, ...options] : options;

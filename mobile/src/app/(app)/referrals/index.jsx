@@ -48,6 +48,7 @@ export default function ReferralsScreen() {
         }
         renderItem={(r) => (
           <ItemCard
+            onPress={r.id ? () => router.push(`/referrals/${encodeURIComponent(String(r.id))}`) : undefined}
             title={r.candidate || r.candidate_name || r.candidateName || 'Candidate'}
             badge={<Badge label={r.status} />}
             lines={[

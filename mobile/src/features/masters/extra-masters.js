@@ -471,7 +471,40 @@ const branches = {
   titleOf: (r) => r.name ?? '',
   fields: [],
 };
+const workday = {
+  key: 'workday-configuration',
+  title: 'Workday configuration',
+  singular: 'Workday configuration',
+  group: 'Attendance',
+  module: 'attendance',
+  href: '/admin/masters/workday',
+  titleOf: () => '',
+  fields: [],
+};
+const policies = {
+  key: 'policies-circulars',
+  title: 'Policies & circulars',
+  singular: 'Document',
+  group: 'Documents',
+  module: 'documents',
+  href: '/admin/masters/policies',
+  titleOf: () => '',
+  fields: [],
+};
+const aboutCompany = {
+  key: 'about-company',
+  title: 'About company',
+  singular: 'About company',
+  group: 'Recruitment',
+  module: 'recruitment',
+  href: '/admin/masters/about-company',
+  titleOf: () => '',
+  fields: [],
+};
 export const EXTRA_MASTERS = [
+  workday,
+  policies,
+  aboutCompany,
   branches,
   leaveTypes,
   holidayCalendars,

@@ -4,14 +4,17 @@ import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { getGrievanceStats, GRIEVANCE_STATUSES, listGrievances } from '@/api/admin/grievances';
 import { CompanyScopeNotice } from '@/lib/CompanyScopeNotice';
-import { Card, Field, Muted } from '@/ui/components';
+import { useAccess } from '@/lib/access';
+import { Button, Card, Field, Muted } from '@/ui/components';
 import { fmtDate } from '@/ui/format';
-import { Badge, Header, ItemCard, QueryList, Select } from '@/ui/kit';
+import { Badge, Fab, Header, ItemCard, QueryList, Select } from '@/ui/kit';
 import { useColors } from '@/ui/theme';
 const severityTone = (s) => (/high|critical/i.test(s ?? '') ? 'danger' : /medium/i.test(s ?? '') ? 'warning' : 'muted');
 export default function GrievancesScreen() {
   const c = useColors();
   const router = useRouter();
+  const { isAdmin, isOrgMode, can } = useAccess();
+  const canLog = !isOrgMode && (isAdmin || can('exit.edit') || can('grievance.edit') || can('grievances.edit'));
   const [status, setStatus] = useState('all');
   const [search, setSearch] = useState('');
   const [overdue, setOverdue] = useState(false);
@@ -56,6 +59,11 @@ export default function GrievancesScreen() {
                 </View>
               ))}
             </Card>
+            <Button
+              title="Routing & SLA table"
+              variant="outline"
+              onPress={() => router.push('/admin/grievances/routing')}
+            />
             <Select
               label="Status"
               value={status}
@@ -76,10 +84,10 @@ export default function GrievancesScreen() {
             badge={<Badge label={g.status} />}
             lines={[
               [g.code, g.category].filter(Boolean).join(' · '),
-              g.anonymous
+              (g.is_anonymous ?? g.anonymous)
                 ? 'Anonymous'
                 : [g.employee || g.display_name, g.dept || g.department].filter(Boolean).join(' · '),
-              `Raised ${fmtDate(g.raisedOn ?? g.raised_on)}${g.resolveDue ? ` · Resolve by ${fmtDate(g.resolveDue)}` : ''}`,
+              `Raised ${fmtDate(g.raisedOn ?? g.raised_on)}${(g.resolve_due ?? g.resolveDue) ? ` · Resolve by ${fmtDate(g.resolve_due ?? g.resolveDue)}` : ''}`,
             ]}
             onPress={() => router.push(`/admin/grievances/${encodeURIComponent(String(g.id ?? g.code))}`)}>
             {g.severity ? (
@@ -90,6 +98,7 @@ export default function GrievancesScreen() {
           </ItemCard>
         )}
       />
+      {canLog ? <Fab onPress={() => router.push('/admin/grievances/new')} /> : null}
     </View>
   );
 }

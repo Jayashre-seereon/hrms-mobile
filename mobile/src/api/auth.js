@@ -5,7 +5,16 @@ export async function login(identifier, password) {
   if (!data?.access_token) throw new Error('Login response did not contain the expected tokens.');
   return data;
 }
-export const getMe = async () => (await api.get('/me')).data;
+/** GET /me. A platform Master Admin has no tenant user, so the backend answers 403 there: use GET /auth/me. */
+export async function getMe() {
+  try {
+    return (await api.get('/me')).data;
+  } catch (err) {
+    if (err?.response?.status === 403 && /tenant user account/i.test(String(err.response.data?.detail ?? '')))
+      return (await api.get('/auth/me')).data;
+    throw err;
+  }
+}
 export const getMyRecord = async (sections) =>
   (await api.get('/me/record', { params: sections?.length ? { sections: sections.join(',') } : undefined })).data;
 export const getPasswordPolicy = async () => (await api.get('/auth/password-policy')).data;

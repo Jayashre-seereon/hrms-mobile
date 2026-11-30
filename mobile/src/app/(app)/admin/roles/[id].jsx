@@ -1,15 +1,20 @@
-import { useQuery } from '@tanstack/react-query';
-import { useLocalSearchParams } from 'expo-router';
-import { Text, View } from 'react-native';
-import { getRole, listRoleAssignments } from '@/api/admin/roles';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Alert, Text, View } from 'react-native';
+import { deleteRole, getRole, listRoleAssignments, setRoleStatus } from '@/api/admin/roles';
 import { errorMessage } from '@/lib/api';
-import { Card, ErrorText, Loading, Muted } from '@/ui/components';
+import { useAccess } from '@/lib/access';
+import { Button, Card, ErrorText, Loading, Muted } from '@/ui/components';
+import { fmtDate } from '@/ui/format';
 import { Badge, Header, Page } from '@/ui/kit';
 import { useColors } from '@/ui/theme';
-/** Role detail: permissions per screen + users holding the role (read-only). */
+/** Role detail: permissions per screen + users holding the role; edit, status and delete for admins. */
 export default function RoleDetailScreen() {
   const c = useColors();
   const { id } = useLocalSearchParams();
+  const router = useRouter();
+  const qc = useQueryClient();
+  const { isAdmin } = useAccess();
   const role = useQuery({ queryKey: ['admin', 'role', id], queryFn: () => getRole(String(id)), enabled: !!id });
   const assignments = useQuery({ queryKey: ['admin', 'role-assignments'], queryFn: () => listRoleAssignments() });
   const r = role.data ?? {};
@@ -18,6 +23,34 @@ export default function RoleDetailScreen() {
   const users = (assignments.data ?? []).filter(
     (a) => String(a.role_id ?? a.role?.id ?? '') === String(id) || (r.name && a.role_name === r.name),
   );
+  const refresh = () => {
+    qc.invalidateQueries({ queryKey: ['admin', 'roles'] });
+    qc.invalidateQueries({ queryKey: ['admin', 'role-matrix'] });
+  };
+  const status = useMutation({
+    mutationFn: () => setRoleStatus(String(id), r.status === 'Active' ? 'Draft' : 'Active'),
+    onSuccess: () => {
+      refresh();
+      role.refetch();
+    },
+    onError: (err) => Alert.alert('Role', errorMessage(err, 'Could not change the status.')),
+  });
+  const remove = useMutation({
+    mutationFn: () => deleteRole(String(id)),
+    onSuccess: () => {
+      refresh();
+      router.back();
+    },
+    onError: (err) => Alert.alert('Role', errorMessage(err, 'Could not delete the role.')),
+  });
+  const confirmDelete = () => {
+    if (users.length)
+      return Alert.alert('Role', `This role is held by ${users.length} user(s). Reassign them first.`);
+    Alert.alert('Delete role', `Delete "${r.name}"? This cannot be undone.`, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete', style: 'destructive', onPress: () => remove.mutate() },
+    ]);
+  };
   return (
     <Page
       onRefresh={() => {
@@ -39,7 +72,36 @@ export default function RoleDetailScreen() {
             </View>
             {r.code ? <Muted>{r.code}</Muted> : null}
             {r.description ? <Text style={{ color: c.text }}>{r.description}</Text> : null}
+            {r.is_admin_portal ? <Muted>Opens the admin portal after login.</Muted> : null}
           </Card>
+
+          {isAdmin ? (
+            <View style={{ gap: 8 }}>
+              <Button
+                title="Edit role"
+                onPress={() => router.push(`/admin/roles/form?id=${encodeURIComponent(String(id))}`)}
+              />
+              {r.built_in ? (
+                <Muted>Built-in roles cannot be renamed, deactivated or deleted.</Muted>
+              ) : (
+                <>
+                  <Button
+                    title={r.status === 'Active' ? 'Set to Draft' : 'Activate'}
+                    variant="outline"
+                    loading={status.isPending}
+                    onPress={() => status.mutate()}
+                  />
+                  <Button
+                    title="Delete role"
+                    variant="danger"
+                    loading={remove.isPending}
+                    disabled={!assignments.isSuccess}
+                    onPress={confirmDelete}
+                  />
+                </>
+              )}
+            </View>
+          ) : null}
 
           <Text style={{ color: c.text, fontWeight: '600', fontSize: 16 }}>Permissions</Text>
           <Card style={{ gap: 0 }}>
@@ -103,6 +165,17 @@ export default function RoleDetailScreen() {
               ))
             )}
           </Card>
+
+          {r.history?.length ? (
+            <>
+              <Text style={{ color: c.text, fontWeight: '600', fontSize: 16 }}>History</Text>
+              <Card>
+                {r.history.map((h, i) => (
+                  <Muted key={i}>{[fmtDate(h.at), h.action].filter(Boolean).join(' · ')}</Muted>
+                ))}
+              </Card>
+            </>
+          ) : null}
         </>
       )}
     </Page>

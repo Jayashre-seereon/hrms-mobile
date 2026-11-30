@@ -2,47 +2,65 @@ import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { View } from 'react-native';
 import { listRoles } from '@/api/admin/roles';
-import { Muted } from '@/ui/components';
-import { Badge, Header, ItemCard, QueryList } from '@/ui/kit';
+import { useAccess } from '@/lib/access';
 import { CompanyScopeNotice } from '@/lib/CompanyScopeNotice';
-/** Roles list, read-only (web: RolesHubWorkspace.jsx). Role editing stays on the web portal. */
+import { Card } from '@/ui/components';
+import { Badge, Fab, Header, ItemCard, MenuRow, QueryList } from '@/ui/kit';
+/** Roles & permissions hub (web RolesHubWorkspace). Only Super / Company Admins may change roles (backend rule). */
 export default function RolesScreen() {
   const router = useRouter();
+  const { isAdmin, isOrgMode } = useAccess();
+  const canManage = isAdmin && !isOrgMode;
   const q = useQuery({ queryKey: ['admin', 'roles'], queryFn: listRoles });
   return (
     <View style={{ flex: 1 }}>
-      <Header title="Roles & access" />
+      <Header title="Roles & permissions" />
       <QueryList
         query={q}
         empty="No roles found."
         header={
-          <View style={{ gap: 4, marginBottom: 4 }}>
+          <View style={{ gap: 12 }}>
             <CompanyScopeNotice />
-            <Muted>View only — create and edit roles on the web portal.</Muted>
+            <Card style={{ gap: 0, paddingVertical: 0 }}>
+              <MenuRow
+                icon="grid-outline"
+                label="Permission matrix"
+                hint="Compare roles screen by screen"
+                onPress={() => router.push('/admin/roles/matrix')}
+              />
+              <MenuRow
+                icon="people-outline"
+                label="User assignment"
+                hint="Who holds which role"
+                onPress={() => router.push('/admin/roles/assignments')}
+              />
+              {canManage ? (
+                <MenuRow
+                  icon="git-branch-outline"
+                  label="Branch access"
+                  hint="A user's roles in each branch"
+                  onPress={() => router.push('/admin/roles/branch-access')}
+                />
+              ) : null}
+            </Card>
           </View>
         }
-        renderItem={(r) => {
-          const users = r.assigned_users ?? r.assignedUsers ?? r.users;
-          const screens = r.screens ?? (r.permissions ? Object.keys(r.permissions).length : null);
-          return (
-            <ItemCard
-              title={r.name ?? r.code ?? 'Role'}
-              badge={<Badge label={r.status} />}
-              lines={[
-                [r.code, (r.built_in ?? r.builtIn) ? 'Built-in' : null].filter(Boolean).join(' · '),
-                r.description,
-                [
-                  users != null ? `${Array.isArray(users) ? users.length : users} users` : null,
-                  screens != null ? `${screens} screens` : null,
-                ]
-                  .filter(Boolean)
-                  .join(' · '),
-              ]}
-              onPress={() => router.push(`/admin/roles/${encodeURIComponent(String(r.id))}`)}
-            />
-          );
-        }}
+        renderItem={(r) => (
+          <ItemCard
+            title={r.name ?? r.code ?? 'Role'}
+            badge={<Badge label={r.status} />}
+            lines={[
+              [r.code, r.built_in ? 'Built-in' : 'Custom', r.is_admin_portal ? 'Admin portal' : null]
+                .filter(Boolean)
+                .join(' · '),
+              r.description,
+              `${r.users ?? 0} users · ${r.screens ?? 0} screens`,
+            ]}
+            onPress={() => router.push(`/admin/roles/${encodeURIComponent(String(r.id))}`)}
+          />
+        )}
       />
+      {canManage ? <Fab onPress={() => router.push('/admin/roles/form')} /> : null}
     </View>
   );
 }

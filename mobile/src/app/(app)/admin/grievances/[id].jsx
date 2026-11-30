@@ -7,13 +7,14 @@ import {
   addGrievanceNote,
   closeGrievance,
   getGrievance,
+  getGrievanceMeta,
   resolveGrievance,
 } from '@/api/admin/grievances';
 import { errorMessage } from '@/lib/api';
 import { useAccess } from '@/lib/access';
 import { Button, Card, ErrorText, Field, Loading, Muted, Row } from '@/ui/components';
 import { fmtDate } from '@/ui/format';
-import { Badge, Header, Page } from '@/ui/kit';
+import { Badge, Header, Page, Select } from '@/ui/kit';
 import { useColors } from '@/ui/theme';
 /** HR handling of one grievance (web: GrievancePieces.jsx, mode "hr"). */
 export default function GrievanceDetailScreen() {
@@ -23,6 +24,7 @@ export default function GrievanceDetailScreen() {
   const { can, isAdmin } = useAccess();
   const canAct = isAdmin || can('exit.edit') || can('grievance.edit') || can('grievances.edit');
   const q = useQuery({ queryKey: ['admin', 'grievance', id], queryFn: () => getGrievance(String(id)), enabled: !!id });
+  const meta = useQuery({ queryKey: ['admin', 'grievance-meta'], queryFn: getGrievanceMeta });
   const g = q.data ?? {};
   const gid = String(g.id ?? g.code ?? id);
   const [owner, setOwner] = useState('');
@@ -57,7 +59,13 @@ export default function GrievanceDetailScreen() {
   });
   const close = useMutation({ mutationFn: () => closeGrievance(gid), onSuccess: done('Closed.'), onError });
   const status = String(g.status ?? '');
-  const notes = Array.isArray(g.investigation) ? g.investigation : [];
+  // Backend: notes [{ note, action_by, action_at, visible_to_employee }].
+  const notes = (g.notes ?? g.investigation ?? []).map((n) => ({
+    note: n.note,
+    by: n.action_by ?? n.by,
+    at: n.action_at ?? n.at,
+    visibleToEmployee: n.visible_to_employee ?? n.visibleToEmployee,
+  }));
   const open = !['Closed', 'Withdrawn'].includes(status);
   return (
     <Page onRefresh={() => q.refetch()} refreshing={q.isRefetching}>
@@ -81,16 +89,16 @@ export default function GrievanceDetailScreen() {
           <Card style={{ gap: 0 }}>
             <Row label="Category" value={g.category} />
             <Row label="Severity" value={g.severity} />
-            <Row label="Raised by" value={g.anonymous ? 'Anonymous' : g.employee || g.display_name} />
+            <Row label="Raised by" value={(g.is_anonymous ?? g.anonymous) ? 'Anonymous' : g.employee || g.display_name} />
             <Row label="Department" value={g.dept || g.department} />
             <Row label="Against" value={g.against} />
             <Row label="Owner" value={g.owner || g.owner_name} />
             <Row label="Committee" value={Array.isArray(g.committee) ? g.committee.join(', ') : g.committee} />
             <Row label="Raised on" value={fmtDate(g.raisedOn ?? g.raised_on)} />
-            <Row label="Acknowledge by" value={g.ackDue ? fmtDate(g.ackDue) : null} />
-            <Row label="Resolve by" value={g.resolveDue ? fmtDate(g.resolveDue) : null} />
+            <Row label="Acknowledge by" value={(g.ack_due ?? g.ackDue) ? fmtDate(g.ack_due ?? g.ackDue) : null} />
+            <Row label="Resolve by" value={(g.resolve_due ?? g.resolveDue) ? fmtDate(g.resolve_due ?? g.resolveDue) : null} />
             {g.resolution ? <Row label="Resolution" value={g.resolution} /> : null}
-            {g.appealReason ? <Row label="Appeal" value={g.appealReason} /> : null}
+            {(g.appeal_reason ?? g.appealReason) ? <Row label="Appeal" value={g.appeal_reason ?? g.appealReason} /> : null}
             {(g.employeeRating ?? g.employee_rating) ? (
               <Row label="Employee rating" value={String(g.employeeRating ?? g.employee_rating)} />
             ) : null}
@@ -118,7 +126,15 @@ export default function GrievanceDetailScreen() {
                 <Card style={{ gap: 12 }}>
                   <Text style={{ color: c.text, fontWeight: '600' }}>Acknowledge</Text>
                   <Field label="Reassign owner (optional)" value={owner} onChangeText={setOwner} />
-                  <Field label="Committee (optional)" value={committee} onChangeText={setCommittee} />
+                  <Select
+                    label="Committee (optional)"
+                    value={committee}
+                    onChange={setCommittee}
+                    options={[
+                      { label: 'Keep current', value: '' },
+                      ...(meta.data?.committees ?? []).map((x) => ({ label: x, value: x })),
+                    ]}
+                  />
                   <Button
                     title="Acknowledge & notify complainant"
                     onPress={() => ack.mutate()}

@@ -7,7 +7,7 @@ import EmployeeDocuments from '@/features/employees/EmployeeDocuments';
 import FormXiiiButton from '@/features/employees/FormXiiiButton';
 import { errorMessage } from '@/lib/api';
 import { useAccess } from '@/lib/access';
-import { Card, ErrorText, Loading, Muted, Row } from '@/ui/components';
+import { Button, Card, ErrorText, Loading, Muted, Row } from '@/ui/components';
 import { fmtDate, initials } from '@/ui/format';
 import { Badge, Header, Page } from '@/ui/kit';
 import { useColors } from '@/ui/theme';
@@ -96,6 +96,12 @@ export default function EmployeeDetailScreen() {
             <Badge label={e.status || 'Active'} />
             <FormXiiiButton employee={{ ...e, id: e.id ?? String(id) }} label="Download Form XIII" />
           </View>
+
+          <Button
+            title="Reporting lines"
+            variant="outline"
+            onPress={() => router.push({ pathname: '/admin/employees/reporting', params: { id: String(id), name } })}
+          />
 
           <Section title="Personal Information">
             <Row label="Date of birth" value={dt(e.date_of_birth)} />
