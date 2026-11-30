@@ -13,6 +13,7 @@ import { useAccess } from '@/lib/access';
 import { Pressable, Text } from 'react-native';
 import { useColors } from '@/ui/theme';
 import { ExportBar } from '@/ui/ExportBar';
+import { SectionLinks } from '@/ui/SectionLinks';
 import FormXiiiButton from '@/features/employees/FormXiiiButton';
 
 /** Header button that opens Bulk upload (same visibility rule as the web "Bulk Upload" button). Add is the + button. */
@@ -105,6 +106,18 @@ export default function EmployeesScreen() {
         ListHeaderComponent={
           <View style={{ gap: 12 }}>
             <CompanyScopeNotice />
+            <SectionLinks
+              links={[
+                { icon: 'trending-up-outline', label: 'Promotions', href: '/movements/manage' },
+                {
+                  icon: 'briefcase-outline',
+                  label: 'Transfers, resignations, warnings & more',
+                  href: '/admin/cases',
+                },
+                { icon: 'person-add-outline', label: 'Referrals', href: '/admin/referrals', module: 'recruitment' },
+                { icon: 'chatbubbles-outline', label: 'Complaints', href: '/admin/grievances', module: 'helpdesk' },
+              ]}
+            />
             <Field
               label="Search"
               value={text}

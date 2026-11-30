@@ -12,6 +12,35 @@ export async function headcount() {
   const d = unwrap(data);
   return Array.isArray(d) ? d.length : num(d?.total ?? d?.count ?? rowsOf(d).length);
 }
+/**
+ * Headcount plus the dates the celebrations need (web dashboardApi.employees: pages of 100, at most 10).
+ * → { total, people: [{ id, name, dept, dob, doj }] } — active employees only in `people`.
+ */
+export async function dashboardPeople() {
+  const rows = [];
+  let total = null;
+  for (let page = 1; page <= 10; page += 1) {
+    const { data } = await api.get('/employees', { params: { page, limit: 100 } });
+    const batch = rowsOf(data);
+    rows.push(...batch);
+    if (!Array.isArray(data)) total = num(data?.total ?? data?.count) ?? total;
+    if (Array.isArray(data) || batch.length < 100 || (total != null && rows.length >= total)) break;
+  }
+  const day = (v) => (/^\d{4}-\d{2}-\d{2}/.test(String(v ?? '')) ? String(v).slice(0, 10) : '');
+  return {
+    total: total ?? rows.length,
+    people: rows
+      .filter((e) => e.is_active !== false && String(e.status ?? '').toUpperCase() !== 'INACTIVE')
+      .map((e) => ({
+        id: String(e.id ?? ''),
+        name: [e.first_name, e.last_name].filter(Boolean).join(' ') || e.name || e.work_email || '',
+        dept: e.department ?? '—',
+        dob: day(e.date_of_birth),
+        doj: day(e.date_of_joining),
+      }))
+      .filter((p) => p.id && p.name),
+  };
+}
 export async function attendanceToday(date) {
   const s = await getAttendanceSummary({ view: 'daily', date });
   const total = num(s.total_employees);

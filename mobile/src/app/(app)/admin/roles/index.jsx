@@ -5,6 +5,7 @@ import { listRoles } from '@/api/admin/roles';
 import { useAccess } from '@/lib/access';
 import { CompanyScopeNotice } from '@/lib/CompanyScopeNotice';
 import { Card } from '@/ui/components';
+import { SectionLinks } from '@/ui/SectionLinks';
 import { Badge, Fab, Header, ItemCard, MenuRow, QueryList } from '@/ui/kit';
 /** Roles & permissions hub (web RolesHubWorkspace). Only Super / Company Admins may change roles (backend rule). */
 export default function RolesScreen() {
@@ -21,6 +22,9 @@ export default function RolesScreen() {
         header={
           <View style={{ gap: 12 }}>
             <CompanyScopeNotice />
+            <SectionLinks
+              links={[{ icon: 'swap-horizontal-outline', label: 'Role delegation', href: '/admin/delegations' }]}
+            />
             <Card style={{ gap: 0, paddingVertical: 0 }}>
               <MenuRow
                 icon="grid-outline"

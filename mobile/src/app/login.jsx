@@ -1,11 +1,10 @@
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, View } from 'react-native';
 import { errorMessage } from '@/lib/api';
 import { useSession } from '@/store/session';
+import { BrandLogo } from '@/ui/BrandLogo';
 import { Button, Card, ErrorText, Field, Muted, Screen } from '@/ui/components';
-import { useColors } from '@/ui/theme';
 export default function LoginScreen() {
-  const c = useColors();
   const signIn = useSession((s) => s.signIn);
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -41,7 +40,7 @@ export default function LoginScreen() {
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <Screen>
         <View style={{ marginTop: 48, marginBottom: 8, gap: 6 }}>
-          <Text style={{ fontSize: 32, fontWeight: '800', color: c.primary }}>HRMS</Text>
+          <BrandLogo fixed />
           <Muted>Sign in with your work account</Muted>
         </View>
         <Card style={{ gap: 16 }}>

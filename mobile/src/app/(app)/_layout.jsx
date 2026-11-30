@@ -1,5 +1,6 @@
 import { Stack } from 'expo-router';
 import { ScreenBackdrop } from '@/ui/Backdrop';
+import { CompanyBanner } from '@/ui/CompanyBanner';
 import { SideMenu } from '@/ui/SideMenu';
 import { useColors } from '@/ui/theme';
 
@@ -47,6 +48,8 @@ const TITLES = {
   'admin/referrals': 'Referrals',
   'admin/grievances': 'Grievances',
   'company-picker': 'Select company',
+  search: 'Search',
+  'my-dashboard': 'My Self-Service',
   'leave/apply': 'Apply leave',
   'leave/approvals': 'Leave approvals',
   'timesheets/approvals': 'Timesheet approvals',
@@ -54,6 +57,8 @@ const TITLES = {
   'attendance/history': 'Attendance history',
   'attendance/punches': 'My punches',
 };
+/** Screens that draw the banner themselves, or are about choosing a company. */
+const NO_BANNER = ['(tabs)', 'company-picker', 'admin/index', 'admin/org-dashboard', 'my-dashboard'];
 const SEGMENT = { new: 'New', edit: 'Edit', form: 'Details', '[id]': 'Details', index: '' };
 /** "admin/companies/index" → "Companies"; "[type]/[id]" → "Details" — never the raw file path. */
 function titleOf(name) {
@@ -74,7 +79,12 @@ export default function AppLayout() {
   return (
     <>
       <Stack
-        screenLayout={({ children }) => <ScreenBackdrop>{children}</ScreenBackdrop>}
+        screenLayout={({ children, route }) => (
+          <ScreenBackdrop>
+            {NO_BANNER.includes(route.name) ? null : <CompanyBanner />}
+            {children}
+          </ScreenBackdrop>
+        )}
         screenOptions={({ route }) => ({
           title: titleOf(route.name),
           headerShown: true,

@@ -4,6 +4,7 @@ import { MASTER_GROUPS, MASTERS, masterModules } from '@/features/masters/regist
 import { useAccess } from '@/lib/access';
 import { CompanyScopeNotice } from '@/lib/CompanyScopeNotice';
 import { Card } from '@/ui/components';
+import { SectionLinks } from '@/ui/SectionLinks';
 import { Header, MenuRow, Page } from '@/ui/kit';
 import { useColors } from '@/ui/theme';
 /** Master data menu, grouped like the web Masters screen. */
@@ -19,6 +20,16 @@ export default function MastersMenu() {
     <Page>
       <Header title="Masters" />
       <CompanyScopeNotice />
+      <SectionLinks
+        links={[
+          {
+            icon: 'clipboard-outline',
+            label: 'Attendance patterns & timesheet formats',
+            href: '/admin/compliance',
+            module: 'attendance',
+          },
+        ]}
+      />
       {MASTER_GROUPS.map((group) => {
         const items = MASTERS.filter((m) => m.group === group && allowed(m));
         if (!items.length) return null;
