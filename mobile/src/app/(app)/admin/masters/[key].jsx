@@ -7,7 +7,7 @@ import { getMaster, rowId } from '@/features/masters/registry';
 import { errorMessage } from '@/lib/api';
 import { useAccess } from '@/lib/access';
 import { CompanyScopeNotice } from '@/lib/CompanyScopeNotice';
-import { Field, Muted } from '@/ui/components';
+import { Button, Field, Muted } from '@/ui/components';
 import { Badge, Fab, Header, ItemCard, QueryList } from '@/ui/kit';
 import { useColors } from '@/ui/theme';
 /** Generic master list: search, tap to edit, delete link, optional active switch. */
@@ -21,7 +21,7 @@ export default function MasterListScreen() {
   const [search, setSearch] = useState('');
   const q = useQuery({
     queryKey: ['admin', 'master', key],
-    queryFn: () => listMaster(m.endpoint, m.listParams, m.listKeys),
+    queryFn: () => listMaster(m.endpoint, m.listParams, m.listKeys, m.allPages),
     enabled: !!m && !m.href,
   });
   const refresh = () => qc.invalidateQueries({ queryKey: ['admin', 'master', key] });
@@ -96,6 +96,13 @@ export default function MasterListScreen() {
         header={
           <View style={{ marginBottom: 4, gap: 8 }}>
             <CompanyScopeNotice />
+            {m.canImport && canEdit ? (
+              <Button
+                title="Import from Excel"
+                variant="outline"
+                onPress={() => router.push(`/admin/masters/import?key=${m.key}`)}
+              />
+            ) : null}
             {m.listNote && rows.length ? <Muted>{m.listNote(rows)}</Muted> : null}
             <Field
               label="Search"

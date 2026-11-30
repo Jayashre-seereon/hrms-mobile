@@ -13,6 +13,10 @@ export function isAdminRole(role) {
 export function isSuperAdmin(me) {
   return ['SUPER_ADMIN', 'SUPERADMIN'].includes(roleOf(me));
 }
+/** Platform Master Admin: only the module catalogue (app/master-admin), never the HR screens. */
+export function isMasterAdmin(me) {
+  return ['MASTER_ADMIN', 'MASTERADMIN'].includes(roleOf(me));
+}
 export function permissionsOf(me) {
   const list = me?.permissions ?? me?.user?.permissions;
   return Array.isArray(list) ? list : [];

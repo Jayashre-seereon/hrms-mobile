@@ -19,6 +19,12 @@ export async function listGrievances(params = {}) {
   return rowsOf(data);
 }
 export const getGrievanceStats = async () => unwrap((await api.get('/grievances/stats')).data);
+/** { categories, severities, statuses, committees } */
+export const getGrievanceMeta = async () => unwrap((await api.get('/grievances/meta')).data);
+/** [{ category, owner_name, committee, ack_days, resolve_days }] */
+export const getGrievanceRouting = async () => rowsOf((await api.get('/grievances/routing')).data);
+/** POST /grievances: HR logs a grievance for an employee (offline letter / walk-in). */
+export const logGrievanceOnBehalf = async (body) => unwrap((await api.post('/grievances', body)).data);
 export const getGrievance = async (id) => unwrap((await api.get(g(id))).data);
 export const acknowledgeGrievance = async (id, body = {}) =>
   unwrap(

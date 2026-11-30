@@ -5,9 +5,18 @@ import { rowsOf, unwrap } from './common';
  * collection: GET base, GET base/{id}, POST base, PUT base/{id}, DELETE base/{id}.
  * Company / branch scope comes from the token (same as web, where scope IDs are only query params).
  */
-export async function listMaster(endpoint, listParams, listKeys = []) {
+export async function listMaster(endpoint, listParams, listKeys = [], allPages = false) {
   const { data } = await api.get(endpoint, { params: listParams });
-  return rowsOf(data, ...listKeys);
+  const rows = [...rowsOf(data, ...listKeys)];
+  if (!allPages) return rows;
+  // Paged endpoint: keep reading until every record is loaded (the server stops at page_size per call).
+  const total = Number((data?.total ?? unwrap(data)?.total) || 0);
+  for (let page = 2; rows.length < total && page <= 200; page += 1) {
+    const next = rowsOf((await api.get(endpoint, { params: { ...listParams, page } })).data, ...listKeys);
+    if (!next.length) break;
+    rows.push(...next);
+  }
+  return rows;
 }
 export async function getMasterItem(endpoint, id) {
   const { data } = await api.get(`${endpoint}/${encodeURIComponent(id)}`);

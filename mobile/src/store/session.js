@@ -36,7 +36,8 @@ export const useSession = create((set, get) => ({
       // 403 "password change required" keeps the session; anything else (expired, offline) → sign in again.
       if (get().mustChangePassword) set({ status: 'signedIn' });
       else if (!e?.response)
-        set({ status: 'signedIn' }); // offline: keep the session, screens show their own errors
+        // offline: keep the session, screens show their own errors (the role decides which area opens)
+        set({ status: 'signedIn', me: saved?.role ? { role: saved.role } : null });
       else if (e.response?.status === 400 && /select a company/i.test(JSON.stringify(e.response?.data ?? ''))) {
         set({ status: 'signedIn' }); // Super Admin: the picker opens (needCompany)
       } else {
