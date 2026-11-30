@@ -318,7 +318,7 @@ export default function EmployeeForm({ employee, existingDocs = {} }) {
   const companyOptions = options.companies.map((co) => ({ label: `${co.name}${co.code ? ` (${co.code})` : ''}`, value: co.id }));
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: c.background }} edges={['bottom']}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: c.screen }} edges={['bottom']}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={90}>
         <View style={{ borderBottomWidth: 1, borderBottomColor: c.border, backgroundColor: c.card }}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ padding: 10, gap: 8 }}>

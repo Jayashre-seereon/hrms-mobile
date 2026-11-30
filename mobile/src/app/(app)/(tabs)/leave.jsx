@@ -67,7 +67,7 @@ export default function LeaveTab() {
   const lines = buildBalances(types.data ?? [], balances.data ?? [], requests.data ?? []);
   const rows = requests.data ?? [];
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: c.background }} edges={['top']}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: c.screen }} edges={['top']}>
       <ScrollView
         contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 96 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}>

@@ -7,7 +7,7 @@ import { create } from 'zustand';
 import { useMenuGroups } from '@/features/nav/menu';
 import { displayName, profileOf, useSession } from '@/store/session';
 import { companyBranding } from './brand';
-import { initials } from './format';
+import { MyAvatar } from './MyAvatar';
 import { useColors } from './theme';
 
 /** Open / close the side menu from anywhere (☰ button, Menu tab). */
@@ -135,7 +135,7 @@ export function SideMenu() {
             </View>
             <Pressable onPress={() => go('/profile')} style={[styles.user, { backgroundColor: c.sidebarAccent }]}>
               <View style={[styles.avatar, { borderColor: c.sidebarActive }]}>
-                <Text style={{ color: c.sidebarText, fontWeight: '700' }}>{initials(name)}</Text>
+                <MyAvatar size={36} fill="transparent" textColor={c.sidebarText} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text numberOfLines={1} style={{ color: c.sidebarText, fontWeight: '700', fontSize: 15 }}>

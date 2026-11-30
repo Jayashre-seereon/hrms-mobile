@@ -48,16 +48,19 @@ export async function saveBytes(bytes, filename, mimeType) {
     a.href = url;
     a.download = name;
     a.click();
-    URL.revokeObjectURL(url);
+    // Revoking at once cancels the download in some browsers.
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
     return;
   }
   const file = new File(Paths.cache, name);
   if (file.exists) file.delete();
   file.create();
-  await file.write(new Uint8Array(bytes));
+  await file.write(typeof bytes === 'string' ? bytes : new Uint8Array(bytes));
   if (!(await Sharing.isAvailableAsync())) throw new Error('Sharing is not available on this device.');
   await Sharing.shareAsync(file.uri, { mimeType, dialogTitle: name });
 }
+/** Saves a text file (CSV exports). */
+export const saveText = (text, filename, mimeType) => saveBytes(text, filename, mimeType);
 /** Saves rows as an .xlsx (import templates). */
 export const saveXlsx = (rows, sheetName, filename) =>
   saveBytes(XLSX.write(workbookOf(rows, sheetName), { type: 'array', bookType: 'xlsx' }), filename, XLSX_MIME);

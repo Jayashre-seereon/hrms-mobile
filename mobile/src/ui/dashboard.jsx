@@ -3,7 +3,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useRef } from 'react';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { initials } from './format';
+import { MyAvatar } from './MyAvatar';
 import { MenuButton } from './SideMenu';
 import { useColors } from './theme';
 
@@ -50,7 +50,7 @@ export function Hero({ name, subtitle, right, children }) {
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, marginTop: 18 }}>
         <View style={[styles.avatar, { borderColor: c.gold }]}>
-          <Text style={{ color: '#fff', fontSize: 20, fontWeight: '700' }}>{initials(name || '?')}</Text>
+          <MyAvatar size={55} fill="transparent" />
         </View>
         <View style={{ flex: 1 }}>
           <Text style={{ color: '#FFFFFFB3', fontSize: 13, fontWeight: '600' }}>{greeting()},</Text>

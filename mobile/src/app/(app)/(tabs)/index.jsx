@@ -224,7 +224,7 @@ export default function HomeScreen() {
       };
 
   return (
-    <View style={{ flex: 1, backgroundColor: c.background }}>
+    <View style={{ flex: 1, backgroundColor: c.screen }}>
       <ScrollView
         contentContainerStyle={{ paddingBottom: 32 }}
         refreshControl={

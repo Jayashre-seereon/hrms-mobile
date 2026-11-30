@@ -77,7 +77,7 @@ export default function AdminDashboard() {
   const latest = pay.data?.latest;
 
   return (
-    <View style={{ flex: 1, backgroundColor: c.background }}>
+    <View style={{ flex: 1, backgroundColor: c.screen }}>
       <Stack.Screen options={{ headerShown: false, title: 'Admin dashboard' }} />
       <ScrollView
         contentContainerStyle={{ paddingBottom: 32 }}

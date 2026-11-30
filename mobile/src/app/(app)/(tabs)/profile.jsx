@@ -1,16 +1,17 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import * as ImagePicker from 'expo-image-picker';
 import { useRef, useState } from 'react';
-import { Alert, Image, KeyboardAvoidingView, Platform, RefreshControl, Text, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Platform, RefreshControl, Text, View } from 'react-native';
 import { resolveApiUrl } from '@/api/documents';
 import { deleteMyPhoto, parseApiError, uploadMyPhoto } from '@/api/profile';
 import { MyRecord } from '@/features/profile/MyRecord';
+import { Personalisation } from '@/features/profile/Personalisation';
 import { Security } from '@/features/profile/Security';
 import { errorMessage } from '@/lib/api';
 import { displayName, profileOf, useSession } from '@/store/session';
 import { Button, Muted, Screen } from '@/ui/components';
-import { initials } from '@/ui/format';
 import { Segments } from '@/ui/kit';
+import { MyAvatar } from '@/ui/MyAvatar';
 import { useColors } from '@/ui/theme';
 const PHOTO_EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
 const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
@@ -40,7 +41,6 @@ export default function ProfileScreen() {
   const signOut = useSession((s) => s.signOut);
   const [tab, setTab] = useState('record');
   const [refreshing, setRefreshing] = useState(false);
-  const [brokenUrl, setBrokenUrl] = useState('');
   const retried = useRef(false);
   const p = profileOf(me);
   const name = displayName(me);
@@ -72,7 +72,6 @@ export default function ProfileScreen() {
   });
   // The signed photo URL expires (~15 min): refetch /me once for a fresh one.
   const onPhotoError = () => {
-    setBrokenUrl(photo);
     if (retried.current) return;
     retried.current = true;
     refreshMe().catch(() => {});
@@ -81,21 +80,7 @@ export default function ProfileScreen() {
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <Screen refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}>
         <View style={{ alignItems: 'center', gap: 8, marginTop: 16 }}>
-          {photo && photo !== brokenUrl ? (
-            <Image source={{ uri: photo }} onError={onPhotoError} style={{ width: 80, height: 80, borderRadius: 40 }} />
-          ) : (
-            <View
-              style={{
-                width: 80,
-                height: 80,
-                borderRadius: 40,
-                backgroundColor: c.primary,
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}>
-              <Text style={{ color: '#fff', fontSize: 28, fontWeight: '700' }}>{initials(name)}</Text>
-            </View>
-          )}
+          <MyAvatar size={80} fill={c.primary} onPhotoError={onPhotoError} />
           <Text style={{ color: c.text, fontSize: 20, fontWeight: '700' }}>{name}</Text>
           <Muted>{[p.designation, p.department, p.branch_name].filter(Boolean).join(' · ')}</Muted>
           <Muted>{[p.email, p.phone, p.employee_code].filter(Boolean).join(' · ')}</Muted>
@@ -128,10 +113,13 @@ export default function ProfileScreen() {
           onChange={setTab}
           options={[
             { value: 'record', label: 'My record' },
-            { value: 'security', label: 'Sign-in & security' },
+            { value: 'security', label: 'Security' },
+            { value: 'appearance', label: 'Appearance' },
           ]}
         />
-        {tab === 'record' ? <MyRecord /> : <Security />}
+        {tab === 'record' ? <MyRecord /> : null}
+        {tab === 'security' ? <Security /> : null}
+        {tab === 'appearance' ? <Personalisation /> : null}
         <Button title="Sign out" variant="outline" onPress={signOut} />
       </Screen>
     </KeyboardAvoidingView>

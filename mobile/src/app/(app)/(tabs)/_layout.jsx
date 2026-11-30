@@ -2,6 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Tabs } from 'expo-router';
 import { isOrgUser } from '@/lib/access';
 import { profileOf, useSession } from '@/store/session';
+import { ScreenBackdrop } from '@/ui/Backdrop';
 import { useSideMenu } from '@/ui/SideMenu';
 import { useColors } from '@/ui/theme';
 const icon =
@@ -16,6 +17,7 @@ export default function TabsLayout() {
   const adminOnly = isOrgUser(me) && !profileOf(me).employee_id;
   return (
     <Tabs
+      screenLayout={({ children }) => <ScreenBackdrop>{children}</ScreenBackdrop>}
       screenOptions={{
         headerShown: false,
         tabBarActiveTintColor: c.primary,

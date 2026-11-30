@@ -1,4 +1,5 @@
 import { api } from '@/lib/api';
+import { EXTRA_MASTERS } from '@/features/masters/extra-masters';
 import { appendFile, MULTIPART, xlsxAsset } from '@/lib/files';
 import { listMaster } from './masters';
 /**
@@ -145,7 +146,115 @@ async function importDesignations(rows) {
   }
   return out;
 }
+/* ---------- leave types (web LeaveTypeBulkUploadDialog) ---------- */
+const LEAVE_HEADERS = [
+  'Name',
+  'Code',
+  'Annual days',
+  'Credit',
+  'Carry forward days',
+  'Encashable',
+  'Encash on',
+  'Clubbable',
+  'Max consecutive',
+  'Attachment after days',
+  'Approval chain',
+  'Validity days',
+  'Paid',
+  'Applicable to',
+  'Active',
+];
+const LEAVE_EXAMPLE = ['Casual Leave', 'CL', 12, 'Quarterly pro-rata', 0, 'No', 'Gross', 'Yes', 0, 0, 'Manager', 0, 'Yes', 'All', 'Yes'];
+const LEAVE_MAX_ROWS = 500;
+const headingKey = (v) => String(v ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const yesNo = (v, fallback) => {
+  const k = headingKey(v);
+  if (!k) return fallback;
+  if (['yes', 'true', '1', 'y'].includes(k)) return true;
+  if (['no', 'false', '0', 'n'].includes(k)) return false;
+  return null;
+};
+/** One sheet row → { values (leave type form), problems }. `get` reads a column by its heading. */
+function leaveRow(get) {
+  const problems = [];
+  const number = (label) => {
+    const raw = text(get(label));
+    const v = raw === '' ? 0 : Number(raw);
+    if (!Number.isFinite(v) || v < 0) problems.push(`${label} must be a non-negative number`);
+    return v;
+  };
+  const flag = (label, fallback) => {
+    const v = yesNo(get(label), fallback);
+    if (v === null) problems.push(`${label} must be Yes or No`);
+    return v;
+  };
+  const name = text(get('Name'));
+  if (!name) problems.push('Name is required');
+  const values = {
+    name,
+    code: text(get('Code')),
+    annual_days: number('Annual days'),
+    credit: text(get('Credit')) || 'Quarterly pro-rata',
+    max_carry_forward: number('Carry forward days'),
+    encashable_at_year_end: flag('Encashable', false),
+    encash_on: text(get('Encash on')) || 'Gross',
+    clubbable: flag('Clubbable', true),
+    max_consecutive: number('Max consecutive'),
+    attachment_after_days: number('Attachment after days'),
+    approval_chain: text(get('Approval chain')) || 'Manager',
+    validity_days: number('Validity days'),
+    paid_leave: flag('Paid', true),
+    applicable_to: text(get('Applicable to')) || 'All',
+    active: flag('Active', true),
+  };
+  return { values, problems };
+}
+/** The whole file is checked first: nothing is created while any row is wrong. Stops at the first server error. */
+async function importLeaveTypes(rows) {
+  const head = (rows[0] ?? []).map(headingKey);
+  const missing = LEAVE_HEADERS.filter((h) => !head.includes(headingKey(h)));
+  if (missing.length) return missingError(missing);
+  const out = { created: 0, total: 0, errors: [] };
+  const seen = new Set();
+  const ready = [];
+  rows.slice(1).forEach((row, i) => {
+    if (row.every((v) => !text(v))) return;
+    out.total += 1;
+    const { values, problems } = leaveRow((label) => row[head.indexOf(headingKey(label))]);
+    const key = values.name.toLowerCase();
+    if (key && seen.has(key)) problems.push('Duplicate leave type name in this file');
+    seen.add(key);
+    if (problems.length) out.errors.push(`Row ${i + 2}: ${problems.join('; ')}`);
+    else ready.push({ line: i + 2, values });
+  });
+  if (!out.total) out.errors.push('The file has no data rows.');
+  if (out.total > LEAVE_MAX_ROWS) out.errors.push(`Maximum ${LEAVE_MAX_ROWS} rows per upload.`);
+  if (out.errors.length) return out;
+  const { toPayload } = EXTRA_MASTERS.find((m) => m.key === 'leave-types');
+  for (const { line, values } of ready) {
+    try {
+      await api.post('/leave-types', toPayload(values));
+      out.created += 1;
+    } catch (err) {
+      out.errors.push(`Upload stopped at row ${line} (${values.name}): ${messagesOf(err).join('; ')}`);
+      break;
+    }
+  }
+  return out;
+}
 export const MASTER_IMPORTS = {
+  'leave-types': {
+    title: 'Bulk upload leave types',
+    sheet: 'Leave Types',
+    headers: LEAVE_HEADERS,
+    examples: [LEAVE_EXAMPLE],
+    notes: [
+      'One leave type per row; replace the sample row.',
+      'Encashable, Clubbable, Paid and Active: Yes or No.',
+      'Nothing is uploaded while any row has an error.',
+    ],
+    run: importLeaveTypes,
+  },
   departments: {
     title: 'Import departments',
     sheet: 'Departments',

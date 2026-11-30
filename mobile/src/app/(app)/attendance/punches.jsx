@@ -2,13 +2,23 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { deleteTodayPunch, getDevices, getMyPunches, getTodayStatus, punchIn, punchOut } from '@/api/attendance';
+import {
+  deleteTodayPunch,
+  getDevices,
+  getMyPunches,
+  getMySummary,
+  getTodayStatus,
+  punchIn,
+  punchOut,
+} from '@/api/attendance';
 import { errorMessage } from '@/lib/api';
 import { Button, Card, ErrorText, Field, Loading, Muted } from '@/ui/components';
 import { fmtTime } from '@/ui/format';
 import { isNoEmployeeProfile, NoEmployeeProfile } from '@/ui/NoEmployeeProfile';
 import { Badge, Header, Page, Segments, Select } from '@/ui/kit';
 import { useColors } from '@/ui/theme';
+import { ExportBar } from '@/ui/ExportBar';
+import { displayName, profileOf, useSession } from '@/store/session';
 
 const pad2 = (n) => String(n).padStart(2, '0');
 const periodOf = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`;
@@ -24,6 +34,35 @@ const SOURCES = [
 const verdictTone = (v) =>
   v === 'Overtime' ? 'success' : v === 'Short' || v === 'Missed punch-out' ? 'danger' : v ? 'muted' : undefined;
 
+/** The web "My marked attendance" export: same columns and month totals. */
+async function punchExport(punches, month, year, me) {
+  const s = (await getMySummary(month, year).catch(() => null)) ?? {};
+  const code = profileOf(me).employee_code ?? 'my';
+  const hours = (v) => `${Number(v ?? 0)} h`;
+  return {
+    name: `${code}-marked-attendance-${year}-${pad2(month)}`,
+    title: 'Self-marked Attendance Log',
+    subtitle: `${displayName(me)} · ${code} · ${year}-${pad2(month)}`,
+    summary: [
+      { label: 'Days marked', value: String(s.present_days ?? punches.length) },
+      { label: 'Hours worked', value: hours(s.total_work_hours) },
+      { label: 'Overtime', value: hours(s.overtime_hours) },
+      { label: 'Short hours', value: hours(s.short_hours) },
+    ],
+    columns: ['Date', 'In', 'Out', 'Hours', 'Source', 'Location', 'Verdict', 'Shift Timing', 'Note'],
+    rows: punches.map((p) => [
+      p.date,
+      fmtTime(p.in_time),
+      p.out_time ? `${fmtTime(p.out_time)}${p.out_date && p.out_date !== p.date ? ` (${p.out_date})` : ''}` : '—',
+      p.hours != null ? Number(p.hours).toFixed(2) : '—',
+      p.source || 'Manual',
+      p.location_name || '—',
+      p.verdict || '—',
+      p.shift_timing || '—',
+      p.note || '—',
+    ]),
+  };
+}
 /**
  * My punches (web: MyAttendanceView → MarkAttendanceCard): punch with source Manual / Biometric device
  * (GET /attendance/devices), month punch log (GET /attendance/my-punches) and "remove today's punch"
@@ -32,6 +71,7 @@ const verdictTone = (v) =>
 export default function MyPunchesScreen() {
   const c = useColors();
   const qc = useQueryClient();
+  const me = useSession((s) => s.me);
   const [period, setPeriod] = useState(MONTHS[0].value);
   const [source, setSource] = useState('Manual');
   const [device, setDevice] = useState('');
@@ -159,6 +199,7 @@ export default function MyPunchesScreen() {
       </Card>
 
       <Select label="Month" value={period} options={MONTHS} onChange={setPeriod} />
+      <ExportBar disabled={!punches.data?.length} getData={() => punchExport(punches.data, month, year, me)} />
 
       {punches.isLoading ? (
         <Loading />

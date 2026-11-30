@@ -32,7 +32,7 @@ export default function MasterImportScreen() {
   });
   if (!cfg) return <Muted>Nothing to import here.</Muted>;
   const template = () =>
-    saveXlsx([cfg.headers], cfg.sheet, `${key}_template.xlsx`).catch((e) =>
+    saveXlsx([cfg.headers, ...(cfg.examples ?? [])], cfg.sheet, `${key}_template.xlsx`).catch((e) =>
       Alert.alert('Template', errorMessage(e, 'Could not save the template.')),
     );
   const r = run.data;

@@ -3,6 +3,7 @@ import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Pressable, Switch, Text, View } from 'react-native';
 import { deleteMasterItem, listMaster, patchMasterItem, patchMasterSub } from '@/api/admin/masters';
+import { masterExport } from '@/features/masters/exports';
 import { getMaster, rowId } from '@/features/masters/registry';
 import { errorMessage } from '@/lib/api';
 import { useAccess } from '@/lib/access';
@@ -10,6 +11,7 @@ import { CompanyScopeNotice } from '@/lib/CompanyScopeNotice';
 import { Button, Field, Muted } from '@/ui/components';
 import { Badge, Fab, Header, ItemCard, QueryList } from '@/ui/kit';
 import { useColors } from '@/ui/theme';
+import { ExportBar } from '@/ui/ExportBar';
 /** Generic master list: search, tap to edit, delete link, optional active switch. */
 export default function MasterListScreen() {
   const c = useColors();
@@ -75,6 +77,7 @@ export default function MasterListScreen() {
           .includes(term),
     ),
   };
+  const exporter = masterExport(m);
   const confirmDelete = (row) =>
     Alert.alert(`Delete ${m.singular.toLowerCase()}`, `Delete "${m.titleOf(row)}"? This cannot be undone.`, [
       { text: 'Cancel', style: 'cancel' },
@@ -101,6 +104,13 @@ export default function MasterListScreen() {
                 title="Import from Excel"
                 variant="outline"
                 onPress={() => router.push(`/admin/masters/import?key=${m.key}`)}
+              />
+            ) : null}
+            {exporter ? (
+              <ExportBar
+                formats={exporter.formats}
+                disabled={!filtered.data.length}
+                getData={() => exporter.build(filtered.data)}
               />
             ) : null}
             {m.listNote && rows.length ? <Muted>{m.listNote(rows)}</Muted> : null}

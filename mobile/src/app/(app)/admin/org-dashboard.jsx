@@ -104,7 +104,7 @@ export default function OrgDashboardScreen() {
   ];
 
   return (
-    <View style={{ flex: 1, backgroundColor: c.background }}>
+    <View style={{ flex: 1, backgroundColor: c.screen }}>
       <Stack.Screen options={{ headerShown: false, title: 'Organisation dashboard' }} />
       <ScrollView
         contentContainerStyle={{ paddingBottom: 32 }}

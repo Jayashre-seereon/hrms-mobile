@@ -7,6 +7,8 @@ import { Button, Card, ErrorText, Loading, Muted } from '@/ui/components';
 import { fmtDate, fmtTime } from '@/ui/format';
 import { Badge, Fab, Header, ItemCard, Page } from '@/ui/kit';
 import { useColors } from '@/ui/theme';
+import { ExportBar } from '@/ui/ExportBar';
+import { displayName, profileOf, useSession } from '@/store/session';
 const TONE = {
   Approved: 'success',
   Rejected: 'danger',
@@ -44,11 +46,43 @@ function YtdCard() {
     </Card>
   );
 }
+/** The web "My Timesheet History" export. */
+function historyExport(groups, kpis, me) {
+  const code = profileOf(me).employee_code ?? 'my';
+  const rows = groups
+    .flatMap((g) =>
+      (g.entries ?? []).map((e) => [
+        e.date ?? g.date,
+        Number(g.day_hours || e.hours || 0).toFixed(2),
+        g.verdict || '—',
+        e.task,
+        e.start_time && e.end_time ? `${e.start_time} - ${e.end_time}` : '-',
+        String(e.hours ?? 0),
+        e.task_status || 'In Progress',
+        e.status,
+      ]),
+    )
+    .sort((a, b) => String(b[0]).localeCompare(String(a[0])));
+  return {
+    name: `${code}-timesheets`,
+    title: 'My Timesheet History',
+    subtitle: `${displayName(me)} · ${code}`,
+    summary: [
+      { label: 'Entries', value: String(kpis.entries_logged ?? rows.length) },
+      { label: 'Total hours', value: String(kpis.total_hours ?? 0) },
+      { label: 'Overtime', value: `${kpis.overtime_hours ?? 0} h` },
+      { label: 'Short hours', value: `${kpis.short_hours ?? 0} h` },
+    ],
+    columns: ['Date', 'Day hours', 'Verdict', 'Task', 'Time', 'Hours', 'Task status', 'Approval'],
+    rows,
+  };
+}
 /** My timesheets (web: MyTimesheetsView → GET /timesheets/me: kpis + grouped_history). */
 export default function TimesheetsScreen() {
   const c = useColors();
   const router = useRouter();
   const qc = useQueryClient();
+  const me = useSession((s) => s.me);
   const query = useQuery({ queryKey: ['timesheets', 'me'], queryFn: () => getMyTimesheetSummary() });
   const refresh = () => qc.invalidateQueries({ queryKey: ['timesheets'] });
   const submit = useMutation({
@@ -81,6 +115,7 @@ export default function TimesheetsScreen() {
               <Kpi label="Short hours" value={kpis.short_hours} />
             </Card>
             <YtdCard />
+            <ExportBar disabled={!groups.length} getData={() => historyExport(groups, kpis, me)} />
             {groups.length === 0 ? <Muted>No timesheet entries yet. Tap + to log your work.</Muted> : null}
             {groups.map((g) => (
               <View key={g.date} style={{ gap: 8 }}>

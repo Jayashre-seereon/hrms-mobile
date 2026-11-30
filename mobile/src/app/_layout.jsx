@@ -3,13 +3,13 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
-import { useColorScheme } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import '@/lib/webAlert';
 import { isMasterAdmin } from '@/lib/access';
+import { usePrefs } from '@/lib/prefs';
 import { queryClient } from '@/lib/queryClient';
 import { useSession } from '@/store/session';
-import { useColors } from '@/ui/theme';
+import { useColors, useScheme } from '@/ui/theme';
 SplashScreen.preventAutoHideAsync();
 /** Navigation chrome in the brand / company colours (web theme). */
 const navTheme = (base, c) => ({
@@ -17,7 +17,8 @@ const navTheme = (base, c) => ({
   colors: { ...base.colors, primary: c.primary, background: c.background, card: c.card, text: c.text, border: c.border },
 });
 export default function RootLayout() {
-  const scheme = useColorScheme();
+  const scheme = useScheme();
+  const userId = useSession((s) => s.me?.id ?? s.me?.user?.id);
   const c = useColors();
   const status = useSession((s) => s.status);
   const mustChangePassword = useSession((s) => s.mustChangePassword);
@@ -26,6 +27,10 @@ export default function RootLayout() {
   useEffect(() => {
     bootstrap();
   }, [bootstrap]);
+  // Each person's light / dark, avatar and wallpaper choices.
+  useEffect(() => {
+    usePrefs.getState().load(userId);
+  }, [userId]);
   useEffect(() => {
     if (status !== 'loading') SplashScreen.hideAsync();
   }, [status]);
@@ -35,7 +40,7 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <QueryClientProvider client={queryClient}>
         <ThemeProvider value={navTheme(scheme === 'dark' ? DarkTheme : DefaultTheme, c)}>
-          <StatusBar style="auto" />
+          <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
           <Stack screenOptions={{ headerShown: false }}>
             <Stack.Protected guard={!signedIn}>
               <Stack.Screen name="login" />

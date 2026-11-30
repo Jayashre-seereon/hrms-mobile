@@ -1,4 +1,6 @@
+import { useMemo } from 'react';
 import { useColorScheme } from 'react-native';
+import { usePrefs } from '@/lib/prefs';
 import { useSession } from '@/store/session';
 import { companyBranding, darken, forDarkMode, tint } from './brand';
 /**
@@ -101,10 +103,30 @@ function branded(base, color, scheme) {
   return out;
 }
 
+/** 'light' | 'dark': the user's choice (My Profile → Appearance), else the device setting. */
+export function useScheme() {
+  const system = useColorScheme();
+  const mode = usePrefs((s) => s.mode);
+  return (mode === 'system' ? system : mode) === 'dark' ? 'dark' : 'light';
+}
+/**
+ * The palette, plus `screen` (page background; clear when a wallpaper shows through) and `panel` (card
+ * background; frosted over a wallpaper).
+ */
 export function useColors() {
-  const scheme = useColorScheme() === 'dark' ? 'dark' : 'light';
+  const scheme = useScheme();
+  const wallpaper = usePrefs((s) => s.wallpaper);
+  const glass = usePrefs((s) => s.glass);
   // Company colour from /me (null for Super Admin / when signed out → Seereon emerald).
   const color = useSession((s) => companyBranding(s.me).color);
   const base = scheme === 'dark' ? dark : light;
-  return color ? branded(base, color, scheme) : base;
+  const palette = color ? branded(base, color, scheme) : base;
+  return useMemo(
+    () => ({
+      ...palette,
+      screen: wallpaper ? 'transparent' : palette.background,
+      panel: wallpaper && glass ? `${palette.card}D9` : palette.card,
+    }),
+    [palette, wallpaper, glass],
+  );
 }

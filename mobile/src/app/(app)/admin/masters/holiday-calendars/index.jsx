@@ -5,12 +5,25 @@ import { Alert, Pressable, Text, View } from 'react-native';
 import { deleteHolidayCalendar, listHolidayCalendars, uploadHolidayCalendars } from '@/api/admin/masters-extra';
 import { errorMessage } from '@/lib/api';
 import { useAccess } from '@/lib/access';
+import { saveXlsx } from '@/lib/files';
 import { CompanyScopeNotice } from '@/lib/CompanyScopeNotice';
 import { Button, Muted } from '@/ui/components';
 import { Badge, Fab, Header, ItemCard, QueryList } from '@/ui/kit';
 import { useColors } from '@/ui/theme';
 const EXCEL_TYPES = ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/vnd.ms-excel'];
 const MAX_FILE_MB = 5;
+/** Same headings and sample rows as the web template (HolidayBulkUploadDialog). */
+function downloadTemplate() {
+  const year = new Date().getFullYear();
+  const rows = [
+    ['Holiday Title', 'Type', 'Year', 'Leave Category', 'Holiday Date', 'Holiday Name'],
+    ['National Holidays', 'National', year, 'Paid', `${year}-01-26`, 'Republic Day'],
+    ['National Holidays', 'National', year, 'Paid', `${year}-08-15`, 'Independence Day'],
+  ];
+  saveXlsx(rows, 'Holidays', 'holiday_calendar_template.xlsx').catch((e) =>
+    Alert.alert('Template', errorMessage(e, 'Could not save the template.')),
+  );
+}
 /** Holiday calendars (web: Leave master → Holiday calendars). */
 export default function HolidayCalendarsScreen() {
   const c = useColors();
@@ -63,6 +76,7 @@ export default function HolidayCalendarsScreen() {
           <View style={{ gap: 8, marginBottom: 4 }}>
             <CompanyScopeNotice />
             <Muted>Calendars are visible on Holidays for employees.</Muted>
+            {canEdit ? <Button title="Download Excel template" variant="outline" onPress={downloadTemplate} /> : null}
             {canEdit ? (
               <Button
                 title="Bulk upload from Excel"

@@ -3,6 +3,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Pressable, Text, View } from 'react-native';
 import { personName } from '@/api/admin/common';
 import { getEmployeeById, getEmployeeDocuments } from '@/api/admin/employees';
+import CompanyAdminActions from '@/features/employees/CompanyAdminActions';
 import EmployeeDocuments from '@/features/employees/EmployeeDocuments';
 import FormXiiiButton from '@/features/employees/FormXiiiButton';
 import { errorMessage } from '@/lib/api';
@@ -102,6 +103,8 @@ export default function EmployeeDetailScreen() {
             variant="outline"
             onPress={() => router.push({ pathname: '/admin/employees/reporting', params: { id: String(id), name } })}
           />
+
+          <CompanyAdminActions employee={{ ...e, id: e.id ?? String(id) }} />
 
           <Section title="Personal Information">
             <Row label="Date of birth" value={dt(e.date_of_birth)} />

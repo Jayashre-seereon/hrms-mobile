@@ -12,6 +12,7 @@ import { canBulkImportEmployees } from '@/api/admin/employees-import';
 import { useAccess } from '@/lib/access';
 import { Pressable, Text } from 'react-native';
 import { useColors } from '@/ui/theme';
+import { ExportBar } from '@/ui/ExportBar';
 import FormXiiiButton from '@/features/employees/FormXiiiButton';
 
 /** Header button that opens Bulk upload (same visibility rule as the web "Bulk Upload" button). Add is the + button. */
@@ -30,6 +31,30 @@ function ImportButton() {
   );
 }
 const PAGE_SIZE = 20;
+/** Every employee matching the search and status filter, as the web "Export" columns. */
+async function employeeExport(search, status) {
+  const all = [];
+  for (let page = 1; page <= 500; page += 1) {
+    const res = await getEmployees({ page, limit: 100, search, status: status === 'all' ? '' : status });
+    all.push(...res.items);
+    if (res.items.length < 100 || (res.total != null && all.length >= res.total)) break;
+  }
+  return {
+    name: 'employees',
+    title: 'Employees',
+    columns: ['Emp ID', 'Name', 'Email', 'Phone', 'Department', 'Designation', 'Office', 'Status'],
+    rows: all.map((e) => [
+      e.employee_code ?? e.id,
+      personName(e),
+      e.work_email ?? e.email ?? '',
+      e.phone ?? '',
+      e.department ?? '',
+      e.designation ?? '',
+      e.branch_name ?? e.branch ?? '',
+      e.status ?? (e.is_active === false ? 'Inactive' : 'Active'),
+    ]),
+  };
+}
 export default function EmployeesScreen() {
   const router = useRouter();
   const { role, can } = useAccess();
@@ -96,6 +121,7 @@ export default function EmployeesScreen() {
                 { label: 'Inactive', value: 'Inactive' },
               ]}
             />
+            <ExportBar formats={['csv']} disabled={!rows.length} getData={() => employeeExport(search, status)} />
             {total != null ? (
               <Muted>
                 {total} employee{total === 1 ? '' : 's'}

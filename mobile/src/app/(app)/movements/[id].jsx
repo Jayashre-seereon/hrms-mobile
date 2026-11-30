@@ -17,7 +17,9 @@ import {
   revisePromotion,
   uploadQueryReplyAttachments,
 } from '@/api/movements';
+import { promotionLetterHtml } from '@/features/movements/promotion-letter';
 import { errorMessage } from '@/lib/api';
+import { printDocument } from '@/lib/export';
 import { useAccess } from '@/lib/access';
 import { Button, Card, ErrorText, Field, Loading, Muted, Row } from '@/ui/components';
 import { fmtDate } from '@/ui/format';
@@ -128,6 +130,13 @@ export default function PromotionDetailScreen() {
       Alert.alert('Attachment', errorMessage(e, 'Could not open the file.'));
     }
   };
+  const printLetter = async () => {
+    try {
+      await printDocument(promotionLetterHtml(p, emp), `${p.id}-promotion-letter`);
+    } catch (e) {
+      Alert.alert('Promotion letter', errorMessage(e, 'Could not create the letter.'));
+    }
+  };
   const fileLink = (file, i) => (
     <Pressable key={`${file.url ?? file.name}-${i}`} onPress={() => openFile(file)}>
       <Text style={{ color: c.primary }}>📎 {file.name}</Text>
@@ -188,6 +197,12 @@ export default function PromotionDetailScreen() {
             {issued.map(fileLink)}
           </Card>
         ) : null}
+        <Button
+          title="Print / save letter as PDF"
+          variant="outline"
+          disabled={employee.isLoading}
+          onPress={printLetter}
+        />
         {canEdit && (accepted || p.status === 'EFFECTIVE') ? (
           <Button
             title="Resend letter to employee"
