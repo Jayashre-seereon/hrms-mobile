@@ -3,6 +3,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useRef } from 'react';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { HelpAlerts } from './HelpAlerts';
 import { MyAvatar } from './MyAvatar';
 import { MenuButton } from './SideMenu';
 import { useColors } from './theme';
@@ -48,7 +49,10 @@ export function Hero({ name, subtitle, right, topBar, children }) {
               <Ionicons name="calendar-outline" size={13} color="#FFFFFFD9" />
               <Text style={{ color: '#FFFFFFD9', fontSize: 12, fontWeight: '600' }}>{today}</Text>
             </View>
-            {right ?? <View style={{ width: 40 }} />}
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <HelpAlerts />
+              {right}
+            </View>
           </>
         )}
       </View>

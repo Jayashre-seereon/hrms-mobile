@@ -1,15 +1,12 @@
 import { MASTER_GROUPS, MASTERS, masterModules } from '@/features/masters/registry';
 import { useAccess } from '@/lib/access';
 import { profileOf } from '@/store/session';
+import { canOpen, useCurrentUser } from '@/web/features/auth/data/auth-session';
 const item = (icon, label, href, show = true) => ({ icon, label, href, show });
 const visible = (groups) =>
   groups.map((g) => ({ ...g, items: g.items.filter((i) => i.show !== false) })).filter((g) => g.items.length);
 
-/**
- * Web OrgSidebar for a Super Admin, same groups, labels and order. Web entries that only show sample data
- * (Configuration, Group Asset Rollup, Recruitment, Tours & Travel, Claims & Insurance, Projects, Tasks, My Team,
- * Employee Handbook, My Helpdesk Tickets) have no mobile screen yet.
- */
+/** Web OrgSidebar for a Super Admin: same groups, labels and order. */
 export function superAdminGroups(isOrgMode, hasModule) {
   if (isOrgMode) {
     return [
@@ -45,12 +42,17 @@ export function superAdminGroups(isOrgMode, hasModule) {
       items: [
         item('options-outline', 'Organisation Setup', '/admin/organisation'),
         item('git-network-outline', 'Companies & Branches', '/admin/companies'),
+        item('toggle-outline', 'Configuration', '/admin/configuration'),
+        item('pie-chart-outline', 'Group Asset Rollup', '/admin/asset-rollup', hasModule('assets')),
       ],
     },
     {
       key: 'people',
       label: 'People',
-      items: [item('people-outline', 'Employees', '/admin/employees', hasModule('employee'))],
+      items: [
+        item('people-outline', 'Employees', '/admin/employees', hasModule('employee')),
+        item('funnel-outline', 'Recruitment', '/admin/recruitment', hasModule('recruitment')),
+      ],
     },
     {
       key: 'time-admin',
@@ -58,21 +60,36 @@ export function superAdminGroups(isOrgMode, hasModule) {
       items: [
         item('time-outline', 'Attendance & Shifts', '/admin/attendance', hasModule('attendance')),
         item('airplane-outline', 'Leave & Comp-off', '/leave/approvals', hasModule('leave')),
+        item('map-outline', 'Tours & Travel', '/admin/tours', hasModule('tours')),
       ],
     },
     {
       key: 'payroll-admin',
       label: 'Payroll & Finance',
-      items: [item('cash-outline', 'Payroll, Payslips & Loans', '/admin/payroll-runs', hasModule('payroll'))],
+      items: [
+        item('cash-outline', 'Payroll, Payslips & Loans', '/admin/payroll-runs', hasModule('payroll')),
+        item('receipt-outline', 'Claims & Insurance', '/admin/claims', hasModule('expense')),
+      ],
+    },
+    {
+      key: 'projects',
+      label: 'Projects & Tasks',
+      items: [
+        item('folder-open-outline', 'Projects & Assignments', '/admin/projects'),
+        item('checkbox-outline', 'Tasks', '/admin/tasks'),
+      ],
     },
     {
       key: 'self',
       label: 'My Workspace',
       items: [
         item('person-circle-outline', 'My Self-Service', '/my-dashboard'),
+        item('people-circle-outline', 'My Team', '/team', hasModule('employee')),
         item('finger-print-outline', 'My Attendance', '/attendance', hasModule('attendance')),
         item('airplane-outline', 'My Leave', '/leave', hasModule('leave')),
         item('wallet-outline', 'My Payslips', '/payslips', hasModule('payroll')),
+        item('book-outline', 'Employee Handbook', '/handbook'),
+        item('ticket-outline', 'My Helpdesk Tickets', '/helpdesk/tickets'),
       ],
     },
   ]);
@@ -90,6 +107,9 @@ export function useMenuGroups() {
   // Super Admin before picking a company (web isOrgMode): only the organisation-level screens.
   const company = isOrgUser && !isOrgMode;
   const att = hasModule('attendance');
+  const webRole = useCurrentUser().role;
+  // Organisation screens that run on the web's own logic: the web role matrix decides who may open them.
+  const org = (webPath, ...modules) => canOpen(webRole, webPath) && (!modules.length || hasModule(...modules));
   // Super Admin: exactly the web sidebar (ORG_MODE_GROUPS without a company, ORG_NAV_GROUPS inside one).
   if (isSuperAdmin) return superAdminGroups(isOrgMode, hasModule);
   // Master data sub-menu: every master the company's modules allow, in the Masters screen's group order.
@@ -137,27 +157,70 @@ export function useMenuGroups() {
       key: 'pay',
       label: 'Payroll & Payslips',
       show: self,
-      items: [{ icon: 'cash-outline', label: 'Salary & payslips', href: '/payslips', show: hasModule('payroll') }],
+      items: [
+        { icon: 'cash-outline', label: 'Salary & payslips', href: '/payslips', show: hasModule('payroll') },
+        { icon: 'bar-chart-outline', label: 'My Reports', href: '/my-reports', show: hasModule('payroll') },
+        { icon: 'stats-chart-outline', label: 'YTD Reports', href: '/ytd', show: hasModule('payroll') },
+        { icon: 'document-text-outline', label: 'IT Statement', href: '/it-statement', show: hasModule('payroll') },
+        { icon: 'create-outline', label: 'IT Declaration', href: '/it-declaration', show: hasModule('payroll') },
+        {
+          icon: 'shield-checkmark-outline',
+          label: 'Proof of Investment',
+          href: '/proof-of-investment',
+          show: hasModule('payroll'),
+        },
+        { icon: 'receipt-outline', label: 'Claims & Insurance', href: '/my-claims', show: hasModule('expense') },
+        { icon: 'card-outline', label: 'Loans & Advances', href: '/my-loans', show: hasModule('payroll') },
+      ],
+    },
+    {
+      key: 'work',
+      label: 'My Work & Growth',
+      show: self,
+      items: [
+        { icon: 'flag-outline', label: 'My Goals', href: '/my-goals', show: hasModule('performance') },
+        { icon: 'checkbox-outline', label: 'My Tasks', href: '/my-tasks' },
+        { icon: 'folder-open-outline', label: 'Projects & Assignments', href: '/my-projects' },
+        { icon: 'cube-outline', label: 'My Assets', href: '/my-assets', show: hasModule('assets') },
+        { icon: 'map-outline', label: 'My Tours', href: '/my-tours', show: hasModule('tours') },
+        { icon: 'ribbon-outline', label: 'My Appraisals', href: '/my-appraisals', show: hasModule('performance') },
+        {
+          icon: 'people-outline',
+          label: 'Team Reviews',
+          href: '/team-reviews',
+          show: webRole !== 'Employee' && hasModule('performance'),
+        },
+        { icon: 'school-outline', label: 'My Trainings', href: '/my-training', show: hasModule('learning') },
+      ],
     },
     {
       key: 'workplace',
       label: 'Workplace',
-      show: self,
       items: [
-        { icon: 'folder-open-outline', label: 'My documents', href: '/documents', show: hasModule('documents') },
+        { icon: 'folder-open-outline', label: 'My documents', href: '/documents', show: self && hasModule('documents') },
         {
           icon: 'speedometer-outline',
           label: 'Performance indicators',
           href: '/performance',
-          show: hasModule('performance'),
+          show: self && hasModule('performance'),
         },
+        // Web: notices need the engagement module; the handbook and my tickets are always offered.
+        { icon: 'megaphone-outline', label: 'Notices & Circulars', href: '/notices', show: hasModule('engagement') },
+        { icon: 'book-outline', label: 'Employee Handbook', href: '/handbook' },
+        { icon: 'help-buoy-outline', label: 'Helpdesk', href: '/helpdesk', show: hasModule('helpdesk') },
+        { icon: 'ticket-outline', label: 'My Helpdesk Tickets', href: '/helpdesk/tickets' },
         {
           icon: 'chatbubble-ellipses-outline',
           label: 'Raise a grievance',
           href: '/complaints',
-          show: hasModule('helpdesk'),
+          show: self && hasModule('helpdesk'),
         },
-        { icon: 'person-add-outline', label: 'Refer a candidate', href: '/referrals', show: hasModule('recruitment') },
+        {
+          icon: 'person-add-outline',
+          label: 'Refer a candidate',
+          href: '/referrals',
+          show: self && hasModule('recruitment'),
+        },
       ],
     },
     {
@@ -192,6 +255,13 @@ export function useMenuGroups() {
       show: company,
       items: [
         { icon: 'people-outline', label: 'Employees', href: '/admin/employees', show: hasModule('employee') },
+        {
+          icon: 'funnel-outline',
+          label: 'Recruitment',
+          href: '/admin/recruitment',
+          show: org('/org/recruitment', 'recruitment'),
+        },
+        { icon: 'people-circle-outline', label: 'My Team', href: '/team', show: org('/org/team', 'employee') },
         { icon: 'briefcase-outline', label: 'Lifecycle cases', href: '/admin/cases', show: hasModule('employee') },
         {
           icon: 'trending-up-outline',
@@ -234,6 +304,7 @@ export function useMenuGroups() {
           show: att,
         },
         { icon: 'clipboard-outline', label: 'Compliance', href: '/admin/compliance', show: att },
+        { icon: 'map-outline', label: 'Tours & Travel', href: '/admin/tours', show: org('/org/tours', 'tours') },
       ],
     },
     {
@@ -250,6 +321,26 @@ export function useMenuGroups() {
         },
         { icon: 'calculator-outline', label: 'Salary preview', href: '/admin/payroll/salary-preview' },
         { icon: 'document-lock-outline', label: 'Payroll policy', href: '/admin/payroll/policy' },
+        {
+          icon: 'receipt-outline',
+          label: 'Claims & Insurance',
+          href: '/admin/claims',
+          show: org('/org/claims', 'expense'),
+        },
+      ],
+    },
+    {
+      key: 'projects',
+      label: 'Projects & Tasks',
+      show: company,
+      items: [
+        {
+          icon: 'folder-open-outline',
+          label: 'Projects & Assignments',
+          href: '/admin/projects',
+          show: org('/org/projects'),
+        },
+        { icon: 'checkbox-outline', label: 'Tasks', href: '/admin/tasks', show: org('/org/tasks') },
       ],
     },
   ];

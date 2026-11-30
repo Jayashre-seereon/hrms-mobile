@@ -5,6 +5,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import '@/lib/webAlert';
+import '@/lib/web-session';
 import { isMasterAdmin } from '@/lib/access';
 import { usePrefs } from '@/lib/prefs';
 import { queryClient } from '@/lib/queryClient';
