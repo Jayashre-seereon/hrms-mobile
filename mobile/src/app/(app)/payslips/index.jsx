@@ -26,6 +26,12 @@ export default function PayslipsScreen() {
     refetchInterval: 30000,
   });
   const [selected, setSelected] = useState(previousMonth);
+  // Only a pull shows the spinner, not the silent 30-second reload.
+  const [pulling, setPulling] = useState(false);
+  const pull = () => {
+    setPulling(true);
+    months.refetch().finally(() => setPulling(false));
+  };
   const all = months.data ?? [];
   const values = [...new Set([selected, ...all.map((m) => m.month)].filter(Boolean))].sort().reverse();
   const options = [{ value: '', label: 'All months' }, ...values.map((m) => ({ value: m, label: monthName(m) }))];
@@ -39,7 +45,7 @@ export default function PayslipsScreen() {
         </Muted>
       ) : (
         <QueryList
-          query={{ ...months, data: months.data ? visible : undefined }}
+          query={{ ...months, data: months.data ? visible : undefined, isRefetching: pulling, refetch: pull }}
           keyOf={(m) => m.month}
           empty={
             all.length ? 'No payslip is available for the selected month.' : 'No salary slips have been published yet.'

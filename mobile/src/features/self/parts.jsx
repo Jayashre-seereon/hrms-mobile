@@ -3,7 +3,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Pressable, Text, View } from 'react-native';
 import Panel from '@/features/dashboard/Panel';
 import { Muted } from '@/ui/components';
-import { Pill, Progress } from '@/ui/dashboard';
+import { Pill } from '@/ui/dashboard';
 import { useColors } from '@/ui/theme';
 
 export const SAMPLE_TEXT = 'Sample data — not from your server';
@@ -43,20 +43,6 @@ export function LinkText({ label, onPress, danger, disabled }) {
         {label}
       </Text>
     </Pressable>
-  );
-}
-
-/** Label + percentage bar. */
-export function Meter({ label, right, percent, tone }) {
-  const c = useColors();
-  return (
-    <View style={{ gap: 4 }}>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
-        <Text style={{ color: c.text, fontSize: 13, flexShrink: 1 }}>{label}</Text>
-        <Muted style={{ fontSize: 12 }}>{right}</Muted>
-      </View>
-      <Progress value={(percent ?? 0) / 100} tone={tone} />
-    </View>
   );
 }
 
