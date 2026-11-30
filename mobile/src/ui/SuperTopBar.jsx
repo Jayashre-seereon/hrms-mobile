@@ -5,6 +5,7 @@ import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useScope } from '@/lib/access';
 import { usePrefs } from '@/lib/prefs';
 import { displayName, profileOf, useSession } from '@/store/session';
+import { HelpAlerts } from './HelpAlerts';
 import { MyAvatar } from './MyAvatar';
 import { useColors, useScheme } from './theme';
 
@@ -78,8 +79,8 @@ function ProfileMenu({ visible, onClose }) {
 }
 
 /**
- * The web OrgTopbar for a Super Admin, drawn in the dashboard hero: company switcher, search, light / dark and the
- * profile menu.
+ * The web OrgTopbar for a Super Admin, drawn in the dashboard hero: company switcher, search, help, alerts,
+ * light / dark and the profile menu.
  */
 export function SuperTopBar() {
   const router = useRouter();
@@ -99,6 +100,7 @@ export function SuperTopBar() {
         </Text>
       </Pressable>
       <IconButton icon="search-outline" label="Search" onPress={() => router.push('/search')} />
+      <HelpAlerts />
       <IconButton
         icon={scheme === 'dark' ? 'sunny-outline' : 'moon-outline'}
         label={scheme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
@@ -113,21 +115,21 @@ export function SuperTopBar() {
 }
 
 const styles = StyleSheet.create({
-  bar: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, marginLeft: 10 },
+  bar: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 5, marginLeft: 8 },
   company: {
     flex: 1,
     height: 38,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 10,
+    gap: 6,
+    paddingHorizontal: 8,
     borderRadius: 12,
     backgroundColor: '#FFFFFF22',
   },
   companyText: { color: '#FFFFFF', fontSize: 13, fontWeight: '700', flexShrink: 1 },
   icon: {
-    width: 36,
-    height: 36,
+    width: 34,
+    height: 34,
     borderRadius: 11,
     alignItems: 'center',
     justifyContent: 'center',

@@ -43,6 +43,7 @@
     "zustand": "^5.1.0"
   },
   "scripts": {
+    "sync:web": "node scripts/sync-web-logic.js",
     "start": "expo start",
     "reset-project": "node ./scripts/reset-project.js",
     "android": "expo start --android",
