@@ -1,14 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Modal, Pressable, Text, View } from 'react-native';
-import { deleteBranch, listBranches, resetBranchAdminPassword, setBranchAdmin } from '@/api/admin/masters-extra';
+import { Alert, View } from 'react-native';
+import { deleteBranch, listBranches, resetBranchAdminPassword } from '@/api/admin/masters-extra';
+import { BranchAdminModal } from '@/features/masters/BranchAdminModal';
 import { IssuedAdminModal } from '@/features/masters/IssuedAdminModal';
 import { useBranchCompanies } from '@/features/masters/useBranchCompanies';
-import { EMAIL_REGEX } from '@/features/masters/validation';
 import { errorMessage } from '@/lib/api';
 import { useAccess } from '@/lib/access';
-import { Button, ErrorText, Field, Muted } from '@/ui/components';
+import { Muted } from '@/ui/components';
 import { Badge, Fab, Header, ItemCard, QueryList, Select } from '@/ui/kit';
 import { useColors } from '@/ui/theme';
 /** Branches (web: Organisation → Companies & branches, TenantStructure.jsx). */
@@ -109,7 +109,7 @@ export default function BranchesScreen() {
       />
       {canManage ? <Fab onPress={() => router.push('/admin/masters/branches/form')} /> : null}
 
-      <SetAdminModal
+      <BranchAdminModal
         branch={adminFor}
         onClose={() => setAdminFor(null)}
         onDone={(res) => {
@@ -120,61 +120,5 @@ export default function BranchesScreen() {
       <IssuedAdminModal issued={issued} onClose={() => setIssued(null)} />
       {reset.isPending ? <Muted style={{ textAlign: 'center', padding: 8, color: c.muted }}>Resetting…</Muted> : null}
     </View>
-  );
-}
-/** POST /super-admin/branches/{id}/admin — creates or replaces the Branch Admin login. */
-function SetAdminModal({ branch, onClose, onDone }) {
-  const c = useColors();
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [phone, setPhone] = useState('');
-  const [error, setError] = useState('');
-  const save = useMutation({
-    mutationFn: () =>
-      setBranchAdmin(branch.id, {
-        admin_name: name.trim(),
-        admin_email: email.trim().toLowerCase(),
-        admin_phone: phone.trim(),
-      }),
-    onSuccess: (res) => {
-      setName('');
-      setEmail('');
-      setPhone('');
-      onDone(res);
-    },
-    onError: (err) => setError(errorMessage(err, 'Could not set the branch admin')),
-  });
-  const submit = () => {
-    if (!name.trim() || !EMAIL_REGEX.test(email.trim())) return setError("Enter the admin's name and a valid email");
-    setError('');
-    save.mutate();
-  };
-  return (
-    <Modal visible={!!branch} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={{ flex: 1, backgroundColor: '#0006' }} onPress={onClose} />
-      <View
-        style={{
-          backgroundColor: c.card,
-          padding: 16,
-          paddingBottom: 32,
-          gap: 12,
-          borderTopLeftRadius: 16,
-          borderTopRightRadius: 16,
-        }}>
-        <Text style={{ color: c.text, fontSize: 17, fontWeight: '700' }}>Branch admin — {branch?.name}</Text>
-        <Muted>Creates the branch admin login. If one already exists, that account is deactivated and replaced.</Muted>
-        <Field label="Admin full name" value={name} onChangeText={setName} />
-        <Field
-          label="Admin email"
-          value={email}
-          onChangeText={setEmail}
-          autoCapitalize="none"
-          keyboardType="email-address"
-        />
-        <Field label="Admin phone (optional)" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
-        <ErrorText>{error}</ErrorText>
-        <Button title="Save admin" onPress={submit} loading={save.isPending} />
-      </View>
-    </Modal>
   );
 }

@@ -30,7 +30,7 @@ const greeting = () => {
  * Emerald gradient hero like the web dashboard welcome card (bg-gradient-emerald + gold-ringed avatar).
  * Draws under the status bar; ☰ opens the side menu.
  */
-export function Hero({ name, subtitle, right, children }) {
+export function Hero({ name, subtitle, right, topBar, children }) {
   const c = useColors();
   const insets = useSafeAreaInsets();
   const today = new Date().toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' });
@@ -42,11 +42,15 @@ export function Hero({ name, subtitle, right, children }) {
       style={[styles.hero, { paddingTop: insets.top + 12 }]}>
       <View style={styles.heroBar}>
         <MenuButton light />
-        <View style={[styles.dateChip, { backgroundColor: '#FFFFFF1F' }]}>
-          <Ionicons name="calendar-outline" size={13} color="#FFFFFFD9" />
-          <Text style={{ color: '#FFFFFFD9', fontSize: 12, fontWeight: '600' }}>{today}</Text>
-        </View>
-        {right ?? <View style={{ width: 40 }} />}
+        {topBar ?? (
+          <>
+            <View style={[styles.dateChip, { backgroundColor: '#FFFFFF1F' }]}>
+              <Ionicons name="calendar-outline" size={13} color="#FFFFFFD9" />
+              <Text style={{ color: '#FFFFFFD9', fontSize: 12, fontWeight: '600' }}>{today}</Text>
+            </View>
+            {right ?? <View style={{ width: 40 }} />}
+          </>
+        )}
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, marginTop: 18 }}>
         <View style={[styles.avatar, { borderColor: c.gold }]}>
@@ -85,11 +89,11 @@ export function StatTile({ icon, label, value, hint, tone = 'primary', onPress }
         <Ionicons name={icon} size={18} color={fg} />
       </View>
       <Text style={{ color: c.text, fontSize: 22, fontWeight: '800', marginTop: 10 }}>{value ?? '—'}</Text>
-      <Text numberOfLines={1} style={{ color: c.muted, fontSize: 12.5, fontWeight: '600' }}>
+      <Text numberOfLines={2} style={{ color: c.muted, fontSize: 12.5, fontWeight: '600' }}>
         {label}
       </Text>
       {hint ? (
-        <Text numberOfLines={1} style={{ color: fg, fontSize: 11.5, fontWeight: '600', marginTop: 2 }}>
+        <Text numberOfLines={2} style={{ color: fg, fontSize: 11.5, fontWeight: '600', marginTop: 2 }}>
           {hint}
         </Text>
       ) : null}

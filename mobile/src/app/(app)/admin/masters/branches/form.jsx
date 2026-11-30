@@ -16,7 +16,7 @@ export default function BranchForm() {
   const c = useColors();
   const router = useRouter();
   const qc = useQueryClient();
-  const { id } = useLocalSearchParams();
+  const { id, companyId: forCompany } = useLocalSearchParams();
   const editing = !!id;
   const { companyId: scopeCompanyId } = useScope();
   const companies = useBranchCompanies();
@@ -52,7 +52,8 @@ export default function BranchForm() {
       return;
     }
     if (!companies.data) return;
-    const preset = scopeCompanyId || (companies.data.length === 1 ? companies.data[0].id : '');
+    const preset =
+      String(forCompany ?? '') || scopeCompanyId || (companies.data.length === 1 ? companies.data[0].id : '');
     const org = companies.data.find((co) => co.id === preset);
     setForm({
       companyId: preset,
@@ -69,7 +70,7 @@ export default function BranchForm() {
       adminEmail: '',
       adminPhone: '',
     });
-  }, [form, editing, item.data, companies.data, scopeCompanyId]);
+  }, [form, editing, item.data, companies.data, scopeCompanyId, forCompany]);
   const save = useMutation({
     mutationFn: async (f) => {
       const wantsAdmin = !editing && !!(f.adminName.trim() || f.adminEmail.trim());

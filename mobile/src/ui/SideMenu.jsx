@@ -1,12 +1,13 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { usePathname, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Dimensions, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Animated, Dimensions, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { create } from 'zustand';
 import { useMenuGroups } from '@/features/nav/menu';
+import { useAccess } from '@/lib/access';
 import { displayName, profileOf, useSession } from '@/store/session';
-import { companyBranding } from './brand';
+import { BrandLogo } from './BrandLogo';
 import { MyAvatar } from './MyAvatar';
 import { useColors } from './theme';
 
@@ -48,11 +49,7 @@ export function SideMenu() {
   const hide = useSideMenu((s) => s.hide);
   const me = useSession((s) => s.me);
   const signOut = useSession((s) => s.signOut);
-  const scopeCompanyName = useSession((s) => s.scopeCompanyName);
-  // Company logo + name inside a company (web sidebar brand block); Super Admin keeps the product mark.
-  const brand = companyBranding(me);
-  const companyName = brand.name ?? scopeCompanyName;
-  const [logoFailed, setLogoFailed] = useState(false);
+  const { isSuperAdmin: superAdmin } = useAccess();
   const groups = useMenuGroups();
   const [closed, setClosed] = useState({});
   const [expanded, setExpanded] = useState({});
@@ -100,52 +97,32 @@ export function SideMenu() {
             styles.drawer,
             { width: WIDTH, backgroundColor: c.sidebar, paddingTop: insets.top, transform: [{ translateX: x }] },
           ]}>
-          {/* Brand + user */}
+          {/* Brand (web sidebar) + the signed-in user */}
           <View style={[styles.head, { borderBottomColor: c.sidebarBorder }]}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-              {brand.logo && !logoFailed ? (
-                <Image
-                  source={{ uri: brand.logo }}
-                  onError={() => setLogoFailed(true)}
-                  resizeMode="contain"
-                  style={[styles.logo, { backgroundColor: '#FFFFFF' }]}
-                />
-              ) : (
-                <View style={[styles.logo, { backgroundColor: c.sidebarActive }]}>
-                  <Text style={{ color: c.sidebarActiveText, fontWeight: '800', fontSize: 16 }}>
-                    {(brand.name ?? 'S').charAt(0).toUpperCase()}
-                  </Text>
-                </View>
-              )}
               <View style={{ flex: 1 }}>
-                <Text numberOfLines={1} style={{ color: c.sidebarText, fontWeight: '800', fontSize: 17 }}>
-                  {brand.name ?? 'Seereon HRMS'}
-                </Text>
-                {brand.name ? (
-                  <Text style={{ color: c.sidebarMuted, fontSize: 12 }}>Seereon HRMS</Text>
-                ) : companyName ? (
-                  <Text numberOfLines={1} style={{ color: c.sidebarMuted, fontSize: 12 }}>
-                    {companyName}
-                  </Text>
-                ) : null}
+                <BrandLogo dark />
               </View>
               <Pressable onPress={hide} hitSlop={10} accessibilityLabel="Close menu">
                 <Ionicons name="close" size={22} color={c.sidebarMuted} />
               </Pressable>
             </View>
-            <Pressable onPress={() => go('/profile')} style={[styles.user, { backgroundColor: c.sidebarAccent }]}>
-              <View style={[styles.avatar, { borderColor: c.sidebarActive }]}>
-                <MyAvatar size={36} fill="transparent" textColor={c.sidebarText} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text numberOfLines={1} style={{ color: c.sidebarText, fontWeight: '700', fontSize: 15 }}>
-                  {name}
-                </Text>
-                <Text numberOfLines={1} style={{ color: c.sidebarMuted, fontSize: 12, textTransform: 'capitalize' }}>
-                  {[p.designation, role.toLowerCase()].filter(Boolean).join(' · ')}
-                </Text>
-              </View>
-            </Pressable>
+            {/* The web Super Admin sidebar has no user card: the profile menu is in the top bar. */}
+            {superAdmin ? null : (
+              <Pressable onPress={() => go('/profile')} style={[styles.user, { backgroundColor: c.sidebarAccent }]}>
+                <View style={[styles.avatar, { borderColor: c.sidebarActive }]}>
+                  <MyAvatar size={36} fill="transparent" textColor={c.sidebarText} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text numberOfLines={1} style={{ color: c.sidebarText, fontWeight: '700', fontSize: 15 }}>
+                    {name}
+                  </Text>
+                  <Text numberOfLines={1} style={{ color: c.sidebarMuted, fontSize: 12, textTransform: 'capitalize' }}>
+                    {[p.designation, role.toLowerCase()].filter(Boolean).join(' · ')}
+                  </Text>
+                </View>
+              </Pressable>
+            )}
           </View>
 
           <ScrollView contentContainerStyle={{ paddingVertical: 8, paddingHorizontal: 10 }}>
@@ -175,19 +152,20 @@ export function SideMenu() {
                               style={({ pressed }) => [
                                 styles.item,
                                 {
-                                  backgroundColor: active ? c.sidebarActive : pressed ? c.sidebarAccent : 'transparent',
+                                  backgroundColor: active || pressed ? c.sidebarAccent : 'transparent',
+                                  borderLeftColor: active ? c.sidebarActive : 'transparent',
                                 },
                               ]}>
                               <Ionicons
                                 name={i.icon}
                                 size={19}
-                                color={active ? c.sidebarActiveText : c.sidebarText}
+                                color={active ? c.sidebarActive : c.sidebarText}
                                 style={{ opacity: active ? 1 : 0.85 }}
                               />
                               <Text
                                 numberOfLines={1}
                                 style={{
-                                  color: active ? c.sidebarActiveText : c.sidebarText,
+                                  color: active ? '#FFFFFF' : c.sidebarText,
                                   fontWeight: active ? '700' : '500',
                                   fontSize: 14.5,
                                   flex: 1,
@@ -198,7 +176,7 @@ export function SideMenu() {
                                 <Ionicons
                                   name={isExpanded ? 'chevron-up' : 'chevron-down'}
                                   size={15}
-                                  color={active ? c.sidebarActiveText : c.sidebarMuted}
+                                  color={active ? c.sidebarActive : c.sidebarMuted}
                                 />
                               ) : null}
                             </Pressable>
@@ -252,7 +230,7 @@ export function SideMenu() {
               }}
               style={({ pressed }) => [styles.item, { backgroundColor: pressed ? c.sidebarAccent : 'transparent' }]}>
               <Ionicons name="log-out-outline" size={19} color={c.sidebarText} />
-              <Text style={{ color: c.sidebarText, fontWeight: '600', fontSize: 14.5 }}>Sign out</Text>
+              <Text style={{ color: c.sidebarText, fontWeight: '600', fontSize: 14.5 }}>Logout</Text>
             </Pressable>
           </View>
         </Animated.View>
@@ -299,6 +277,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 11,
     borderRadius: 10,
+    borderLeftWidth: 3,
+    borderLeftColor: 'transparent',
     marginVertical: 1,
   },
   sub: { marginLeft: 21, paddingLeft: 10, borderLeftWidth: 1, marginBottom: 4 },

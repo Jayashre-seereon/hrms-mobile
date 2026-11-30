@@ -1,6 +1,83 @@
 import { MASTER_GROUPS, MASTERS, masterModules } from '@/features/masters/registry';
 import { useAccess } from '@/lib/access';
 import { profileOf } from '@/store/session';
+const item = (icon, label, href, show = true) => ({ icon, label, href, show });
+const visible = (groups) =>
+  groups.map((g) => ({ ...g, items: g.items.filter((i) => i.show !== false) })).filter((g) => g.items.length);
+
+/**
+ * Web OrgSidebar for a Super Admin, same groups, labels and order. Web entries that only show sample data
+ * (Configuration, Group Asset Rollup, Recruitment, Tours & Travel, Claims & Insurance, Projects, Tasks, My Team,
+ * Employee Handbook, My Helpdesk Tickets) have no mobile screen yet.
+ */
+export function superAdminGroups(isOrgMode, hasModule) {
+  if (isOrgMode) {
+    return [
+      {
+        key: 'org',
+        label: 'Organisation',
+        items: [
+          item('grid-outline', 'Dashboard', '/'),
+          item('business-outline', 'Companies', '/admin/companies'),
+          item('cube-outline', 'Company Modules', '/admin/companies/modules'),
+          item('bar-chart-outline', 'Reports & Analytics', '/admin/org-reports'),
+          item('settings-outline', 'Organisation Profile', '/admin/organisation'),
+        ],
+      },
+    ];
+  }
+  return visible([
+    {
+      key: 'overview',
+      label: 'Overview',
+      items: [item('grid-outline', 'Dashboard', '/'), item('business-outline', 'Master Data', '/admin/masters')],
+    },
+    {
+      key: 'admin',
+      label: 'Administration',
+      items: [
+        item('shield-checkmark-outline', 'Roles & Permissions', '/admin/roles', hasModule('employee')),
+      ],
+    },
+    {
+      key: 'org',
+      label: 'Organisation',
+      items: [
+        item('options-outline', 'Organisation Setup', '/admin/organisation'),
+        item('git-network-outline', 'Companies & Branches', '/admin/companies'),
+      ],
+    },
+    {
+      key: 'people',
+      label: 'People',
+      items: [item('people-outline', 'Employees', '/admin/employees', hasModule('employee'))],
+    },
+    {
+      key: 'time-admin',
+      label: 'Time & Leave',
+      items: [
+        item('time-outline', 'Attendance & Shifts', '/admin/attendance', hasModule('attendance')),
+        item('airplane-outline', 'Leave & Comp-off', '/leave/approvals', hasModule('leave')),
+      ],
+    },
+    {
+      key: 'payroll-admin',
+      label: 'Payroll & Finance',
+      items: [item('cash-outline', 'Payroll, Payslips & Loans', '/admin/payroll-runs', hasModule('payroll'))],
+    },
+    {
+      key: 'self',
+      label: 'My Workspace',
+      items: [
+        item('person-circle-outline', 'My Self-Service', '/my-dashboard'),
+        item('finger-print-outline', 'My Attendance', '/attendance', hasModule('attendance')),
+        item('airplane-outline', 'My Leave', '/leave', hasModule('leave')),
+        item('wallet-outline', 'My Payslips', '/payslips', hasModule('payroll')),
+      ],
+    },
+  ]);
+}
+
 /**
  * Every navigable screen, grouped like the web sidebars (EmpSidebar "My workspace" groups first, then the
  * OrgSidebar admin groups, then the Super Admin "Organisation" group). One source for the side menu and the
@@ -12,9 +89,9 @@ export function useMenuGroups() {
   const self = !(isOrgUser && !profileOf(me).employee_id);
   // Super Admin before picking a company (web isOrgMode): only the organisation-level screens.
   const company = isOrgUser && !isOrgMode;
-  // Web Super Admin sidebar (ORG_NAV_GROUPS): no Timesheets, and Payroll has only runs / payslips / policy.
-  const notSuper = !isSuperAdmin;
   const att = hasModule('attendance');
+  // Super Admin: exactly the web sidebar (ORG_MODE_GROUPS without a company, ORG_NAV_GROUPS inside one).
+  if (isSuperAdmin) return superAdminGroups(isOrgMode, hasModule);
   // Master data sub-menu: every master the company's modules allow, in the Masters screen's group order.
   const masterChildren = [
     { label: 'All master data', href: '/admin/masters' },
@@ -35,7 +112,7 @@ export function useMenuGroups() {
         {
           icon: 'grid-outline',
           label: 'Dashboard',
-          href: isOrgMode ? '/admin/org-dashboard' : isSuperAdmin ? '/admin' : '/',
+          href: '/',
         },
         { icon: 'person-circle-outline', label: 'My Profile', href: '/profile' },
       ],
@@ -97,8 +174,7 @@ export function useMenuGroups() {
       label: 'Administration',
       show: company,
       items: [
-        // Super Admin: the Overview "Dashboard" is already the company dashboard (web).
-        { icon: 'stats-chart-outline', label: 'Admin dashboard', href: '/admin', show: notSuper },
+        { icon: 'stats-chart-outline', label: 'Admin dashboard', href: '/admin' },
         { icon: 'layers-outline', label: 'Master data', href: '/admin/masters', children: masterChildren },
         {
           icon: 'shield-checkmark-outline',
@@ -155,7 +231,7 @@ export function useMenuGroups() {
           icon: 'checkmark-circle-outline',
           label: 'Timesheet approvals',
           href: '/timesheets/approvals',
-          show: att && notSuper,
+          show: att,
         },
         { icon: 'clipboard-outline', label: 'Compliance', href: '/admin/compliance', show: att },
       ],
@@ -171,32 +247,9 @@ export function useMenuGroups() {
           icon: 'construct-outline',
           label: 'Salary components',
           href: '/admin/payroll/salary-components',
-          show: notSuper,
         },
-        { icon: 'calculator-outline', label: 'Salary preview', href: '/admin/payroll/salary-preview', show: notSuper },
+        { icon: 'calculator-outline', label: 'Salary preview', href: '/admin/payroll/salary-preview' },
         { icon: 'document-lock-outline', label: 'Payroll policy', href: '/admin/payroll/policy' },
-      ],
-    },
-    {
-      key: 'org',
-      label: 'Organisation',
-      show: isSuperAdmin,
-      items: [
-        // Web ORG_MODE_GROUPS: Dashboard, Companies, Company Modules, Reports & Analytics, Organisation Profile.
-        { icon: 'business-outline', label: isOrgMode ? 'Companies' : 'Companies & branches', href: '/admin/companies' },
-        // Company modules / Reports are organisation-mode screens on the web.
-        { icon: 'cube-outline', label: 'Company modules', href: '/admin/companies/modules', show: isOrgMode },
-        { icon: 'bar-chart-outline', label: 'Reports & analytics', href: '/admin/org-reports', show: isOrgMode },
-        {
-          icon: 'ribbon-outline',
-          label: isOrgMode ? 'Organisation profile' : 'Organisation setup',
-          href: '/admin/organisation',
-        },
-        {
-          icon: 'swap-vertical-outline',
-          label: isOrgMode ? 'Pick a company' : 'Switch company',
-          href: '/company-picker',
-        },
       ],
     },
   ];
