@@ -11,6 +11,7 @@ import {
   punchIn,
   punchOut,
 } from '@/api/attendance';
+import { PunchTotals, ShiftNotes } from '@/features/self/AttendanceExtras';
 import { errorMessage } from '@/lib/api';
 import { Button, Card, ErrorText, Field, Loading, Muted } from '@/ui/components';
 import { fmtTime } from '@/ui/format';
@@ -28,7 +29,7 @@ const MONTHS = Array.from({ length: 12 }, (_, i) => {
   return { value: periodOf(d), label: d.toLocaleDateString([], { month: 'long', year: 'numeric' }) };
 });
 const SOURCES = [
-  { value: 'Manual', label: 'Manual' },
+  { value: 'Manual', label: 'Manual — timestamp now' },
   { value: 'Biometric', label: 'Biometric device' },
 ];
 const verdictTone = (v) =>
@@ -110,15 +111,22 @@ export default function MyPunchesScreen() {
       }),
     onSuccess: (rec) => {
       setNote('');
-      if (rec?.warning) Alert.alert('Attendance', rec.warning);
+      const at = String(rec?.in_time ?? '').slice(0, 5) || 'now';
+      Alert.alert(
+        'Attendance',
+        [`Punched in at ${at} · ${rec?.source || source}`, rec?.warning].filter(Boolean).join('\n\n'),
+      );
       refreshAll();
     },
     onError: onError('Failed to punch in'),
   });
   const doPunchOut = useMutation({
     mutationFn: () => punchOut({ note: note.trim() || undefined }),
-    onSuccess: () => {
+    onSuccess: (rec) => {
       setNote('');
+      const at = String(rec?.out_time ?? '').slice(0, 5) || 'now';
+      const hours = rec?.hours != null ? ` · ${Number(rec.hours).toFixed(2)} h` : '';
+      Alert.alert('Attendance', `Punched out at ${at}${hours}${rec?.verdict ? ` · ${rec.verdict}` : ''}`);
       refreshAll();
     },
     onError: onError('Failed to punch out'),
@@ -149,6 +157,9 @@ export default function MyPunchesScreen() {
       onRefresh={refreshAll}
       refreshing={today.isRefetching || punches.isRefetching}>
       <Header title="My punches" />
+      <Muted>
+        Punch in manually, or record a biometric device punch. The time is taken from the server when you punch.
+      </Muted>
 
       <Card style={{ gap: 12 }}>
         {today.isLoading ? (
@@ -163,8 +174,10 @@ export default function MyPunchesScreen() {
               {punchedIn ? `Punched in at ${fmtTime(t?.active_punch?.in_time)}` : 'Not punched in'}
               {locked ? ' · Month locked' : ''}
             </Muted>
+            <ShiftNotes today={t} />
             {!punchedIn ? (
               <>
+                <Muted style={{ fontSize: 12 }}>Marking mode</Muted>
                 <Segments value={source} options={SOURCES} onChange={setSource} />
                 {source === 'Biometric' ? (
                   devices.isLoading ? (
@@ -173,7 +186,7 @@ export default function MyPunchesScreen() {
                     <ErrorText>{errorMessage(devices.error, 'Could not load biometric devices.')}</ErrorText>
                   ) : (
                     <Select
-                      label="Device"
+                      label="Device / location"
                       value={deviceId}
                       placeholder="Choose a device"
                       options={deviceList.map((d) => ({
@@ -186,7 +199,10 @@ export default function MyPunchesScreen() {
                 ) : null}
               </>
             ) : null}
-            <Field label="Note (optional)" value={note} onChangeText={setNote} placeholder="Add a note" />
+            <Field label="Note (optional)" value={note} onChangeText={setNote} placeholder="Client visit, WFH…" />
+            <Muted style={{ fontSize: 12 }}>
+              📍 {source === 'Manual' ? 'Self-marked · Mobile app' : (dev?.location ?? 'Biometric device')}
+            </Muted>
             <Button
               title={punchedIn ? 'Punch out' : 'Punch in'}
               variant={punchedIn ? 'danger' : 'primary'}
@@ -199,6 +215,7 @@ export default function MyPunchesScreen() {
       </Card>
 
       <Select label="Month" value={period} options={MONTHS} onChange={setPeriod} />
+      <PunchTotals month={month} year={year} />
       <ExportBar disabled={!punches.data?.length} getData={() => punchExport(punches.data, month, year, me)} />
 
       {punches.isLoading ? (
@@ -206,7 +223,7 @@ export default function MyPunchesScreen() {
       ) : punches.error ? (
         <ErrorText>{errorMessage(punches.error, 'Could not load your punches.')}</ErrorText>
       ) : !punches.data?.length ? (
-        <Muted>No punches for this month.</Muted>
+        <Muted>No punches yet — use &quot;Punch in&quot; above to mark today&apos;s attendance.</Muted>
       ) : (
         punches.data.map((p, i) => {
           const canRemove = Boolean(t?.date) && p.date === t.date && !p.is_locked && p.id;

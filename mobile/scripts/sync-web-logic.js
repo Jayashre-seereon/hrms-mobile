@@ -28,7 +28,7 @@ const ENTRIES = Object.entries({
     'contributions-data declaration-data form12b loans-data payroll-engine payroll-reports salary-engine statutory-data statutory-filings tax-data',
   performance:
     'appraisal-data appraisal-workflow-data goals-data hr-review-data performance-config performance-data pip-data self-appraisal training-assign',
-  platform: 'feature-catalog integrations-config-data',
+  platform: 'feature-catalog group-transfer-data integrations-config-data',
   projects: 'project-data task-data',
   recruitment: 'recruitment-data recruitment-store',
   reports: 'reporting',

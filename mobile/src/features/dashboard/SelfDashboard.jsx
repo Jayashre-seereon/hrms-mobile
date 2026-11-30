@@ -7,6 +7,16 @@ import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native
 import { getMySummary, getTodayStatus } from '@/api/attendance';
 import { loadEmployeeHolidays } from '@/api/holidays';
 import { getMyBalances } from '@/api/leave';
+import {
+  AppraisalOutcomeCard,
+  CelebrationsCard,
+  DashboardCharts,
+  DashboardKpis,
+  ModulesCard,
+  MyTasksCard,
+  NoticesCard,
+  useDashboardExtras,
+} from '@/features/self/DashboardSections';
 import { errorMessage } from '@/lib/api';
 import { isOrgUser, useAccess } from '@/lib/access';
 import { CompanySwitcherRow } from '@/lib/CompanyScopeNotice';
@@ -83,8 +93,10 @@ export default function SelfDashboard({ right }) {
     queryFn: () => loadEmployeeHolidays(),
     enabled: self && hasModule('attendance', 'leave'),
   });
+  const extras = useDashboardExtras({ me, enabled: self, hasModule });
   const queries = self
     ? [
+        ...extras.queries,
         today,
         summary,
         ...(hasModule('leave') ? [balances] : []),
@@ -103,7 +115,7 @@ export default function SelfDashboard({ right }) {
   const lastOut = [...(t?.today_punches ?? [])].reverse().find((x) => x.out_time);
 
   const todayIso = new Date().toISOString().slice(0, 10);
-  const upcoming = (holidays.data ?? []).filter((h) => h.date >= todayIso).slice(0, 3);
+  const upcoming = (holidays.data ?? []).filter((h) => h.date >= todayIso).slice(0, 4);
   const leaveLines = (balances.data ?? [])
     .map((b) => {
       const total = num(b.entitled ?? b.total ?? b.allocated);
@@ -234,8 +246,14 @@ export default function SelfDashboard({ right }) {
         <Hero
           right={right}
           name={displayName(me)}
-          subtitle={[p.designation, p.department].filter(Boolean).join(' · ') || p.company_name || undefined}
-        />
+          subtitle={[p.designation, p.department].filter(Boolean).join(' · ') || p.company_name || undefined}>
+          {self ? (
+            <View style={styles.heroBadges}>
+              <Text style={styles.heroBadge}>Shift: {t?.shift?.name ?? '—'}</Text>
+              <Text style={styles.heroBadge}>Manager: {extras.managerName ?? '—'}</Text>
+            </View>
+          ) : null}
+        </Hero>
 
         <View style={styles.body}>
           {adminOnly ? (
@@ -333,6 +351,9 @@ export default function SelfDashboard({ right }) {
 
               <CompanySwitcherRow />
 
+              <DashboardKpis summary={s} balances={balances.data} payslips={extras.payslips} />
+              <AppraisalOutcomeCard />
+
               {/* This month */}
               <SectionHeader title="This month" action="History" onAction={() => router.push('/attendance/history')} />
               {summary.isLoading ? (
@@ -362,6 +383,16 @@ export default function SelfDashboard({ right }) {
                 </>
               ) : null}
 
+              <ModulesCard />
+              <DashboardCharts
+                balances={balances.data}
+                summary={s}
+                calendar={extras.calendar}
+                punches={extras.punches}
+                monthTitle={extras.monthTitle}
+              />
+              <MyTasksCard />
+
               {/* Leave balance */}
               {hasModule('leave') && leaveLines.length ? (
                 <>
@@ -389,7 +420,16 @@ export default function SelfDashboard({ right }) {
                 </>
               ) : null}
 
+              <CelebrationsCard />
+              <NoticesCard />
+
               {/* Upcoming holidays */}
+              {hasModule('attendance', 'leave') && holidays.data && !upcoming.length ? (
+                <>
+                  <SectionHeader title="Upcoming holidays" action="See all" onAction={() => router.push('/holidays')} />
+                  <Muted>No upcoming holidays.</Muted>
+                </>
+              ) : null}
               {upcoming.length ? (
                 <>
                   <SectionHeader title="Upcoming holidays" action="See all" onAction={() => router.push('/holidays')} />
@@ -414,7 +454,11 @@ export default function SelfDashboard({ right }) {
                           </View>
                           <View style={{ flex: 1 }}>
                             <Text style={{ color: c.text, fontWeight: '700', fontSize: 14.5 }}>{h.name}</Text>
-                            <Muted style={{ fontSize: 12.5 }}>{d.toLocaleDateString([], { weekday: 'long' })}</Muted>
+                            <Muted style={{ fontSize: 12.5 }}>
+                              {[d.toLocaleDateString([], { weekday: 'long' }), h.type, h.paid ? 'Paid' : 'Unpaid']
+                                .filter(Boolean)
+                                .join(' · ')}
+                            </Muted>
                           </View>
                         </View>
                       );
@@ -436,6 +480,17 @@ export default function SelfDashboard({ right }) {
 
 const styles = StyleSheet.create({
   body: { paddingHorizontal: 16, gap: 14 },
+  heroBadges: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 },
+  heroBadge: {
+    color: '#fff',
+    fontSize: 12,
+    fontWeight: '600',
+    backgroundColor: '#FFFFFF1F',
+    borderRadius: 999,
+    overflow: 'hidden',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
   panel: {
     borderWidth: 1,
     borderRadius: 18,

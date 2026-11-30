@@ -6,12 +6,14 @@ import { Alert, Pressable, Text, View } from 'react-native';
 import {
   applyForLeave,
   DAY_PARTS,
+  getMyBalances,
   loadEmployeeLeaveTypes,
   loadReasonCategories,
   loadTeamMembers,
   validateApplication,
 } from '@/api/leave';
 import { errorMessage } from '@/lib/api';
+import { displayName, useSession } from '@/store/session';
 import { Button, Card, ErrorText, Field, Muted } from '@/ui/components';
 import { DateField, Header, Page, Segments, Select } from '@/ui/kit';
 import { useColors } from '@/ui/theme';
@@ -20,6 +22,7 @@ const MAX_SIZE = 5 * 1024 * 1024;
 const ALLOWED = ['application/pdf', 'image/jpeg', 'image/jpg', 'image/png'];
 export default function ApplyLeaveScreen() {
   const c = useColors();
+  const me = useSession((s) => s.me);
   const router = useRouter();
   const qc = useQueryClient();
   const [leaveType, setLeaveType] = useState('');
@@ -60,6 +63,21 @@ export default function ApplyLeaveScreen() {
   const selectedType = (types.data ?? []).find((t) => t.name === leaveType);
   const attachAfter = Number(selectedType?.attachmentAfterDays) || 0;
   const needsDoc = attachAfter > 0 && days > attachAfter && files.length === 0;
+  // Server balances for the "· N available" hint of each leave type (optional, as in the web).
+  const balances = useQuery({ queryKey: ['leave', 'balances'], queryFn: () => getMyBalances().catch(() => []) });
+  const availableOf = (t) => {
+    const same = (v) => String(v ?? '').trim().toLowerCase() === t.name.trim().toLowerCase();
+    const line = (balances.data ?? []).find((b) =>
+      [b.type, b.leave_type, b.name, b.code, b.leave_type_code, b.leave_type_name].some(same),
+    );
+    if (line?.available != null) return Number(line.available);
+    if (line) return Math.max(0, Number(line.entitled ?? line.total ?? 0) - (line.used ?? 0) - (line.pending ?? 0));
+    return Number(t.annual ?? 0);
+  };
+  const defaultReason = reasons.data?.[0]?.value;
+  useEffect(() => {
+    if (defaultReason) setReasonCategory((previous) => previous || defaultReason);
+  }, [defaultReason]);
   const dateRangeValid = Boolean(from && to) && to >= from;
   const submit = useMutation({
     mutationFn: () =>
@@ -118,12 +136,17 @@ export default function ApplyLeaveScreen() {
     <>
       <Header title="Apply for leave" />
       <Page>
+        <Muted>
+          Submitted as {displayName(me)} — leave type, dates & day part, number of days, reason, supporting documents,
+          contact and handover.
+        </Muted>
         <Card style={{ gap: 14 }}>
+          <Text style={{ color: c.text, fontWeight: '700' }}>1. Leave & dates</Text>
           <Select
             label="Leave type *"
             value={leaveType}
             onChange={setLeaveType}
-            options={(types.data ?? []).map((t) => ({ label: t.name, value: t.name }))}
+            options={(types.data ?? []).map((t) => ({ label: `${t.name} · ${availableOf(t)} available`, value: t.name }))}
             placeholder={types.isLoading ? 'Loading…' : 'Choose leave type'}
           />
           {types.error ? <ErrorText>{errorMessage(types.error, 'Could not load leave types.')}</ErrorText> : null}
@@ -156,7 +179,7 @@ export default function ApplyLeaveScreen() {
           </View>
           {days > 0 ? (
             <Muted>
-              {days} day{days === 1 ? '' : 's'}
+              {days} working day(s) · weekly offs & holidays excluded
               {dayPart !== 'Full day' ? ' · half day' : ''}
             </Muted>
           ) : null}
@@ -171,6 +194,7 @@ export default function ApplyLeaveScreen() {
         </Card>
 
         <Card style={{ gap: 14 }}>
+          <Text style={{ color: c.text, fontWeight: '700' }}>2. Reason & supporting documents</Text>
           <Select
             label="Reason category *"
             value={reasonCategory}
@@ -183,13 +207,24 @@ export default function ApplyLeaveScreen() {
             value={description}
             onChangeText={setDescription}
             multiline
-            placeholder="Reason for your leave"
+            placeholder="Reason for the leave"
           />
-          <Field label="Contact during leave" value={contact} onChangeText={setContact} keyboardType="phone-pad" />
-          <Field label="Location during leave" value={location} onChangeText={setLocation} />
+          <Field
+            label="Contact during leave"
+            value={contact}
+            onChangeText={setContact}
+            placeholder="Phone / e-mail reachable during leave"
+          />
+          <Field
+            label="Location during leave"
+            value={location}
+            onChangeText={setLocation}
+            placeholder="City / out of station"
+          />
         </Card>
 
         <Card style={{ gap: 14 }}>
+          <Text style={{ color: c.text, fontWeight: '700' }}>3. Availability & handover</Text>
           <Select
             label="Handover to"
             value={handoverTo}
@@ -216,7 +251,11 @@ export default function ApplyLeaveScreen() {
             </View>
           ))}
           <Button title="Attach file" variant="outline" onPress={pickFiles} />
-          <Muted style={{ fontSize: 12 }}>PDF, JPG or PNG · max 5 MB each · up to 10 files</Muted>
+          <Muted style={{ fontSize: 12 }}>
+            {needsDoc
+              ? `Supporting document required for ${leaveType} beyond ${attachAfter} day(s)`
+              : 'PDF/JPG/JPEG/PNG · Maximum 5 MB each · Maximum 10 files'}
+          </Muted>
         </Card>
 
         <ErrorText>{error}</ErrorText>

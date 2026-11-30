@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Text, View } from 'react-native';
 import { Box, Chips, Heading, RecordSheet, Small, Strong, TileGrid } from '@/features/travel/shared';
 import { BarList } from '@/ui/charts';
-import { Card, Muted } from '@/ui/components';
+import { Card } from '@/ui/components';
 import { Badge } from '@/ui/kit';
 import { useColors } from '@/ui/theme';
 import { useScopeMatch } from '@/web/features/organization/data/tenancy';
@@ -132,43 +132,40 @@ export function TourRoiReport() {
         </View>
         <BarList data={data} format={inr} />
       </Card>
-      <Card style={{ gap: 10 }}>
-        {tours.length ? null : <Muted>No tour outcomes recorded yet.</Muted>}
-        {tours.map((t) => {
-          const r = tourRoi(t);
-          const o = t.outcomes;
-          return (
-            <Box key={t.id} onPress={() => setDetail(t)}>
-              <Chips style={{ justifyContent: 'space-between' }}>
-                <Strong>
-                  {t.id} · {t.employeeName}
-                </Strong>
-                <Strong>ROI {r.roi} %</Strong>
-              </Chips>
-              <Line label="Destination" value={t.destination} />
-              <Line label="Cost" value={inr(r.cost)} />
-              <Line label="Target revenue" value={inr(o.targetRevenue)} />
-              <Line
-                label="Revenue generated"
-                value={inr(o.revenueGenerated)}
-                color={versus(o.revenueGenerated, o.targetRevenue)}
-                bold
-              />
-              <Line label="Target savings" value={inr(o.targetSavings)} />
-              <Line
-                label="Revenue saved"
-                value={inr(o.revenueSaved)}
-                color={versus(o.revenueSaved, o.targetSavings)}
-                bold
-              />
-              <Line
-                label="Petty cash"
-                value={t.encashment ? `${inr(t.encashment.amount)} · ${t.encashment.claimId}` : '—'}
-              />
-            </Box>
-          );
-        })}
-      </Card>
+      {tours.map((t) => {
+        const r = tourRoi(t);
+        const o = t.outcomes;
+        return (
+          <Box key={t.id} onPress={() => setDetail(t)} style={{ backgroundColor: c.panel }}>
+            <Chips style={{ justifyContent: 'space-between' }}>
+              <Strong>
+                {t.id} · {t.employeeName}
+              </Strong>
+              <Strong>ROI {r.roi} %</Strong>
+            </Chips>
+            <Line label="Destination" value={t.destination} />
+            <Line label="Cost" value={inr(r.cost)} />
+            <Line label="Target revenue" value={inr(o.targetRevenue)} />
+            <Line
+              label="Revenue generated"
+              value={inr(o.revenueGenerated)}
+              color={versus(o.revenueGenerated, o.targetRevenue)}
+              bold
+            />
+            <Line label="Target savings" value={inr(o.targetSavings)} />
+            <Line
+              label="Revenue saved"
+              value={inr(o.revenueSaved)}
+              color={versus(o.revenueSaved, o.targetSavings)}
+              bold
+            />
+            <Line
+              label="Petty cash"
+              value={t.encashment ? `${inr(t.encashment.amount)} · ${t.encashment.claimId}` : '—'}
+            />
+          </Box>
+        );
+      })}
       {detail ? <RoiDetail tour={detail} onClose={() => setDetail(null)} /> : null}
     </>
   );

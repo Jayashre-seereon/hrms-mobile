@@ -1,20 +1,31 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, RefreshControl, View } from 'react-native';
-import { personName } from '@/api/admin/common';
+import { ActivityIndicator, Alert, FlatList, Pressable, RefreshControl, Text, View } from 'react-native';
 import { getEmployees } from '@/api/admin/employees';
-import { errorMessage } from '@/lib/api';
-import { ErrorText, Field, Loading, Muted } from '@/ui/components';
-import { Badge, Fab, Header, ItemCard, Segments } from '@/ui/kit';
-import { CompanyScopeNotice } from '@/lib/CompanyScopeNotice';
 import { canBulkImportEmployees } from '@/api/admin/employees-import';
+import {
+  distinct,
+  EXPORT_COLUMNS,
+  exportRow,
+  fetchAllEmployees,
+  matchesPlacement,
+  officeOf,
+  STATUSES,
+  useAllEmployees,
+  useCompanyName,
+} from '@/features/employees-list/data';
+import { HireEmployeeDialog } from '@/features/employees-list/HireEmployeeDialog';
+import { CheckBox, EmployeeRow } from '@/features/employees-list/parts';
 import { useAccess } from '@/lib/access';
-import { Pressable, Text } from 'react-native';
-import { useColors } from '@/ui/theme';
-import { ExportBar } from '@/ui/ExportBar';
+import { CompanyScopeNotice } from '@/lib/CompanyScopeNotice';
+import { errorMessage } from '@/lib/api';
+import { Button, Card, ErrorText, Field, Loading, Muted } from '@/ui/components';
+import { Fab, Header, MenuRow, Select } from '@/ui/kit';
 import { SectionLinks } from '@/ui/SectionLinks';
-import FormXiiiButton from '@/features/employees/FormXiiiButton';
+import { useColors } from '@/ui/theme';
+import { canOpen, useCurrentUser } from '@/web/features/auth/data/auth-session';
+import { exportCsv } from '@/web/lib/export-utils';
 
 /** Header button that opens Bulk upload (same visibility rule as the web "Bulk Upload" button). Add is the + button. */
 function ImportButton() {
@@ -32,44 +43,38 @@ function ImportButton() {
   );
 }
 const PAGE_SIZE = 20;
-/** Every employee matching the search and status filter, as the web "Export" columns. */
-async function employeeExport(search, status) {
-  const all = [];
-  for (let page = 1; page <= 500; page += 1) {
-    const res = await getEmployees({ page, limit: 100, search, status: status === 'all' ? '' : status });
-    all.push(...res.items);
-    if (res.items.length < 100 || (res.total != null && all.length >= res.total)) break;
-  }
-  return {
-    name: 'employees',
-    title: 'Employees',
-    columns: ['Emp ID', 'Name', 'Email', 'Phone', 'Department', 'Designation', 'Office', 'Status'],
-    rows: all.map((e) => [
-      e.employee_code ?? e.id,
-      personName(e),
-      e.work_email ?? e.email ?? '',
-      e.phone ?? '',
-      e.department ?? '',
-      e.designation ?? '',
-      e.branch_name ?? e.branch ?? '',
-      e.status ?? (e.is_active === false ? 'Inactive' : 'Active'),
-    ]),
-  };
-}
+
 export default function EmployeesScreen() {
   const router = useRouter();
-  const { role, can } = useAccess();
+  const { role, can, isOrgUser } = useAccess();
+  const me = useCurrentUser();
   // Same rule as the web "Hire employee" button (canManagePeople).
   const canAdd = canBulkImportEmployees(role, can);
+  // The web shows Transfers → "Transfer to Group Company" to everyone who can open Employees.
+  const seesGroupTransfers = isOrgUser && canOpen(me.role, '/org/employees');
   const [text, setText] = useState('');
   const [search, setSearch] = useState('');
+  const [designation, setDesignation] = useState('all');
+  const [office, setOffice] = useState('all');
   const [status, setStatus] = useState('all');
+  const [checked, setChecked] = useState(() => new Set());
+  const [exporting, setExporting] = useState(false);
   // Debounce the search box like the web list.
   useEffect(() => {
     const t = setTimeout(() => setSearch(text.trim()), 350);
     return () => clearTimeout(t);
   }, [text]);
-  const q = useInfiniteQuery({
+
+  // The unfiltered roster feeds the header counts and the Designation / Office choices.
+  const roster = useAllEmployees();
+  const companyName = useCompanyName();
+  const everyone = roster.data?.items ?? [];
+  const branchCount = distinct(everyone, officeOf).length;
+  const departmentCount = distinct(everyone, (e) => e.department).length;
+
+  // Search and status page through the server; Designation / Office need the whole result to filter it here.
+  const placed = designation !== 'all' || office !== 'all';
+  const paged = useInfiniteQuery({
     queryKey: ['admin', 'employees', search, status],
     initialPageParam: 1,
     queryFn: ({ pageParam }) =>
@@ -80,32 +85,92 @@ export default function EmployeesScreen() {
       if (last.total != null && loaded >= last.total) return undefined;
       return last.page + 1;
     },
+    enabled: !placed,
   });
-  const rows = q.data?.pages.flatMap((p) => p.items) ?? [];
-  const total = q.data?.pages[0]?.total;
+  const matching = useAllEmployees({ search, status, enabled: placed });
+  const q = placed ? matching : paged;
+  const rows = placed
+    ? (matching.data?.items ?? []).filter((e) => matchesPlacement(e, { designation, office }))
+    : (paged.data?.pages.flatMap((p) => p.items) ?? []);
+  const total = placed ? (matching.data ? rows.length : null) : paged.data?.pages[0]?.total;
+
+  const chosen = rows.filter((e) => checked.has(e.id));
+  const allChecked = rows.length > 0 && chosen.length === rows.length;
+  const toggleAll = () => setChecked(allChecked ? new Set() : new Set(rows.map((e) => e.id)));
+  const toggleOne = (id) =>
+    setChecked((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+
+  /** The selection when there is one, otherwise every employee matching the filters. */
+  const exportList = async () => {
+    setExporting(true);
+    try {
+      const list = chosen.length
+        ? chosen
+        : (await fetchAllEmployees({ search, status })).items.filter((e) =>
+            matchesPlacement(e, { designation, office }),
+          );
+      if (!list.length) Alert.alert('Export', 'There is nothing to export.');
+      else exportCsv('employees', EXPORT_COLUMNS, list.map(exportRow));
+    } catch (e) {
+      Alert.alert('Export', errorMessage(e, 'Could not export.'));
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const filtered = !!text || status !== 'all' || office !== 'all' || designation !== 'all';
+  const clearFilters = () => {
+    setText('');
+    setSearch('');
+    setStatus('all');
+    setOffice('all');
+    setDesignation('all');
+  };
+  const choices = (allLabel, values) => [
+    { label: allLabel, value: 'all' },
+    ...values.map((v) => ({ label: v, value: v })),
+  ];
+
   return (
     <View style={{ flex: 1 }}>
       <Header title="Employees" right={() => <ImportButton />} />
       <FlatList
         data={rows}
+        extraData={checked}
         keyExtractor={(e, i) => String(e.id ?? i)}
         contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 96 }}
         keyboardShouldPersistTaps="handled"
         refreshControl={
           <RefreshControl
-            refreshing={q.isRefetching && !q.isFetchingNextPage}
+            refreshing={(q.isRefetching && !paged.isFetchingNextPage) || roster.isRefetching}
             onRefresh={() => {
               q.refetch();
+              roster.refetch();
             }}
           />
         }
         onEndReachedThreshold={0.4}
         onEndReached={() => {
-          if (q.hasNextPage && !q.isFetchingNextPage) q.fetchNextPage();
+          if (!placed && paged.hasNextPage && !paged.isFetchingNextPage) paged.fetchNextPage();
         }}
         ListHeaderComponent={
           <View style={{ gap: 12 }}>
             <CompanyScopeNotice />
+            {roster.data ? (
+              <Muted>
+                {roster.data.total} employees · {branchCount} branch{branchCount === 1 ? '' : 'es'} · {departmentCount}{' '}
+                departments · {companyName}
+              </Muted>
+            ) : roster.error ? (
+              <ErrorText>
+                {errorMessage(roster.error, 'Could not load the employee counts and filter choices.')}
+              </ErrorText>
+            ) : null}
             <SectionLinks
               links={[
                 { icon: 'trending-up-outline', label: 'Promotions', href: '/movements/manage' },
@@ -118,42 +183,67 @@ export default function EmployeesScreen() {
                 { icon: 'chatbubbles-outline', label: 'Complaints', href: '/admin/grievances', module: 'helpdesk' },
               ]}
             />
+            {seesGroupTransfers ? (
+              <Card style={{ paddingVertical: 0, gap: 0 }}>
+                <MenuRow
+                  icon="swap-horizontal-outline"
+                  label="Transfer to Group Company"
+                  onPress={() => router.push('/admin/employees/records?view=group-transfers')}
+                />
+              </Card>
+            ) : null}
+            <Button
+              title={`Export${chosen.length ? ` (${chosen.length} selected)` : ''}`}
+              variant="outline"
+              onPress={exportList}
+              loading={exporting}
+              disabled={!rows.length}
+            />
+            {canAdd ? <HireEmployeeDialog /> : null}
             <Field
               label="Search"
               value={text}
               onChangeText={setText}
-              placeholder="Name, email or employee ID"
+              placeholder="Search by name, ID, email, department…"
               autoCapitalize="none"
+              clearButtonMode="while-editing"
             />
-            <Segments
-              value={status}
-              onChange={setStatus}
-              options={[
-                { label: 'All', value: 'all' },
-                { label: 'Active', value: 'Active' },
-                { label: 'Inactive', value: 'Inactive' },
-              ]}
+            <Select
+              label="Designation"
+              value={designation}
+              options={choices('All designations', distinct(everyone, (e) => e.designation))}
+              onChange={setDesignation}
             />
-            <ExportBar formats={['csv']} disabled={!rows.length} getData={() => employeeExport(search, status)} />
+            <Select
+              label="Office"
+              value={office}
+              options={choices('All offices', distinct(everyone, officeOf))}
+              onChange={setOffice}
+            />
+            <Select label="Status" value={status} options={choices('All statuses', STATUSES)} onChange={setStatus} />
+            {filtered ? <Button title="Clear Filters" variant="outline" onPress={clearFilters} /> : null}
             {total != null ? (
               <Muted>
-                {total} employee{total === 1 ? '' : 's'}
+                Showing {rows.length} of {total} employee{total === 1 ? '' : 's'}
               </Muted>
+            ) : null}
+            {rows.length ? (
+              <CheckBox
+                checked={allChecked}
+                label="Select all"
+                accessibilityLabel="Select all employees in view"
+                onPress={toggleAll}
+              />
             ) : null}
           </View>
         }
         renderItem={({ item: e }) => (
-          <ItemCard
-            title={personName(e) || 'Employee'}
-            badge={<Badge label={e.status ?? (e.is_active === false ? 'Inactive' : null)} />}
-            lines={[
-              [e.employee_code, e.designation].filter(Boolean).join(' · '),
-              [e.department, e.branch_name ?? e.branch].filter(Boolean).join(' · '),
-              e.work_email,
-            ]}
-            onPress={() => router.push(`/admin/employees/${encodeURIComponent(String(e.id))}`)}>
-            <FormXiiiButton employee={e} />
-          </ItemCard>
+          <EmployeeRow
+            employee={e}
+            selected={checked.has(e.id)}
+            onToggle={() => toggleOne(e.id)}
+            onPress={() => router.push(`/admin/employees/${encodeURIComponent(String(e.id))}`)}
+          />
         )}
         ListEmptyComponent={
           q.isLoading ? (
@@ -161,10 +251,15 @@ export default function EmployeesScreen() {
           ) : q.error ? (
             <ErrorText>{errorMessage(q.error, 'Could not load employees.')}</ErrorText>
           ) : (
-            <Muted>No employees found.</Muted>
+            <View style={{ gap: 4 }}>
+              <Muted>No employees match the current filters.</Muted>
+              <Muted>Try adjusting search keywords or clearing status/office filters.</Muted>
+            </View>
           )
         }
-        ListFooterComponent={q.isFetchingNextPage ? <ActivityIndicator style={{ marginTop: 8 }} /> : undefined}
+        ListFooterComponent={
+          paged.isFetchingNextPage ? <ActivityIndicator style={{ marginTop: 8 }} /> : undefined
+        }
       />
       {canAdd ? <Fab onPress={() => router.push('/admin/employees/new')} /> : null}
     </View>

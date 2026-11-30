@@ -1,8 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Modal, StyleSheet, Text, TextInput, View } from 'react-native';
-import { getMyLeaveRequest, withdrawLeaveRequest } from '@/api/leave';
+import { Text, View } from 'react-native';
+import { getMyLeaveRequest } from '@/api/leave';
+import { WithdrawLeaveSheet } from '@/features/self/LeaveParts';
 import { errorMessage } from '@/lib/api';
 import { Button, Card, ErrorText, Loading, Muted, Row } from '@/ui/components';
 import { fmtDate } from '@/ui/format';
@@ -10,34 +11,15 @@ import { Badge, Header, Page } from '@/ui/kit';
 import { useColors } from '@/ui/theme';
 export default function LeaveDetailScreen() {
   const c = useColors();
-  const qc = useQueryClient();
   const { id } = useLocalSearchParams();
   const [open, setOpen] = useState(false);
-  const [remark, setRemark] = useState('');
-  const [error, setError] = useState('');
   const q = useQuery({
     queryKey: ['leave', 'request', id],
     queryFn: () => getMyLeaveRequest(id),
     enabled: Boolean(id),
   });
   const r = q.data;
-  const withdraw = useMutation({
-    mutationFn: () => withdrawLeaveRequest(r?.apiId ?? id, remark),
-    onSuccess: () => {
-      setOpen(false);
-      qc.invalidateQueries({ queryKey: ['leave'] });
-      Alert.alert('Leave', `Leave request ${r?.id ?? ''} withdrawn.`);
-    },
-    onError: (err) => {
-      const status = err?.response?.status;
-      setError(
-        status === 409 || status === 400
-          ? errorMessage(err, 'This request has already been decided or withdrawn.')
-          : errorMessage(err, 'Could not withdraw this request.'),
-      );
-      if (status === 409 || status === 400) qc.invalidateQueries({ queryKey: ['leave'] });
-    },
-  });
+
   return (
     <>
       <Header title={r?.id ? `Leave ${r.id}` : 'Leave request'} />
@@ -45,7 +27,7 @@ export default function LeaveDetailScreen() {
         {q.isLoading ? (
           <Loading />
         ) : q.error ? (
-          <ErrorText>{errorMessage(q.error, 'Could not load this request.')}</ErrorText>
+          <ErrorText>{errorMessage(q.error, 'Could not load leave request details.')}</ErrorText>
         ) : r ? (
           <>
             <Card style={{ gap: 0 }}>
@@ -107,56 +89,13 @@ export default function LeaveDetailScreen() {
 
             {/* Only a pending request can be withdrawn (same rule as the web). */}
             {r.status === 'Pending' ? (
-              <Button
-                title="Withdraw request"
-                variant="danger"
-                onPress={() => {
-                  setRemark('');
-                  setError('');
-                  setOpen(true);
-                }}
-              />
+              <Button title="Withdraw request" variant="danger" onPress={() => setOpen(true)} />
             ) : null}
           </>
         ) : null}
       </Page>
 
-      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
-        <View style={styles.backdrop}>
-          <View style={[styles.dialog, { backgroundColor: c.card }]}>
-            <Text style={{ color: c.text, fontSize: 17, fontWeight: '700' }}>Withdraw leave request</Text>
-            <Muted>{r ? `${r.leaveType} · ${r.from} → ${r.to}. The days return to your balance.` : ''}</Muted>
-            <TextInput
-              value={remark}
-              onChangeText={setRemark}
-              placeholder="Why are you withdrawing this leave?"
-              placeholderTextColor={c.muted}
-              multiline
-              style={[styles.input, { color: c.text, borderColor: c.border }]}
-            />
-            <ErrorText>{error}</ErrorText>
-            <View style={{ flexDirection: 'row', gap: 10 }}>
-              <View style={{ flex: 1 }}>
-                <Button title="Cancel" variant="outline" onPress={() => setOpen(false)} disabled={withdraw.isPending} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Button
-                  title="Withdraw"
-                  variant="danger"
-                  onPress={() => withdraw.mutate()}
-                  loading={withdraw.isPending}
-                  disabled={!remark.trim()}
-                />
-              </View>
-            </View>
-          </View>
-        </View>
-      </Modal>
+      <WithdrawLeaveSheet request={open ? r : null} onClose={() => setOpen(false)} />
     </>
   );
 }
-const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: '#0008', justifyContent: 'center', padding: 24 },
-  dialog: { borderRadius: 16, padding: 20, gap: 12 },
-  input: { minHeight: 90, borderWidth: 1, borderRadius: 12, padding: 12, fontSize: 15, textAlignVertical: 'top' },
-});

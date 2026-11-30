@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { Alert, Text, View } from 'react-native';
 import { deleteDraft, getMyTimesheetSummary, getMyTimesheetYtd, submitDraft } from '@/api/timesheets';
+import { CONTRACTED_HOURS } from '@/features/self/TimesheetRow';
 import { errorMessage } from '@/lib/api';
 import { Button, Card, ErrorText, Loading, Muted } from '@/ui/components';
 import { fmtDate, fmtTime } from '@/ui/format';
@@ -24,6 +25,23 @@ function Kpi({ label, value }) {
     </View>
   );
 }
+/** "N task(s) · X hrs · Overtime +1.50 h" of one day, as in the web history. */
+function dayLine(g) {
+  const entries = g.entries ?? [];
+  const hours = Number(
+    g.day_hours ??
+      entries.filter((e) => e.status !== 'Rejected').reduce((s, e) => s + (Number(e.hours) || 0), 0),
+  );
+  const verdict = g.verdict;
+  const delta =
+    verdict === 'Overtime'
+      ? ` +${Number(g.overtime_delta ?? hours - CONTRACTED_HOURS).toFixed(2)} h`
+      : verdict === 'Short hours'
+        ? ` -${Number(g.short_hours_delta ?? CONTRACTED_HOURS - hours).toFixed(2)} h`
+        : '';
+  return `${entries.length} task(s) · ${hours.toFixed(2)} hrs${verdict ? ` · ${verdict}${delta}` : ''}`;
+}
+const fixed = (v) => Number(v ?? 0).toFixed(2);
 /** Financial-year summary (GET /timesheets/me/ytd). */
 function YtdCard() {
   const c = useColors();
@@ -87,7 +105,10 @@ export default function TimesheetsScreen() {
   const refresh = () => qc.invalidateQueries({ queryKey: ['timesheets'] });
   const submit = useMutation({
     mutationFn: (id) => submitDraft(id),
-    onSuccess: refresh,
+    onSuccess: () => {
+      refresh();
+      Alert.alert('Timesheets', 'Timesheet submitted for approval');
+    },
     onError: (err) => Alert.alert('Timesheets', errorMessage(err)),
   });
   const remove = useMutation({
@@ -107,23 +128,28 @@ export default function TimesheetsScreen() {
           <ErrorText>{errorMessage(query.error, 'Could not load your timesheets.')}</ErrorText>
         ) : (
           <>
+            <Muted>
+              Log as many tasks as you need per day. Weekly formats let you pick the days first, then fill each one.
+            </Muted>
             <Card style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 0 }}>
-              <Kpi label="Total hours" value={kpis.total_hours} />
-              <Kpi label="Entries" value={kpis.entries_logged} />
+              <Kpi label="Entries logged" value={kpis.entries_logged} />
+              <Kpi label="Total hours" value={fixed(kpis.total_hours)} />
+              <Kpi label="Overtime" value={`${fixed(kpis.overtime_hours)} h`} />
+              <Kpi label="Short hours" value={`${fixed(kpis.short_hours)} h`} />
               <Kpi label="Awaiting approval" value={kpis.awaiting_approval} />
-              <Kpi label="Overtime" value={kpis.overtime_hours} />
-              <Kpi label="Short hours" value={kpis.short_hours} />
             </Card>
             <YtdCard />
+            <Text style={{ color: c.text, fontWeight: '700' }}>Timesheet history</Text>
+            <Muted style={{ fontSize: 12 }}>
+              Contracted {CONTRACTED_HOURS} h/day · overtime and short hours are flagged per day
+            </Muted>
             <ExportBar disabled={!groups.length} getData={() => historyExport(groups, kpis, me)} />
-            {groups.length === 0 ? <Muted>No timesheet entries yet. Tap + to log your work.</Muted> : null}
+            {groups.length === 0 ? <Muted>No timesheet entries yet — tap + (Fill Timesheet) to log your day.</Muted> : null}
             {groups.map((g) => (
               <View key={g.date} style={{ gap: 8 }}>
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                <View style={{ gap: 2 }}>
                   <Text style={{ color: c.text, fontWeight: '700' }}>{fmtDate(g.date)}</Text>
-                  <Muted>
-                    {g.day_hours ?? 0} h{g.verdict ? ` · ${g.verdict}` : ''}
-                  </Muted>
+                  <Muted style={{ fontSize: 12 }}>{dayLine(g)}</Muted>
                 </View>
                 {(g.entries ?? []).map((e) => (
                   <ItemCard
@@ -146,7 +172,7 @@ export default function TimesheetsScreen() {
                       <View style={{ flexDirection: 'row', gap: 8, marginTop: 6 }}>
                         <View style={{ flex: 1 }}>
                           <Button
-                            title={e.status === 'Rejected' ? 'Correct' : 'Edit'}
+                            title={e.status === 'Rejected' ? 'Correct & resubmit' : 'Edit'}
                             variant="outline"
                             onPress={() =>
                               router.push({

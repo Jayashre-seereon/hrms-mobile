@@ -3,6 +3,7 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { RUN_STATUSES, listPayrollRuns } from '@/api/admin/payroll';
+import { useWebAccess } from '@/features/finance/access';
 import { useAccess } from '@/lib/access';
 import { Muted } from '@/ui/components';
 import { Badge, Fab, Header, ItemCard, QueryList, Select } from '@/ui/kit';
@@ -22,12 +23,15 @@ const RUN_TONE = {
   Rejected: 'danger',
 };
 
-/** Shortcuts to the other payroll screens (adjustments, policy, salary components / preview). */
+/** Shortcuts to the other payroll screens (payslips, loans, adjustments, policy, salary components / preview). */
 function PayrollLinks() {
   const c = useColors();
   const router = useRouter();
   const { can } = useAccess();
+  const finance = useWebAccess('/org/finance', 'payroll');
   const links = [
+    { label: 'Payslips', href: '/admin/payslips', show: finance.ok },
+    { label: 'Employee Loans', href: '/admin/loans', show: finance.ok },
     { label: 'Adjustments', href: '/admin/payroll/adjustments', show: can('payroll.view') },
     { label: 'Policy', href: '/admin/payroll/policy', show: can('payroll.view') },
     { label: 'Salary components', href: '/admin/payroll/salary-components', show: can('payroll.view') },

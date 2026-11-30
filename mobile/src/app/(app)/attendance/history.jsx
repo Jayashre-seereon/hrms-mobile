@@ -108,6 +108,7 @@ export default function AttendanceHistoryScreen() {
       }}
       refreshing={refreshing}>
       <Header title="My attendance history" />
+      <Muted>Day, week and month view of your attendance along with work hours and overtime.</Muted>
 
       <Card style={{ paddingVertical: 4 }}>
         <MenuRow
@@ -243,7 +244,7 @@ export default function AttendanceHistoryScreen() {
               </View>
               <Muted>
                 Present {m.present ?? 0} · Absent {m.absent ?? 0} · Leave {m.leave ?? 0} · Overtime{' '}
-                {m.overtime ?? m.overtime_hours ?? 0} h
+                {m.overtime ?? m.overtime_hours ?? 0} h · Working days {working}
               </Muted>
             </Card>
           );

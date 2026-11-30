@@ -7,6 +7,8 @@ import { useAccess } from '@/lib/access';
 import { Button, Card, ErrorText, Loading, Muted, Row } from '@/ui/components';
 import { EmployeePicker } from '@/ui/EmployeePicker';
 import { Header, Page } from '@/ui/kit';
+import { can as webCan, useCurrentUser } from '@/web/features/auth/data/auth-session';
+const EDITOR_ROLES = ['SuperAdmin', 'Admin', 'HR', 'CHRO', 'CEO'];
 const personOf = (p, id) => (p ? { id: String(p.id), name: p.name } : id ? { id: String(id), name: 'Assigned' } : null);
 /** Reporting lines of one employee (web ReportingHierarchyCard). */
 export default function ReportingLinesScreen() {
@@ -14,7 +16,9 @@ export default function ReportingLinesScreen() {
   const qc = useQueryClient();
   const { id, name } = useLocalSearchParams();
   const { isAdmin, can } = useAccess();
-  const canEdit = isAdmin || can('role.manage');
+  const me = useCurrentUser();
+  // Web ReportingHierarchyCard: "role.manage", or SuperAdmin / Admin / HR / CHRO / CEO.
+  const canEdit = isAdmin || can('role.manage') || webCan(me.role, 'role.manage') || EDITOR_ROLES.includes(me.role);
   const q = useQuery({
     queryKey: ['admin', 'reporting-lines', id],
     queryFn: () => getReportingLines(String(id)),

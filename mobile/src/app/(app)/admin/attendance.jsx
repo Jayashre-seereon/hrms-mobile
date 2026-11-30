@@ -14,6 +14,7 @@ import {
 import { personName } from '@/api/admin/common';
 import { loadNameOptions } from '@/api/admin/masters';
 import { listBranches } from '@/api/admin/masters-extra';
+import { useOrgPage, WORK_ORDER_ROLES } from '@/features/ops/access';
 import { errorMessage } from '@/lib/api';
 import { useAccess, useScope } from '@/lib/access';
 import { Card, ErrorText, Field, Loading, Muted } from '@/ui/components';
@@ -86,6 +87,9 @@ export default function AdminAttendanceScreen() {
   const router = useRouter();
   const { can, role } = useAccess();
   const { companyId } = useScope();
+  // Web tabs "Daily Wages" and "Work Orders" (work orders carry billing data: fewer roles).
+  const webPage = useOrgPage('/org/attendance', 'attendance');
+  const canWorkOrders = webPage.allowed && WORK_ORDER_ROLES.includes(webPage.user.role);
   const [view, setView] = useState('daily');
   const [date, setDate] = useState(toISODate(new Date()));
   const [[start, end], setRange] = useState(thisWeek);
@@ -195,6 +199,22 @@ export default function AdminAttendanceScreen() {
             label="Payroll attendance lock"
             hint="Review and lock a month for payroll"
             onPress={() => router.push('/admin/attendance-locks')}
+          />
+        ) : null}
+        {webPage.allowed ? (
+          <MenuRow
+            icon="construct-outline"
+            label="Daily Wages"
+            hint="Wage-worker muster and register"
+            onPress={() => router.push('/admin/daily-wages')}
+          />
+        ) : null}
+        {canWorkOrders ? (
+          <MenuRow
+            icon="briefcase-outline"
+            label="Work Orders"
+            hint="Client sites, shifts and deployment"
+            onPress={() => router.push('/admin/work-orders')}
           />
         ) : null}
       </Card>
