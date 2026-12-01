@@ -10,7 +10,7 @@ import { RecordSheet } from '@/features/masters-web/parts';
 import { errorMessage } from '@/lib/api';
 import { useAccess } from '@/lib/access';
 import { Muted } from '@/ui/components';
-import { Badge, Header, ItemCard, QueryList, Select } from '@/ui/kit';
+import { Badge, Fab, Header, ItemCard, QueryList, Select } from '@/ui/kit';
 import { ListToolbar } from '@/ui/ListToolbar';
 import { RowActions } from '@/ui/RowActions';
 import { useColors } from '@/ui/theme';
@@ -60,6 +60,7 @@ export default function BranchesScreen() {
     <View style={{ flex: 1 }}>
       <Header title="Branches" />
       <QueryList
+        fab={canManage}
         query={filtered}
         empty="No branches yet."
         header={
@@ -68,8 +69,6 @@ export default function BranchesScreen() {
               icon="git-branch-outline"
               label="Branches"
               total={q.data ? filtered.data.length : undefined}
-              addLabel="Add Branch"
-              onAdd={canManage ? () => router.push('/admin/masters/branches/form') : undefined}
             />
             {(companies.data?.length ?? 0) > 1 ? (
               <Select
@@ -123,6 +122,7 @@ export default function BranchesScreen() {
           </ItemCard>
         )}
       />
+      {canManage ? <Fab label="Add branch" onPress={() => router.push('/admin/masters/branches/form')} /> : null}
       {view ? (
         <RecordSheet
           visible

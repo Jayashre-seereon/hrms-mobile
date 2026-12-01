@@ -9,7 +9,7 @@ import { useAccess } from '@/lib/access';
 import { CompanyScopeNotice } from '@/lib/CompanyScopeNotice';
 import { ExportBar } from '@/ui/ExportBar';
 import { fmtDate } from '@/ui/format';
-import { Badge, Header, ItemCard, QueryList } from '@/ui/kit';
+import { Badge, Fab, Header, ItemCard, QueryList } from '@/ui/kit';
 import { ListToolbar } from '@/ui/ListToolbar';
 import { RowActions } from '@/ui/RowActions';
 /** Policies & circulars (web MastersView → Documents). */
@@ -47,6 +47,7 @@ export default function PoliciesScreen() {
     <View style={{ flex: 1 }}>
       <Header title="Policies & circulars" />
       <QueryList
+        fab={canEdit}
         query={list}
         empty="No policies or circulars yet."
         header={
@@ -59,9 +60,7 @@ export default function PoliciesScreen() {
               shown={list.data.length}
               search={search}
               onSearch={setSearch}
-              placeholder="Search name, code or category"
-              addLabel="Add Document"
-              onAdd={canEdit && !isOrgMode ? () => router.push('/admin/masters/policies/form') : undefined}>
+              placeholder="Search name, code or category">
               <ExportBar
                 compact
                 disabled={!list.data.length}
@@ -108,6 +107,9 @@ export default function PoliciesScreen() {
           </ItemCard>
         )}
       />
+      {canEdit && !isOrgMode ? (
+        <Fab label="Add document" onPress={() => router.push('/admin/masters/policies/form')} />
+      ) : null}
       {view ? (
         <RecordSheet
           visible

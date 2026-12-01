@@ -11,7 +11,7 @@ import { useAccess } from '@/lib/access';
 import { CompanyScopeNotice } from '@/lib/CompanyScopeNotice';
 import { Button, Muted } from '@/ui/components';
 import { ExportBar } from '@/ui/ExportBar';
-import { Badge, Header, ItemCard, QueryList } from '@/ui/kit';
+import { Badge, Fab, Header, ItemCard, QueryList } from '@/ui/kit';
 import { ListToolbar } from '@/ui/ListToolbar';
 import { RowActions } from '@/ui/RowActions';
 /** Generic master list (web master pages): totals, search, import / export, and View / Edit / Delete on each row. */
@@ -99,12 +99,13 @@ export default function MasterListScreen() {
     <View style={{ flex: 1 }}>
       <Header title={m.title} />
       <QueryList
+        fab={canEdit}
         query={filtered}
         keyOf={(row, i) => rowId(m, row) || String(i)}
         empty={
           term
             ? `No matching ${m.title.toLowerCase()} found.`
-            : `No ${m.title.toLowerCase()} yet.${canEdit ? ` Tap Add ${m.singular} to create one.` : ''}`
+            : `No ${m.title.toLowerCase()} yet.${canEdit ? ' Tap + to create one.' : ''}`
         }
         header={
           <View style={{ marginBottom: 4, gap: 10 }}>
@@ -116,9 +117,7 @@ export default function MasterListScreen() {
               shown={filtered.data.length}
               search={search}
               onSearch={setSearch}
-              placeholder={`Search ${m.title.toLowerCase()}`}
-              addLabel={`Add ${m.singular}`}
-              onAdd={canEdit ? () => openForm() : undefined}>
+              placeholder={`Search ${m.title.toLowerCase()}`}>
               {importable || exporter ? (
                 <>
                   {importable ? (
@@ -172,6 +171,7 @@ export default function MasterListScreen() {
           </ItemCard>
         )}
       />
+      {canEdit ? <Fab label={`Add ${m.singular}`} onPress={() => openForm()} /> : null}
       {viewed ? (
         <MasterView
           m={m}

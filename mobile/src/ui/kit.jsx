@@ -39,14 +39,17 @@ export function Page({ children, onRefresh, refreshing = false }) {
     </KeyboardAvoidingView>
   );
 }
-/** List screen body for a react-query result: loading, error, empty, pull-to-refresh. */
-export function QueryList({ query, renderItem, keyOf, empty = 'Nothing here yet.', header }) {
+/**
+ * List screen body for a react-query result: loading, error, empty, pull-to-refresh. `fab`: the screen has a round +
+ * button, so the last row gets room below it and its icons are never covered.
+ */
+export function QueryList({ query, renderItem, keyOf, empty = 'Nothing here yet.', header, fab }) {
   return (
     <FlatList
       data={query.data ?? []}
       keyExtractor={(item, i) => (keyOf ? keyOf(item, i) : String(item?.id ?? i))}
       renderItem={({ item, index }) => renderItem(item, index)}
-      contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 40 }}
+      contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: fab ? 100 : 40 }}
       refreshControl={
         <RefreshControl
           refreshing={query.isRefetching}
@@ -239,10 +242,14 @@ export function Segments({ value, options, onChange }) {
   );
 }
 /** Floating "+" button for create actions on list screens. */
-export function Fab({ onPress, icon = 'add' }) {
+export function Fab({ onPress, icon = 'add', label = 'Add' }) {
   const c = useColors();
   return (
-    <Pressable onPress={onPress} style={[styles.fab, { backgroundColor: c.primary }]}>
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={[styles.fab, { backgroundColor: c.primary }]}>
       <Ionicons name={icon} size={28} color={c.primaryText} />
     </Pressable>
   );

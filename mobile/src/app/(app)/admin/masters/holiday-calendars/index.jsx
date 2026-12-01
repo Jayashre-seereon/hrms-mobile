@@ -11,7 +11,7 @@ import { saveXlsx } from '@/lib/files';
 import { CompanyScopeNotice } from '@/lib/CompanyScopeNotice';
 import { Button, Muted } from '@/ui/components';
 import { fmtDate } from '@/ui/format';
-import { Badge, Header, ItemCard, QueryList } from '@/ui/kit';
+import { Badge, Fab, Header, ItemCard, QueryList } from '@/ui/kit';
 import { ListToolbar } from '@/ui/ListToolbar';
 import { RowActions } from '@/ui/RowActions';
 const EXCEL_TYPES = ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/vnd.ms-excel'];
@@ -76,6 +76,7 @@ export default function HolidayCalendarsScreen() {
     <View style={{ flex: 1 }}>
       <Header title="Holiday calendars" />
       <QueryList
+        fab={canEdit}
         query={q}
         empty="No holiday calendars yet."
         header={
@@ -84,9 +85,7 @@ export default function HolidayCalendarsScreen() {
             <ListToolbar
               icon="calendar-outline"
               label="Holiday calendars"
-              total={q.data?.length}
-              addLabel="Add Calendar"
-              onAdd={canEdit ? () => router.push('/admin/masters/holiday-calendars/form') : undefined}>
+              total={q.data?.length}>
               {canEdit ? (
                 <>
                   <Button
@@ -129,6 +128,9 @@ export default function HolidayCalendarsScreen() {
           </ItemCard>
         )}
       />
+      {canEdit ? (
+        <Fab label="Add holiday calendar" onPress={() => router.push('/admin/masters/holiday-calendars/form')} />
+      ) : null}
       {view ? (
         <RecordSheet
           visible
