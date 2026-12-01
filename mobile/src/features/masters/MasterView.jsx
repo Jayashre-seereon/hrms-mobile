@@ -30,8 +30,9 @@ export function MasterView({ m, row, serial, onClose, onEdit }) {
     refetchOnMount: 'always',
     retry: false,
   });
-  const record = q.data && typeof q.data === 'object' ? { ...row, ...q.data } : row;
-  const status = m.statusOf?.(record);
+  const fresh = q.data && typeof q.data === 'object' ? { ...row, ...q.data } : row;
+  const record = m.codePrefix ? { ...fresh, code: row.code } : fresh;
+  const status = m.statusOf?.(record) ?? m.badgeOf?.(record);
   const items = m.viewOf ? m.viewOf(record) : itemsOf(m, record);
   return (
     <RecordSheet

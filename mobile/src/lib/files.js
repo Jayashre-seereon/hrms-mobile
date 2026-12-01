@@ -5,18 +5,26 @@ import * as XLSX from 'xlsx';
 /** Helpers for picking, uploading and saving files (native + Expo web preview). */
 export const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 export const MULTIPART = { headers: { 'Content-Type': 'multipart/form-data' } };
+/** .xlsx and .xls, for the document picker. */
+export const EXCEL_MIMES = [XLSX_MIME, 'application/vnd.ms-excel'];
 const isWeb = Platform.OS === 'web';
 /** Adds a picked file to a FormData. `asset`: { uri, name, mimeType, file? } (file = browser File on web). */
 export function appendFile(fd, key, asset) {
   if (isWeb && asset.file) fd.append(key, asset.file, asset.name);
   else fd.append(key, { uri: asset.uri, name: asset.name, type: asset.mimeType || 'application/octet-stream' });
 }
-/** First sheet of a picked .xlsx as rows of cells. */
-export async function readXlsxRows(asset) {
-  const book =
-    isWeb && asset.file
-      ? XLSX.read(await asset.file.arrayBuffer(), { type: 'array' })
-      : XLSX.read(await new File(asset.uri).base64(), { type: 'base64' });
+/** First sheet of a picked Excel file as rows of cells. `cellDates`: date cells come back as Date objects. */
+export async function readXlsxRows(asset, { cellDates = false } = {}) {
+  const bytes = isWeb && asset.file ? new Uint8Array(await asset.file.arrayBuffer()) : null;
+  const base64 = bytes ? null : await new File(asset.uri).base64();
+  // A real Excel file starts with "PK" (.xlsx) or D0 CF 11 E0 (.xls); anything else was only renamed.
+  const excel = bytes
+    ? (bytes[0] === 0x50 && bytes[1] === 0x4b) || (bytes[0] === 0xd0 && bytes[1] === 0xcf)
+    : /^(UEs|0M8R)/.test(base64);
+  if (!excel) throw new Error('This is not a valid Excel file. Please upload a .xlsx or .xls file');
+  const book = bytes
+    ? XLSX.read(bytes, { type: 'array', cellDates })
+    : XLSX.read(base64, { type: 'base64', cellDates });
   const sheet = book.Sheets[book.SheetNames[0]];
   if (!sheet) throw new Error('The Excel workbook has no worksheets.');
   return XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '', blankrows: true });

@@ -113,7 +113,8 @@ export const timesheetPayload = (f) => ({
 });
 /** GET /attendance-and-time/timesheet-formats */
 export async function listTimesheetFormats() {
-  const { data } = await api.get(TIMESHEETS, { params: LIST_PARAMS });
+  // This API pages with skip / limit; without them it answers only the newest 10.
+  const { data } = await api.get(TIMESHEETS, { params: { skip: 0, limit: 100 } });
   return rowsOf(data)
     .filter((r) => r && typeof r === 'object')
     .map(timesheetFromApi);

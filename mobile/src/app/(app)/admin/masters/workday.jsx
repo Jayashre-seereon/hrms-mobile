@@ -56,6 +56,10 @@ export default function WorkdayScreen() {
     },
     onError: (err) => Alert.alert('Workday configuration', errorMessage(err, 'Unable to save.')),
   });
+  const total = WEEKDAYS.length * WEEKS;
+  const fill = (on) => Object.fromEntries(WEEKDAYS.map((d) => [d, Array.from({ length: WEEKS }, () => on(d))]));
+  // Web "Reset": whole weeks of the days that are worked in the saved configuration (Monday to Friday until one is saved).
+  const workedDay = (d) => (saved ?? defaultMatrix())[d].some(Boolean);
   const setDay = (day, values) => setDraft({ ...matrix, [day]: values });
   const working = WEEKDAYS.reduce((n, d) => n + matrix[d].filter(Boolean).length, 0);
   return (
@@ -68,8 +72,28 @@ export default function WorkdayScreen() {
       {q.isSuccess ? (
         <>
           <Muted>
-            Tap the weeks of the month each day is worked. {working} working, {WEEKDAYS.length * WEEKS - working} off.
+            Select the working days per week for attendance and payroll calculations. Tap the weeks of the month each
+            day is worked.
           </Muted>
+          <Card style={{ flexDirection: 'row', gap: 8 }}>
+            {[
+              [working, 'Working rules', c.primary],
+              [total - working, 'Holiday rules', c.danger],
+              [total, 'Possible cells', c.text],
+            ].map(([n, label, color]) => (
+              <View key={label} style={{ flex: 1 }}>
+                <Text style={{ color, fontSize: 20, fontWeight: '800' }}>{n}</Text>
+                <Muted style={{ fontSize: 12 }}>{label}</Muted>
+              </View>
+            ))}
+          </Card>
+          {canEdit ? (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              <Button size="sm" title="All Working" variant="outline" onPress={() => setDraft(fill(() => true))} />
+              <Button size="sm" title="All Holidays" variant="outline" onPress={() => setDraft(fill(() => false))} />
+              <Button size="sm" title="Reset" variant="outline" onPress={() => setDraft(fill((d) => workedDay(d)))} />
+            </View>
+          ) : null}
           {saved ? null : <Muted>Nothing saved yet. Monday to Friday is suggested.</Muted>}
           {WEEKDAYS.map((day) => {
             const all = matrix[day].every(Boolean);
@@ -98,7 +122,7 @@ export default function WorkdayScreen() {
             );
           })}
           {canEdit ? (
-            <Button title="Save configuration" onPress={() => save.mutate()} loading={save.isPending} disabled={!dirty} />
+            <Button title="Save Configuration" onPress={() => save.mutate()} loading={save.isPending} disabled={!dirty} />
           ) : null}
         </>
       ) : null}

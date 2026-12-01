@@ -5,13 +5,13 @@ import { Alert, Switch, View } from 'react-native';
 import { deleteMasterItem, listMaster, patchMasterItem, patchMasterSub } from '@/api/admin/masters';
 import { masterExport } from '@/features/masters/exports';
 import { MasterView } from '@/features/masters/MasterView';
-import { getMaster, rowId } from '@/features/masters/registry';
+import { getMaster, masterRows, pluralOf, rowId } from '@/features/masters/registry';
 import { errorMessage } from '@/lib/api';
 import { useAccess } from '@/lib/access';
 import { CompanyScopeNotice } from '@/lib/CompanyScopeNotice';
 import { Button, Muted } from '@/ui/components';
 import { ExportBar } from '@/ui/ExportBar';
-import { Badge, Header, ItemCard, QueryList } from '@/ui/kit';
+import { Badge, Fab, Header, ItemCard, QueryList } from '@/ui/kit';
 import { ListToolbar } from '@/ui/ListToolbar';
 import { RowActions } from '@/ui/RowActions';
 /** Generic master list (web master pages): totals, search, import / export, and View / Edit / Delete on each row. */
@@ -71,7 +71,8 @@ export default function MasterListScreen() {
   const canEdit = !m.readOnly && can(`${m.module}.edit`);
   const canDelete = !m.readOnly && m.canDelete && can(`${m.module}.delete`);
   const term = search.trim().toLowerCase();
-  const rows = q.data ?? [];
+  const rows = masterRows(m, q.data ?? []);
+  const plural = pluralOf(m);
   const filtered = {
     ...q,
     data: rows.filter(
@@ -84,10 +85,14 @@ export default function MasterListScreen() {
   };
   const exporter = masterExport(m);
   const confirmDelete = (row) =>
-    Alert.alert(`Delete ${m.singular.toLowerCase()}`, `Delete "${m.titleOf(row)}"? This cannot be undone.`, [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: () => remove.mutate(row) },
-    ]);
+    Alert.alert(
+      `Delete ${m.singular.toLowerCase()}?`,
+      `Are you sure you want to delete "${m.titleOf(row)}"? This action cannot be undone.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Delete', style: 'destructive', onPress: () => remove.mutate(row) },
+      ],
+    );
   const openForm = (row) =>
     router.push(
       row
@@ -99,26 +104,26 @@ export default function MasterListScreen() {
     <View style={{ flex: 1 }}>
       <Header title={m.title} />
       <QueryList
+        fab={canEdit}
         query={filtered}
         keyOf={(row, i) => rowId(m, row) || String(i)}
         empty={
           term
-            ? `No matching ${m.title.toLowerCase()} found.`
-            : `No ${m.title.toLowerCase()} yet.${canEdit ? ` Tap Add ${m.singular} to create one.` : ''}`
+            ? `No matching ${plural} found.`
+            : `No ${plural} found.${canEdit ? ' Tap + to create one.' : ''}`
         }
         header={
           <View style={{ marginBottom: 4, gap: 10 }}>
             <CompanyScopeNotice />
             <ListToolbar
               icon={m.icon}
-              label={`Total ${m.title.toLowerCase()}`}
+              label={`Total ${plural}`}
+              note={m.desc}
               total={q.isSuccess ? rows.length : undefined}
               shown={filtered.data.length}
               search={search}
               onSearch={setSearch}
-              placeholder={`Search ${m.title.toLowerCase()}`}
-              addLabel={`Add ${m.singular}`}
-              onAdd={canEdit ? () => openForm() : undefined}>
+              placeholder={m.search ?? `Search ${plural}`}>
               {importable || exporter ? (
                 <>
                   {importable ? (
@@ -147,7 +152,7 @@ export default function MasterListScreen() {
         renderItem={(row) => (
           <ItemCard
             title={m.titleOf(row) || '—'}
-            badge={<Badge label={m.statusOf?.(row)} />}
+            badge={<Badge label={m.statusOf?.(row) ?? m.badgeOf?.(row)} />}
             lines={m.subtitleOf?.(row) ?? []}
             onPress={() => setViewed(row)}>
             <RowActions
@@ -172,11 +177,12 @@ export default function MasterListScreen() {
           </ItemCard>
         )}
       />
+      {canEdit ? <Fab label={`Add ${m.singular}`} onPress={() => openForm()} /> : null}
       {viewed ? (
         <MasterView
           m={m}
           row={viewed}
-          serial={m.viewOf ? filtered.data.findIndex((r) => rowId(m, r) === rowId(m, viewed)) + 1 : 0}
+          serial={m.serial ? filtered.data.findIndex((r) => rowId(m, r) === rowId(m, viewed)) + 1 : 0}
           onClose={() => setViewed(null)}
           onEdit={
             canEdit

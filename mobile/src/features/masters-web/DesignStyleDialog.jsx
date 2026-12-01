@@ -3,6 +3,7 @@ import { Alert } from 'react-native';
 import { Field } from '@/ui/components';
 import { Select } from '@/ui/kit';
 import { Sheet } from '@/ui/Sheet';
+import { isValidHex } from '@/web/features/administration/data/appearance';
 import { saveStyle } from '@/web/features/organization/data/doc-master';
 import { ColorField } from './ColorField';
 import { NumberField, SwitchRow } from './parts';
@@ -24,7 +25,7 @@ export function DesignStyleDialog({ style, onChange, onClose }) {
       title="Design style"
       hint="Applied to every template that uses it."
       action="Save"
-      disabled={!style.name.trim()}
+      disabled={!style.name.trim() || !isValidHex(String(style.accent ?? ''))}
       onClose={onClose}
       onAction={() => {
         saveStyle(style);

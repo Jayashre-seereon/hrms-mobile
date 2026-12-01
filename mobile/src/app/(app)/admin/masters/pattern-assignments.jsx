@@ -1,38 +1,24 @@
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
 import { listPatterns } from '@/api/admin/compliance';
 import { MastersGate } from '@/features/masters-web/access';
 import { Panel, RecordSheet } from '@/features/masters-web/parts';
+import { usePatternUsage, useStoredPatterns } from '@/features/masters-web/patterns';
 import { errorMessage } from '@/lib/api';
 import { Button, ErrorText, Muted, Row } from '@/ui/components';
 import { Badge, Header, ItemCard, Page, Select } from '@/ui/kit';
 import { useColors } from '@/ui/theme';
 import {
   attendanceForPeriod,
-  savePattern,
   saveWorkConfig,
   usePatterns,
   useWorkConfigs,
   workConfigOf,
 } from '@/web/features/attendance/data/attendance-pattern';
 import { can, useCurrentUser } from '@/web/features/auth/data/auth-session';
-import { useDirectory } from '@/web/features/employees/data/employee-directory';
-import { useScopeMatch } from '@/web/features/organization/data/tenancy';
 import { periodLabel } from '@/web/features/payroll/data/payroll-engine';
-
-/** The shape the web keeps in its pattern store. */
-const stored = (p) => ({
-  id: p.id,
-  name: p.name,
-  workingDays: p.workingDays,
-  paidLeaveDays: p.paidLeaveDays,
-  lopEnabled: p.lopEnabled,
-  weeklyOffs: p.weeklyOffs,
-  description: p.description,
-  status: p.status,
-});
 
 const shiftMonth = (period, step) => {
   const [y, m] = period.split('-').map(Number);
@@ -73,23 +59,17 @@ function Assignments() {
   const me = useCurrentUser();
   const storePatterns = usePatterns();
   const configs = useWorkConfigs();
-  const inScope = useScopeMatch();
-  const directory = useDirectory();
-  const employees = directory.filter((e) => inScope(e.orgId, null, e.branch));
+  const { employees, usageOf } = usePatternUsage();
   const editable = can(me.role, 'employee.manage');
   const [period, setPeriod] = useState('2026-07');
   const [detail, setDetail] = useState(null);
   const [viewId, setViewId] = useState(null);
 
-  // Server patterns are also written into the local store, so assignments and payroll keep resolving them.
   const q = useQuery({ queryKey: ['admin', 'compliance', 'patterns'], queryFn: listPatterns });
-  useEffect(() => {
-    q.data?.forEach((p) => savePattern(stored(p)));
-  }, [q.data]);
+  useStoredPatterns(q.data);
   const apiIds = new Set((q.data ?? []).map((p) => p.id));
   // Once loaded: the server's patterns. If the server could not be reached: the local list.
   const patterns = q.data ? storePatterns.filter((p) => apiIds.has(p.id)) : q.isError ? storePatterns : [];
-  const usageOf = (id) => employees.filter((e) => workConfigOf(e.id).patternId === id).length;
   const view = patterns.find((p) => p.id === viewId);
 
   const rows = employees.map((e) => {

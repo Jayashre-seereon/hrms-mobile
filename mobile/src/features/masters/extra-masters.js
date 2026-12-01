@@ -19,7 +19,25 @@ const leaveTypes = {
   key: 'leave-types',
   canImport: true,
   title: 'Leave types',
+  desc: 'Annual entitlement is credited pro-rata each quarter. Comp-off validity, clubbing and encashment rules live here.',
   singular: 'Leave type',
+  plural: 'leave types',
+  icon: 'airplane-outline',
+  formHint: () => 'Changes apply from the next credit cycle.',
+  viewOf: (r) => [
+    ['Code', r.code],
+    ['Leave balance', n(r.annual_days)],
+    ['Credit', r.credit],
+    ['Carry forward', n(r.max_carry_forward) > 0 ? `≤ ${n(r.max_carry_forward)}` : 'No'],
+    ['Encashment', r.encashable_at_year_end ? `Year-end on ${r.encash_on || 'Gross'}` : 'No'],
+    ['Clubbable', Boolean(r.clubbable)],
+    ['Max consecutive', n(r.max_consecutive) || ''],
+    ['Approval chain', r.approval_chain],
+    ['Validity', n(r.validity_days) ? `${n(r.validity_days)} days` : ''],
+    ['Paid', r.paid_leave === false ? 'LOP' : 'Yes'],
+    ['Applicable to', r.applicable_to || 'All'],
+    ['Status', r.active === false ? 'Inactive' : 'Active'],
+  ],
   group: 'Leave & holidays',
   endpoint: '/leave-types',
   listParams: { page: 1, page_size: 100 },
@@ -34,20 +52,22 @@ const leaveTypes = {
   ],
   statusOf: (r) => (r.active === false ? 'Inactive' : 'Active'),
   fields: [
-    { key: 'name', label: 'Name', required: true, validate: (v) => nameError(v, 'Leave name') },
+    { key: 'name', label: 'Name', required: true, maxLength: 100, validate: (v) => nameError(v, 'Leave name') },
     { key: 'code', label: 'Code', disabled: true, placeholder: 'Auto-generated on save' },
-    { key: 'annual_days', label: 'Leave balance', type: 'number' },
+    { key: 'annual_days', label: 'Leave balance', type: 'number', required: true, placeholder: 'Enter days' },
     {
       key: 'credit',
       label: 'Credit',
       type: 'select',
-      optionsFrom: { endpoint: '/leave-types/credits', labelKey: 'name', names: true },
+      options: ['Quarterly pro-rata', 'Monthly pro-rata', 'Annual upfront', 'On event'], // until the server answers
+      optionsFrom: { endpoint: '/leave-types/credits', names: true },
     },
     {
       key: 'approval_chain',
       label: 'Approval chain',
       type: 'select',
-      optionsFrom: { endpoint: '/leave-types/approval-chains', labelKey: 'name', names: true },
+      options: ['Manager', 'Manager → HR', 'HOD', 'HOD → HR', 'Manager → HOD → HR'], // until the server answers
+      optionsFrom: { endpoint: '/leave-types/approval-chains', names: true },
     },
     { key: 'max_consecutive', label: 'Max consecutive (0 = none)', type: 'number' },
     { key: 'validity_days', label: 'Validity days (comp-off)', type: 'number' },
@@ -136,22 +156,36 @@ const PAY_BANDS = [
   'Management',
   'Executive / Leadership',
 ];
+const amount = (v) => (v == null || v === '' ? '—' : Number(v).toLocaleString('en-IN'));
 const payGrades = {
   key: 'pay-grades',
-  title: 'Pay grades',
-  singular: 'Pay grade',
+  title: 'Pay Grade Definitions',
+  desc: 'Grades and CTC bands — each grade maps to a salary structure in Salary configuration',
+  singular: 'Pay Grade',
+  plural: 'pay grades',
+  codePrefix: 'PYD',
+  icon: 'layers-outline',
   group: 'Payroll',
   endpoint: '/pay-grades',
+  listParams: { page: 1, page_size: 100 },
+  allPages: true,
   module: 'payroll',
   titleOf: (r) => r.grade_code ?? '',
   subtitleOf: (r) => [
-    r.band,
-    `${r.currency ?? 'INR'} ${r.minimum_ctc ?? '—'} – ${r.maximum_ctc ?? '—'}`,
+    [r.code, r.band].filter(Boolean).join(' · '),
+    `${r.currency ?? 'INR'} ${amount(r.minimum_ctc)} – ${amount(r.maximum_ctc)}`,
     r.description,
   ],
   statusOf: (r) => r.status ?? 'Active',
   fields: [
-    { key: 'grade_code', label: 'Grade code', required: true, placeholder: 'e.g. G4', unique: true },
+    {
+      key: 'grade_code',
+      label: 'Grade code',
+      required: true,
+      placeholder: 'e.g. G4',
+      unique: true,
+      uniqueError: (v) => `Grade code "${v}" already exists.`,
+    },
     { key: 'band', label: 'Band', type: 'select', options: PAY_BANDS, required: true },
     { key: 'minimum_ctc', label: 'Minimum CTC', type: 'number', required: true },
     { key: 'maximum_ctc', label: 'Maximum CTC', type: 'number', required: true },
@@ -159,6 +193,11 @@ const payGrades = {
     { key: 'status', label: 'Status', type: 'select', options: STATUSES, defaultValue: 'Active' },
     { key: 'description', label: 'Description', type: 'textarea' },
   ],
+  // The server refuses a maximum below the minimum.
+  validate: (v) =>
+    t(v.minimum_ctc) && t(v.maximum_ctc) && Number(v.maximum_ctc) < Number(v.minimum_ctc)
+      ? { maximum_ctc: 'Maximum CTC cannot be less than Minimum CTC.' }
+      : {},
   toForm: (r) => ({
     grade_code: r.grade_code ?? '',
     band: r.band ?? '',
@@ -183,8 +222,14 @@ const payGrades = {
 // ---------- awards (MasterTable: name + description) ----------
 const awards = {
   key: 'awards',
-  title: 'Awards',
+  title: 'Award Master',
+  desc: 'Recognition programmes available to managers',
   singular: 'Award',
+  plural: 'awards',
+  codePrefix: 'AWD',
+  icon: 'trophy-outline',
+  listParams: { page: 1, page_size: 100 },
+  allPages: true,
   group: 'Recognition',
   endpoint: '/awards',
   listKeys: ['awards', 'data'],
@@ -193,8 +238,8 @@ const awards = {
   titleOf: (r) => r.name ?? '',
   subtitleOf: (r) => [r.code, r.description],
   fields: [
-    { key: 'name', label: 'Name', required: true, unique: true },
-    { key: 'description', label: 'Description', type: 'textarea' },
+    { key: 'name', label: 'Name', required: true, unique: true, placeholder: 'Enter name' },
+    { key: 'description', label: 'Description', type: 'textarea', placeholder: 'Short description' },
   ],
   toPayload: (v) => ({ name: t(v.name), description: t(v.description) }),
   updateMethod: 'patch-single-else-put',
@@ -203,8 +248,18 @@ const awards = {
 // ---------- onboarding documents (MasterTable withRequired; API is_mandatory, server code DOC-001) ----------
 const onboardingDocuments = {
   key: 'onboarding-documents',
-  title: 'Onboarding documents',
+  title: 'Onboarding Document Master',
+  desc: 'Documents collected from candidates and new hires',
   singular: 'Document',
+  plural: 'onboarding documents',
+  icon: 'document-text-outline',
+  allPages: true,
+  viewOf: (r) => [
+    ['Code', r.code],
+    ['Name', r.name],
+    ['Description', r.description],
+    ['Required', (r.is_mandatory ?? r.required) ? 'Mandatory' : 'Optional'],
+  ],
   group: 'Recruitment',
   endpoint: '/onboarding/documents',
   listParams: { page: 1, page_size: 100 },
@@ -212,11 +267,16 @@ const onboardingDocuments = {
   module: 'recruitment',
   titleOf: (r) => r.name ?? '',
   subtitleOf: (r) => [r.code, r.description],
-  statusOf: (r) => ((r.is_mandatory ?? r.required) ? 'Mandatory' : null),
+  badgeOf: (r) => ((r.is_mandatory ?? r.required) ? 'Mandatory' : 'Optional'),
   fields: [
-    { key: 'name', label: 'Name', required: true, unique: true },
-    { key: 'description', label: 'Description', type: 'textarea' },
-    { key: 'required', label: 'Mandatory — employees must upload this during onboarding', type: 'boolean' },
+    { key: 'name', label: 'Name', required: true, unique: true, placeholder: 'Enter name' },
+    { key: 'description', label: 'Description', type: 'textarea', placeholder: 'Short description' },
+    {
+      key: 'required',
+      label: 'Mandatory document',
+      type: 'boolean',
+      hint: 'Employees must upload this during onboarding',
+    },
   ],
   toForm: (r) => ({
     name: r.name ?? '',
@@ -229,8 +289,9 @@ const onboardingDocuments = {
 };
 // ---------- performance (PerformanceMasters.jsx) ----------
 const INDICATOR_CATEGORIES = ['Productivity', 'Quality', 'Collaboration', 'Leadership', 'Customer'];
-const MEASUREMENT_UNITS = ['Number', 'Percentage', 'Hours', 'Score (1-5)', 'Currency'];
-const FREQUENCIES = ['Monthly', 'Quarterly', 'Half-Yearly', 'Annual'];
+// Only the values the server accepts (it refuses Hours, Currency and Monthly).
+const MEASUREMENT_UNITS = ['Number', 'Percentage', 'Score (1-5)'];
+const FREQUENCIES = ['Quarterly', 'Half-Yearly', 'Annual'];
 const nameStatusDesc = (extra) => ({
   group: 'Performance',
   module: 'performance',
@@ -249,8 +310,12 @@ const nameStatusDesc = (extra) => ({
 });
 const performanceIndicators = {
   key: 'performance-indicators',
-  title: 'Performance indicators',
+  title: 'Performance Indicators',
+  desc: 'Measurable indicators used across review cycles',
   singular: 'Indicator',
+  plural: 'performance indicators',
+  icon: 'stats-chart-outline',
+  allPages: true,
   group: 'Performance',
   endpoint: '/performance-indicators',
   listParams: { page: 1, page_size: 100 },
@@ -321,8 +386,23 @@ const parseScale = (s) => {
 };
 const assessmentParameters = {
   key: 'assessment-parameters',
-  title: 'Assessment parameters',
+  title: 'Candidate assessment parameters',
   singular: 'Parameter',
+  plural: 'assessment parameters',
+  addTitle: 'Assessment parameter',
+  editTitle: 'Assessment parameter',
+  formHint: () => 'Weight is relative to other active parameters.',
+  icon: 'clipboard-outline',
+  viewOf: (r) => [
+    ['Parameter', r.name],
+    ['Description', r.description],
+    ['Group', r.group],
+    ['Weight', `${Number(r.weight ?? 0)} %`],
+    ['Scale', `1–${parseScale(r.scale)}`],
+    ['Applies to', (Array.isArray(r.applies_to) ? r.applies_to : []).join(', ') || ALL_ROLES],
+    ['Mandatory', Boolean(r.mandatory)],
+    ['Active', r.is_active ?? true],
+  ],
   group: 'Recruitment',
   endpoint: '/recruitment/assessment-parameters',
   listParams: { page: 1, page_size: 200 },
@@ -341,7 +421,12 @@ const assessmentParameters = {
   fields: [
     { key: 'name', label: 'Name', required: true },
     { key: 'group', label: 'Group', type: 'select', options: ASSESSMENT_GROUPS },
-    { key: 'weight', label: 'Weight %', type: 'number' },
+    {
+      key: 'weight',
+      label: 'Weight %',
+      type: 'number',
+      validate: (v) => (Number(v) > 0 && Number(v) <= 100 ? '' : 'Weight must be between 1 and 100'),
+    },
     {
       key: 'scale',
       label: 'Scale',
@@ -353,8 +438,7 @@ const assessmentParameters = {
     },
     { key: 'applies_to', label: 'Applies to (comma-separated job families)' },
     { key: 'description', label: 'Description', type: 'textarea' },
-    { key: 'mandatory', label: 'Mandatory', type: 'boolean' },
-    { key: 'active', label: 'Active', type: 'boolean' },
+    { key: 'mandatory', label: 'Mandatory in every scorecard', type: 'boolean' },
   ],
   toForm: (r) =>
     r
@@ -400,8 +484,15 @@ const assessmentParameters = {
 // ---------- evaluation parameters (no DELETE endpoint) ----------
 const evaluationParameters = {
   key: 'evaluation-parameters',
-  title: 'Evaluation parameters',
+  title: 'Employee evaluation parameters',
+  desc: 'Rated by the employee (self) and the manager on every quarterly review and the annual appraisal.',
   singular: 'Parameter',
+  plural: 'evaluation parameters',
+  addTitle: 'Evaluation parameter',
+  editTitle: 'Evaluation parameter',
+  formHint: () => 'Shown on self-appraisal, manager review and goals.',
+  icon: 'ribbon-outline',
+  allPages: true,
   group: 'Performance',
   endpoint: '/performance/evaluation-parameters',
   listParams: { page: 1, page_size: 100 },
@@ -415,7 +506,12 @@ const evaluationParameters = {
   fields: [
     { key: 'name', label: 'Name', required: true },
     { key: 'description', label: 'Description', type: 'textarea' },
-    { key: 'weight', label: 'Weight %', type: 'number' },
+    {
+      key: 'weight',
+      label: 'Weight %',
+      type: 'number',
+      validate: (v) => (Number(v) > 0 && Number(v) <= 100 ? '' : 'Weight must be more than 0 and at most 100'),
+    },
     { key: 'for_roles', label: 'For roles' },
     { key: 'active', label: 'Active', type: 'boolean' },
   ],
@@ -513,21 +609,30 @@ export const EXTRA_MASTERS = [
   performanceIndicators,
   nameStatusDesc({
     key: 'indicator-categories',
-    title: 'Indicator categories',
+    title: 'Indicator Categories',
+    desc: 'Group indicators for reporting and weighting',
     singular: 'Category',
+    plural: 'indicator categories',
+    icon: 'layers-outline',
     endpoint: '/performance/indicator-categories',
   }),
   nameStatusDesc({
     key: 'goal-types',
-    title: 'Goal types',
-    singular: 'Goal type',
+    title: 'Goal Types',
+    desc: 'Kinds of goals employees and managers can create',
+    singular: 'Goal Type',
+    plural: 'goal types',
+    icon: 'flag-outline',
     endpoint: '/performance/goal-types',
     updateMethod: 'patch-changed',
   }),
   nameStatusDesc({
     key: 'review-cycles',
-    title: 'Review cycles',
-    singular: 'Review cycle',
+    title: 'Review Cycles',
+    desc: 'Quarterly goal reviews and the annual appraisal window',
+    singular: 'Cycle',
+    plural: 'review cycles',
+    icon: 'refresh-outline',
     endpoint: '/performance/review-cycles',
     subtitleOf: (r) => [r.code, r.frequency, r.description],
     fields: [

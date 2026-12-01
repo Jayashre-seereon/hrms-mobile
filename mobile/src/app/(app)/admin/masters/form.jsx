@@ -12,7 +12,7 @@ import {
   updateMasterItem,
 } from '@/api/admin/masters';
 import { Required } from '@/features/companies/form-parts';
-import { formValues, getMaster, payloadOf, rowId } from '@/features/masters/registry';
+import { formTexts, formValues, getMaster, payloadOf, pluralOf, rowId } from '@/features/masters/registry';
 import { errorMessage } from '@/lib/api';
 import { Button, Card, ErrorText, Field, Loading, Muted } from '@/ui/components';
 import { DateField, Header, Page, Select } from '@/ui/kit';
@@ -26,6 +26,10 @@ async function optionsOf(src) {
     .map((r) => ({ label: String(r[src.labelKey] ?? ''), value: String(r[src.valueKey ?? 'id'] ?? '') }))
     .filter((o) => o.label && o.value);
 }
+/** A field's helper line below it. */
+function Hint({ children }) {
+  return children ? <Muted style={{ fontSize: 12 }}>{children}</Muted> : null;
+}
 function SelectField({ f, value, onChange, error }) {
   const src = f.optionsFrom;
   const q = useQuery({
@@ -33,20 +37,25 @@ function SelectField({ f, value, onChange, error }) {
     queryFn: () => optionsOf(src),
     enabled: !!src,
   });
-  const loaded = src ? (q.data ?? []) : staticOptions(f);
+  // A field's own list is used until (or unless) the server answers with one.
+  const loaded = src && (q.data?.length || !f.options) ? (q.data ?? []) : staticOptions(f);
   const options = f.emptyLabel ? [{ label: f.emptyLabel, value: '' }, ...loaded] : loaded;
   // Keep a saved value visible even when it is not in the loaded list (web does the same).
   const withCurrent =
     value && !options.some((o) => o.value === value) ? [{ label: value, value }, ...options] : options;
+  const failed = q.error && !f.options ? errorMessage(q.error, 'Could not load options.') : undefined;
   return (
-    <Select
-      label={f.label + (f.required ? ' *' : '')}
-      value={value}
-      options={withCurrent}
-      onChange={onChange}
-      placeholder={q.isLoading ? 'Loading…' : 'Select…'}
-      error={error ?? (q.error ? errorMessage(q.error, 'Could not load options.') : undefined)}
-    />
+    <View style={{ gap: 4 }}>
+      <Select
+        label={f.required ? <Required>{f.label}</Required> : f.label}
+        value={value}
+        options={withCurrent}
+        onChange={onChange}
+        placeholder={q.isLoading ? 'Loading…' : (f.placeholder ?? `Select ${f.label.toLowerCase()}`)}
+        error={error ?? failed}
+      />
+      <Hint>{src && q.isSuccess && !loaded.length ? (f.hintIfEmpty ?? f.hint) : f.hint}</Hint>
+    </View>
   );
 }
 const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
@@ -66,18 +75,20 @@ export default function MasterFormScreen() {
     queryKey: ['admin', 'master-item', key, id],
     queryFn: () => getMasterItem(m.endpoint, String(id)),
     enabled: !!m && editing,
+    // Never from the copy of an earlier visit: saving it would undo the last change.
+    refetchOnMount: 'always',
   });
   const [values, setValues] = useState(m && !editing ? formValues(m) : null);
   const original = useRef(null);
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState('');
   useEffect(() => {
-    if (m && editing && item.data && !values) {
+    if (m && editing && item.data && item.isFetchedAfterMount && !values) {
       const v = formValues(m, item.data);
       original.current = v;
       setValues(v);
     }
-  }, [m, editing, item.data, values]);
+  }, [m, editing, item.data, item.isFetchedAfterMount, values]);
   const save = useMutation({
     mutationFn: async (vals) => {
       let body = payloadOf(m, vals);
@@ -120,8 +131,12 @@ export default function MasterFormScreen() {
     m.fields.forEach((f) => {
       if (f.showIf && !f.showIf(values)) return;
       const v = values[f.key];
-      if (f.required && (v === '' || v == null)) {
+      if (f.required && !String(v ?? '').trim()) {
         errs[f.key] = `${f.label} is required.`;
+        return;
+      }
+      if (f.type === 'number' && String(v ?? '').trim() && !(Number(v) >= 0)) {
+        errs[f.key] = `${f.label} must be a number, 0 or more.`;
         return;
       }
       const custom = f.validate?.(v, values);
@@ -138,16 +153,19 @@ export default function MasterFormScreen() {
               .trim()
               .toLowerCase() === wanted,
         );
-        if (clash) errs[f.key] = `"${String(v).trim()}" already exists in ${m.title.toLowerCase()}.`;
+        const name = String(v).trim();
+        if (clash) errs[f.key] = f.uniqueError?.(name) ?? `"${name}" already exists in ${pluralOf(m)}.`;
       }
     });
-    Object.assign(errs, m.validate?.(values) ?? {});
+    const others = loaded.filter((r) => rowId(m, r) !== String(id ?? ''));
+    Object.assign(errs, { ...m.validate?.(values, { others }), ...errs });
     setErrors(errs);
     setFormError('');
     if (Object.keys(errs).length) return;
     save.mutate(values);
   };
-  const title = `${editing ? 'Update' : 'Add'} ${m.singular}`;
+  const { title, save: saveLabel } = formTexts(m, editing);
+  const hint = m.formHint?.(editing);
   if (editing && (item.isLoading || (!values && !item.error))) {
     return (
       <Page>
@@ -168,11 +186,12 @@ export default function MasterFormScreen() {
     <Page>
       <Header title={title} />
       <Card style={{ gap: 16 }}>
+        {hint ? <Muted>{hint}</Muted> : null}
         {m.fields
           .filter((f) => !f.showIf || f.showIf(values ?? {}))
           .map((f) => {
             const v = values?.[f.key];
-            const label = f.label + (f.required ? ' *' : '');
+            const label = f.required ? <Required>{f.label}</Required> : f.label;
             if (f.type === 'select')
               return (
                 <SelectField
@@ -188,8 +207,11 @@ export default function MasterFormScreen() {
                 <View
                   key={f.key}
                   style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-                  <Text style={{ color: c.text, fontWeight: '600', fontSize: 14, flexShrink: 1 }}>{f.label}</Text>
-                  <Switch value={Boolean(v)} onValueChange={(x) => set(f.key, x)} />
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text style={{ color: c.text, fontWeight: '600', fontSize: 14 }}>{f.label}</Text>
+                    <Hint>{f.hint}</Hint>
+                  </View>
+                  <Switch value={Boolean(v)} onValueChange={(x) => set(f.key, x)} accessibilityLabel={f.label} />
                 </View>
               );
             if (f.type === 'date' || f.type === 'time')
@@ -212,7 +234,7 @@ export default function MasterFormScreen() {
             const field = (
               <Field
                 key={f.key}
-                label={f.required ? <Required>{f.label}</Required> : label}
+                label={label}
                 accessibilityLabel={f.label}
                 value={String(value ?? '')}
                 onChangeText={edit}
@@ -229,7 +251,7 @@ export default function MasterFormScreen() {
             return (
               <View key={f.key} style={{ gap: 4 }}>
                 {field}
-                <Muted style={{ fontSize: 12 }}>{f.hint}</Muted>
+                <Hint>{f.hint}</Hint>
               </View>
             );
           })}
@@ -239,7 +261,7 @@ export default function MasterFormScreen() {
           <Button
             size="sm"
             icon="checkmark"
-            title={editing ? 'Save Changes' : `Create ${m.singular}`}
+            title={saveLabel}
             onPress={submit}
             loading={save.isPending}
           />

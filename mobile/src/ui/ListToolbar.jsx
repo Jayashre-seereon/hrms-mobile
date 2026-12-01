@@ -1,13 +1,13 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Button, Card, Muted } from './components';
+import { Card, Muted } from './components';
 import { useColors } from './theme';
 
 /**
- * Head of a list screen (web master pages): the total with the Add button, search, and the small import / export
- * buttons passed as children.
+ * Head of a list screen (web master pages): the total, the page's description, search, and the small import / export
+ * buttons passed as children. Adding is the round + button of the screen (kit Fab).
  */
-export function ListToolbar({ icon = 'layers-outline', label, total, shown, search, onSearch, placeholder, addLabel, onAdd, children }) {
+export function ListToolbar({ icon = 'layers-outline', label, note, total, shown, search, onSearch, placeholder, children }) {
   const c = useColors();
   return (
     <Card style={{ gap: 14 }}>
@@ -19,8 +19,8 @@ export function ListToolbar({ icon = 'layers-outline', label, total, shown, sear
           <Text style={{ color: c.text, fontSize: 22, fontWeight: '800' }}>{total ?? '—'}</Text>
           <Muted style={{ fontSize: 12 }}>{label}</Muted>
         </View>
-        {onAdd ? <Button size="sm" icon="add" title={addLabel} onPress={onAdd} /> : null}
       </View>
+      {note ? <Muted style={{ fontSize: 12.5, marginTop: -4 }}>{note}</Muted> : null}
       {onSearch ? (
         <View style={[styles.search, { borderColor: c.border, backgroundColor: c.card }]}>
           <Ionicons name="search-outline" size={18} color={c.muted} />

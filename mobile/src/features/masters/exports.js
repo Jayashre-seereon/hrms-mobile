@@ -20,8 +20,12 @@ const numbered = (name, title, cols) => ({
 const table = (m, columns, rowOf) => ({
   formats: ['csv', 'pdf'],
   build: (rows) => ({
-    name: m.key,
+    name: m.title
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, ''),
     title: m.title,
+    subtitle: m.desc,
     summary: [{ label: 'Records', value: String(rows.length) }],
     columns,
     rows: rows.map(rowOf),
@@ -31,10 +35,11 @@ const table = (m, columns, rowOf) => ({
 const nameOf = (r) => r.name ?? r.grade_code ?? r.type_name ?? '';
 
 /** MasterTable on the web: Code, Name, Description (+ Required for onboarding documents). */
-const TABLE_MASTERS = ['pay-grades', 'awards', 'termination-types', 'warning-types', 'complaint-types'];
+const TABLE_MASTERS = ['awards', 'termination-types', 'warning-types', 'complaint-types'];
 
 /** CrudSection on the web: Code, then every form field. */
 const CRUD_MASTERS = [
+  'pay-grades',
   'job-locations',
   'job-types',
   'candidate-sources',
@@ -98,7 +103,7 @@ export function masterExport(m) {
       r.code ?? r.id,
       nameOf(r),
       dash(r.description),
-      r.required ? 'Mandatory' : 'Optional',
+      (r.is_mandatory ?? r.required) ? 'Mandatory' : 'Optional',
     ]);
   if (CRUD_MASTERS.includes(m.key)) {
     const fields = m.fields.filter((f) => !f.disabled);

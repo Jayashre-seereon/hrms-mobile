@@ -73,7 +73,7 @@ export function LeavePolicyCard() {
         onChange={(compOffValidityDays) => set({ compOffValidityDays })}
       />
       <Muted style={{ fontSize: 12 }}>
-        Updated {cur.updatedOn} by {cur.updatedBy}
+        Updated {cur.updatedOn} by {cur.updatedBy}. The policy is kept on this phone; leave types are on the server.
       </Muted>
       <Button
         title="Save policy"

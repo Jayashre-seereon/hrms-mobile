@@ -2,6 +2,8 @@ import { useMemo } from 'react';
 import { useColorScheme } from 'react-native';
 import { usePrefs } from '@/lib/prefs';
 import { useSession } from '@/store/session';
+import { DEFAULT_ORG_THEME, isValidHex, useOrgTheme } from '@/web/features/administration/data/appearance';
+import { useActiveOrgId } from '@/web/features/organization/data/group-data';
 import { companyBranding, darken, forDarkMode, tint } from './brand';
 /**
  * Seereon HRMS brand — same palette as the web app (hrms-frontenddev/src/globals.css):
@@ -103,6 +105,32 @@ function branded(base, color, scheme) {
   return out;
 }
 
+const sameHex = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
+/** The organisation's saved colours; the company's own colour (from /me) wins over its primary. */
+function themed(base, org, color, scheme) {
+  const ownPrimary =
+    isValidHex(org.primary) &&
+    isValidHex(org.primaryDark) &&
+    !(sameHex(org.primary, DEFAULT_ORG_THEME.primary) && sameHex(org.primaryDark, DEFAULT_ORG_THEME.primaryDark));
+  const ownGold = isValidHex(org.gold) && !sameHex(org.gold, DEFAULT_ORG_THEME.gold);
+  const main = color ?? (ownPrimary ? org.primary : null);
+  const key = `${scheme}|${color}|${ownPrimary ? org.primary + org.primaryDark : ''}|${ownGold ? org.gold : ''}`;
+  if (!main && !ownGold) return base;
+  if (cache.has(key)) return cache.get(key);
+  const dark = scheme === 'dark';
+  let out = main ? branded(base, main, scheme) : base;
+  if (!color && ownPrimary) {
+    const primaryDark = dark ? forDarkMode(org.primaryDark, 0.3) : org.primaryDark;
+    out = { ...out, primaryDark, gradient: [out.gradient[0], primaryDark], sidebar: dark ? base.sidebar : org.primaryDark };
+  }
+  if (ownGold) {
+    const gold = dark ? forDarkMode(org.gold, 0.78) : org.gold;
+    out = { ...out, gold, sidebarActive: gold, goldSoft: dark ? forDarkMode(org.gold, 0.16) : tint(org.gold) };
+  }
+  cache.set(key, out);
+  return out;
+}
+
 /** 'light' | 'dark': the user's choice (My Profile → Appearance), else the device setting. */
 export function useScheme() {
   const system = useColorScheme();
@@ -120,13 +148,15 @@ export function useColors() {
   // Company colour from /me (null for Super Admin / when signed out → Seereon emerald).
   const color = useSession((s) => companyBranding(s.me).color);
   const base = scheme === 'dark' ? dark : light;
-  const palette = color ? branded(base, color, scheme) : base;
+  const org = useOrgTheme(useActiveOrgId());
+  const palette = themed(base, org, color, scheme);
   return useMemo(
     () => ({
       ...palette,
+      isDark: scheme === 'dark',
       screen: wallpaper ? 'transparent' : palette.background,
       panel: wallpaper && glass ? `${palette.card}D9` : palette.card,
     }),
-    [palette, wallpaper, glass],
+    [palette, scheme, wallpaper, glass],
   );
 }

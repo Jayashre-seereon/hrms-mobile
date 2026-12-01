@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { View } from 'react-native';
+import { AttachmentChips } from '@/features/finance/Attachments';
 import { MastersGate } from '@/features/masters-web/access';
 import { HandbookPublishForm } from '@/features/masters-web/HandbookPublishForm';
 import { Panel, RecordSheet } from '@/features/masters-web/parts';
@@ -115,8 +116,11 @@ export default function HandbookPublishingScreen() {
                   ['Signature', detail.a?.signature],
                 ],
               },
-            ]}
-          />
+            ]}>
+            {current?.fileName ? (
+              <AttachmentChips names={[current.fileName]} context={`${detail.e.name} · handbook v${current.version}`} />
+            ) : null}
+          </RecordSheet>
         ) : null}
       </Page>
     </MastersGate>

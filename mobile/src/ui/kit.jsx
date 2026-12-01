@@ -4,7 +4,7 @@
  */
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { Stack } from 'expo-router';
-import { useState } from 'react';
+import { createElement, useState } from 'react';
 import {
   FlatList,
   KeyboardAvoidingView,
@@ -26,12 +26,15 @@ import { useColors } from './theme';
 export function Header({ title, right }) {
   return <Stack.Screen options={{ title, headerRight: right }} />;
 }
-/** Scrollable page body for stack screens (the header already handles the top safe area). */
-export function Page({ children, onRefresh, refreshing = false }) {
+/**
+ * Scrollable page body for stack screens (the header already handles the top safe area). `fab`: a round + button lies
+ * over it, so the last card gets room below.
+ */
+export function Page({ children, onRefresh, refreshing = false, fab }) {
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView
-        contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 40 }}
+        contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: fab ? 100 : 40 }}
         keyboardShouldPersistTaps="handled"
         refreshControl={onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} /> : undefined}>
         {children}
@@ -39,14 +42,17 @@ export function Page({ children, onRefresh, refreshing = false }) {
     </KeyboardAvoidingView>
   );
 }
-/** List screen body for a react-query result: loading, error, empty, pull-to-refresh. */
-export function QueryList({ query, renderItem, keyOf, empty = 'Nothing here yet.', header }) {
+/**
+ * List screen body for a react-query result: loading, error, empty, pull-to-refresh. `fab`: the screen has a round +
+ * button, so the last row gets room below it and its icons are never covered.
+ */
+export function QueryList({ query, renderItem, keyOf, empty = 'Nothing here yet.', header, fab }) {
   return (
     <FlatList
       data={query.data ?? []}
       keyExtractor={(item, i) => (keyOf ? keyOf(item, i) : String(item?.id ?? i))}
       renderItem={({ item, index }) => renderItem(item, index)}
-      contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 40 }}
+      contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: fab ? 100 : 40 }}
       refreshControl={
         <RefreshControl
           refreshing={query.isRefetching}
@@ -173,6 +179,17 @@ const pad = (n) => String(n).padStart(2, '0');
 export const toISODate = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 /** "HH:MM" in local time. */
 export const toHHMM = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+/** Plain CSS for the browser's own date / time input (not a React Native style). */
+const WEB_INPUT = {
+  height: 48,
+  width: '100%',
+  boxSizing: 'border-box',
+  borderRadius: 12,
+  padding: '0 14px',
+  fontSize: 16,
+  fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
+  outline: 'none',
+};
 /** Date (or time) field with the native picker. Value is "YYYY-MM-DD" (or "HH:MM" for mode="time"). */
 export function DateField({ label, value, onChange, mode = 'date', error, minimumDate }) {
   const c = useColors();
@@ -191,16 +208,34 @@ export function DateField({ label, value, onChange, mode = 'date', error, minimu
   return (
     <View style={{ gap: 6 }}>
       <Text style={{ color: c.text, fontWeight: '600', fontSize: 14 }}>{label}</Text>
-      <Pressable
-        onPress={() => setOpen(true)}
-        style={[styles.input, { borderColor: error ? c.danger : c.border, backgroundColor: c.card }]}>
-        <Text style={{ color: value ? c.text : c.muted, fontSize: 16, flex: 1 }}>
-          {value || (mode === 'time' ? 'Pick a time' : 'Pick a date')}
-        </Text>
-        <Ionicons name={mode === 'time' ? 'time-outline' : 'calendar-outline'} size={18} color={c.muted} />
-      </Pressable>
+      {Platform.OS === 'web' ? (
+        // The native picker does not exist in a browser: use the browser's own date / time input.
+        createElement('input', {
+          type: mode,
+          value: value || '',
+          min: minimumDate && mode === 'date' ? toISODate(minimumDate) : undefined,
+          'aria-label': typeof label === 'string' ? label : undefined,
+          onChange: (e) => onChange(e.target.value),
+          style: {
+            ...WEB_INPUT,
+            border: `1px solid ${error ? c.danger : c.border}`,
+            backgroundColor: c.card,
+            color: value ? c.text : c.muted,
+            colorScheme: c.isDark ? 'dark' : 'light',
+          },
+        })
+      ) : (
+        <Pressable
+          onPress={() => setOpen(true)}
+          style={[styles.input, { borderColor: error ? c.danger : c.border, backgroundColor: c.card }]}>
+          <Text style={{ color: value ? c.text : c.muted, fontSize: 16, flex: 1 }}>
+            {value || (mode === 'time' ? 'Pick a time' : 'Pick a date')}
+          </Text>
+          <Ionicons name={mode === 'time' ? 'time-outline' : 'calendar-outline'} size={18} color={c.muted} />
+        </Pressable>
+      )}
       {error ? <Text style={{ color: c.danger, fontSize: 13 }}>{error}</Text> : null}
-      {open ? (
+      {open && Platform.OS !== 'web' ? (
         <DateTimePicker
           value={current}
           mode={mode}
@@ -239,10 +274,14 @@ export function Segments({ value, options, onChange }) {
   );
 }
 /** Floating "+" button for create actions on list screens. */
-export function Fab({ onPress, icon = 'add' }) {
+export function Fab({ onPress, icon = 'add', label = 'Add' }) {
   const c = useColors();
   return (
-    <Pressable onPress={onPress} style={[styles.fab, { backgroundColor: c.primary }]}>
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={[styles.fab, { backgroundColor: c.primary }]}>
       <Ionicons name={icon} size={28} color={c.primaryText} />
     </Pressable>
   );
