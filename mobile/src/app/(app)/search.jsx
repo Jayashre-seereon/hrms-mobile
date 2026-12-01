@@ -64,7 +64,7 @@ export default function SearchScreen() {
         <Group title="Screens">
           {screens.map((s) => (
             <MenuRow
-              key={s.href}
+              key={s.id ?? s.href}
               icon={s.icon}
               label={s.label}
               hint={s.group}

@@ -5,6 +5,7 @@ import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useScope } from '@/lib/access';
 import { usePrefs } from '@/lib/prefs';
 import { displayName, profileOf, useSession } from '@/store/session';
+import { canOpenPath, useCurrentUser } from '@/web/features/auth/data/auth-session';
 import { HelpAlerts } from './HelpAlerts';
 import { MyAvatar } from './MyAvatar';
 import { useColors, useScheme } from './theme';
@@ -21,13 +22,18 @@ function IconButton({ icon, label, onPress }) {
   );
 }
 
+const ROLE_NAMES = { SuperAdmin: 'Super Admin', Admin: 'Company Admin', BranchAdmin: 'Branch Admin' };
+
 /** The avatar dropdown of the web top bar. */
 function ProfileMenu({ visible, onClose }) {
   const c = useColors();
   const router = useRouter();
   const me = useSession((s) => s.me);
   const signOut = useSession((s) => s.signOut);
-  const { companyId, companyName } = useScope();
+  const { companyId, companyName, isSuperAdmin } = useScope();
+  const webRole = useCurrentUser().role;
+  // A Super Admin has company screens only after picking a company (the server asks for one first).
+  const allowed = (webPath) => (isSuperAdmin ? Boolean(companyId) : canOpenPath(webRole, webPath));
   const open = (href) => {
     onClose();
     router.push(href);
@@ -35,13 +41,8 @@ function ProfileMenu({ visible, onClose }) {
   const items = [
     ['person-circle-outline', 'My profile & personalisation', '/profile'],
     ['speedometer-outline', 'My employee portal', '/my-dashboard'],
-    // Settings and Roles belong to a company: the server asks for one first.
-    ...(companyId
-      ? [
-          ['settings-outline', 'Settings', '/admin/settings'],
-          ['shield-checkmark-outline', 'Users & Roles', '/admin/roles'],
-        ]
-      : []),
+    ...(allowed('/org/settings') ? [['settings-outline', 'Settings', '/admin/settings']] : []),
+    ...(allowed('/org/roles') ? [['shield-checkmark-outline', 'Users & Roles', '/admin/roles']] : []),
   ];
   const row = (icon, label, onPress, color = c.text) => (
     <Pressable
@@ -57,9 +58,9 @@ function ProfileMenu({ visible, onClose }) {
       <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Close menu">
         <Pressable style={[styles.sheet, { backgroundColor: c.card, borderColor: c.border }]} onPress={() => {}}>
           <View style={[styles.head, { borderBottomColor: c.border }]}>
-            <Text style={{ color: c.text, fontWeight: '700', fontSize: 15 }}>{displayName(me)} · Super Admin</Text>
+            <Text style={{ color: c.text, fontWeight: '700', fontSize: 15 }}>{displayName(me)} · {ROLE_NAMES[webRole] ?? webRole}</Text>
             <Text style={{ color: c.muted, fontSize: 12 }}>
-              {companyId ? companyName || 'Company' : profileOf(me).email}
+              {companyId ? companyName || 'Company' : (me?.company?.name ?? profileOf(me).email)}
             </Text>
           </View>
           {items.map(([icon, label, href]) => row(icon, label, () => open(href)))}
@@ -79,26 +80,30 @@ function ProfileMenu({ visible, onClose }) {
 }
 
 /**
- * The web OrgTopbar for a Super Admin, drawn in the dashboard hero: company switcher, search, help, alerts,
+ * The web OrgTopbar, drawn in the dashboard hero: company switcher (Super Admin only), search, help, alerts,
  * light / dark and the profile menu.
  */
 export function SuperTopBar() {
   const router = useRouter();
   const scheme = useScheme();
   const update = usePrefs((s) => s.update);
-  const { companyId, companyName } = useScope();
+  const { companyId, companyName, isSuperAdmin } = useScope();
   const [menu, setMenu] = useState(false);
   return (
     <View style={styles.bar}>
-      <Pressable
-        onPress={() => router.push('/company-picker')}
-        accessibilityLabel={companyId ? 'Switch company' : 'Select company'}
-        style={({ pressed }) => [styles.company, { opacity: pressed ? 0.7 : 1 }]}>
-        <Ionicons name={companyId ? 'repeat' : 'business-outline'} size={16} color="#FFFFFF" />
-        <Text numberOfLines={1} style={styles.companyText}>
-          {companyId ? companyName || 'Company' : 'Select company'}
-        </Text>
-      </Pressable>
+      {isSuperAdmin ? (
+        <Pressable
+          onPress={() => router.push('/company-picker')}
+          accessibilityLabel={companyId ? 'Switch company' : 'Select company'}
+          style={({ pressed }) => [styles.company, { opacity: pressed ? 0.7 : 1 }]}>
+          <Ionicons name={companyId ? 'repeat' : 'business-outline'} size={16} color="#FFFFFF" />
+          <Text numberOfLines={1} style={styles.companyText}>
+            {companyId ? companyName || 'Company' : 'Select company'}
+          </Text>
+        </Pressable>
+      ) : (
+        <View style={{ flex: 1 }} />
+      )}
       <IconButton icon="search-outline" label="Search" onPress={() => router.push('/search')} />
       <HelpAlerts />
       <IconButton

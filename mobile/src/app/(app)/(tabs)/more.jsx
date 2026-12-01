@@ -31,7 +31,7 @@ export default function MoreScreen() {
             {g.label}
           </Text>
           {g.items.map((i) => (
-            <MenuRow key={i.href} icon={i.icon} label={i.label} onPress={() => router.push(i.href)} />
+            <MenuRow key={i.id ?? i.href} icon={i.icon} label={i.label} onPress={() => router.push(i.href)} />
           ))}
         </Card>
       ))}

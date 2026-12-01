@@ -27,7 +27,7 @@ export function NoEmployeeProfile() {
         This account is not linked to an employee record, so attendance, leave and payslips are not available.
         {isOrgUser ? ' Use the admin area to manage your organisation.' : ' Ask HR to link your employee profile.'}
       </Muted>
-      {isOrgUser ? <Button title="Open admin dashboard" onPress={() => router.push('/admin')} /> : null}
+      {isOrgUser ? <Button title="Open admin dashboard" onPress={() => router.navigate('/')} /> : null}
     </Card>
   );
 }

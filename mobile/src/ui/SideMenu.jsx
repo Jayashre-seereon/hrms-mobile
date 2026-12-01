@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Animated, Dimensions, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { create } from 'zustand';
+import { useMenuBadges } from '@/features/nav/badges';
 import { useMenuGroups } from '@/features/nav/menu';
 import { useAccess } from '@/lib/access';
 import { displayName, profileOf, useSession } from '@/store/session';
@@ -49,8 +50,9 @@ export function SideMenu() {
   const hide = useSideMenu((s) => s.hide);
   const me = useSession((s) => s.me);
   const signOut = useSession((s) => s.signOut);
-  const { isSuperAdmin: superAdmin } = useAccess();
-  const groups = useMenuGroups();
+  const { isOrgUser: adminPortal } = useAccess();
+  const groups = useMenuGroups({ path });
+  const badges = useMenuBadges(open);
   const [closed, setClosed] = useState({});
   const [expanded, setExpanded] = useState({});
   const [visible, setVisible] = useState(false);
@@ -107,8 +109,8 @@ export function SideMenu() {
                 <Ionicons name="close" size={22} color={c.sidebarMuted} />
               </Pressable>
             </View>
-            {/* The web Super Admin sidebar has no user card: the profile menu is in the top bar. */}
-            {superAdmin ? null : (
+            {/* The web admin sidebar has no user card: the profile menu is in the top bar. */}
+            {adminPortal ? null : (
               <Pressable onPress={() => go('/profile')} style={[styles.user, { backgroundColor: c.sidebarAccent }]}>
                 <View style={[styles.avatar, { borderColor: c.sidebarActive }]}>
                   <MyAvatar size={36} fill="transparent" textColor={c.sidebarText} />
@@ -138,13 +140,16 @@ export function SideMenu() {
                     <Ionicons name={isOpen ? 'chevron-down' : 'chevron-forward'} size={14} color={c.sidebarMuted} />
                   </Pressable>
                   {isOpen
-                    ? g.items.map((i) => {
+                    ? g.items.map((i, at) => {
                         const kids = i.children ?? [];
                         const childActive = kids.some((ch) => ch.href === activeHref);
                         const active = i.href === activeHref && !childActive;
                         const isExpanded = kids.length > 0 && (expanded[i.href] ?? childActive);
                         return (
-                          <View key={i.href}>
+                          <View key={i.id ?? i.href}>
+                            {i.section && i.section !== g.items[at - 1]?.section ? (
+                              <Text style={[styles.section, { color: c.sidebarMuted }]}>{i.section}</Text>
+                            ) : null}
                             <Pressable
                               onPress={() =>
                                 kids.length ? setExpanded((s) => ({ ...s, [i.href]: !isExpanded })) : go(i.href)
@@ -172,6 +177,13 @@ export function SideMenu() {
                                 }}>
                                 {i.label}
                               </Text>
+                              {badges[i.href] ? (
+                                <View style={[styles.badge, { backgroundColor: c.sidebarActive }]}>
+                                  <Text style={{ color: c.sidebarActiveText, fontSize: 11, fontWeight: '800' }}>
+                                    {badges[i.href]}
+                                  </Text>
+                                </View>
+                              ) : null}
                               {kids.length ? (
                                 <Ionicons
                                   name={isExpanded ? 'chevron-up' : 'chevron-down'}
@@ -281,6 +293,8 @@ const styles = StyleSheet.create({
     borderLeftColor: 'transparent',
     marginVertical: 1,
   },
+  badge: { minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 5, alignItems: 'center', justifyContent: 'center' },
+  section: { fontSize: 10.5, fontWeight: '700', letterSpacing: 0.6, textTransform: 'uppercase', paddingLeft: 46, paddingTop: 8 },
   sub: { marginLeft: 21, paddingLeft: 10, borderLeftWidth: 1, marginBottom: 4 },
   subItem: { paddingHorizontal: 10, paddingVertical: 8, borderRadius: 8, marginVertical: 1 },
   foot: { borderTopWidth: StyleSheet.hairlineWidth, paddingHorizontal: 10, paddingTop: 8 },
