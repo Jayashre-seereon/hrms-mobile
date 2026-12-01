@@ -55,7 +55,7 @@ function Panel({ children, style }) {
 }
 
 /** Self-service dashboard (my attendance, leave, holidays and quick actions). */
-export default function SelfDashboard({ right }) {
+export default function SelfDashboard({ back }) {
   const c = useColors();
   const router = useRouter();
   const { hasModule, isOrgMode } = useAccess();
@@ -235,7 +235,7 @@ export default function SelfDashboard({ right }) {
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#fff" colors={[c.primary]} />
         }>
         <Hero
-          right={right}
+          back={back}
           name={displayName(me)}
           subtitle={[p.designation, p.department].filter(Boolean).join(' · ') || p.company_name || undefined}>
           {self ? (

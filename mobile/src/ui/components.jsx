@@ -56,7 +56,7 @@ export function Field({ label, error, ...props }) {
   const c = useColors();
   return (
     <View style={{ gap: 6 }}>
-      <Text style={{ color: c.text, fontWeight: '600', fontSize: 14 }}>{label}</Text>
+      {label ? <Text style={{ color: c.text, fontWeight: '600', fontSize: 14 }}>{label}</Text> : null}
       <TextInput
         placeholderTextColor={c.muted}
         {...props}

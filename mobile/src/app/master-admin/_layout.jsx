@@ -1,6 +1,8 @@
 import { Stack } from 'expo-router';
 import { ScreenBackdrop } from '@/ui/Backdrop';
 import { useColors } from '@/ui/theme';
+/** The catalogue lies under the form even after a reload, so the form keeps its back arrow. */
+export const unstable_settings = { anchor: 'index' };
 /** Platform Master Admin area: module catalogue only (no company, no HR screens). */
 export default function MasterAdminLayout() {
   const c = useColors();

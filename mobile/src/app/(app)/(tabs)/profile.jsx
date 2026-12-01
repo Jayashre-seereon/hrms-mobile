@@ -9,6 +9,7 @@ import { Personalisation } from '@/features/profile/Personalisation';
 import { Security } from '@/features/profile/Security';
 import { RecordExtras } from '@/features/self/RecordExtras';
 import { errorMessage } from '@/lib/api';
+import { TabHeader } from '@/ui/BackButton';
 import { displayName, profileOf, useSession } from '@/store/session';
 import { Button, Muted, Screen } from '@/ui/components';
 import { Segments } from '@/ui/kit';
@@ -81,7 +82,8 @@ export default function ProfileScreen() {
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <Screen refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}>
-        <View style={{ alignItems: 'center', gap: 8, marginTop: 16 }}>
+        <TabHeader title="My Profile" />
+        <View style={{ alignItems: 'center', gap: 8 }}>
           <MyAvatar size={80} fill={c.primary} onPhotoError={onPhotoError} />
           <Text style={{ color: c.text, fontSize: 20, fontWeight: '700' }}>{name}</Text>
           <Muted>{[p.designation, p.department, p.branch_name].filter(Boolean).join(' · ')}</Muted>

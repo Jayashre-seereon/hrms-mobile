@@ -1,4 +1,5 @@
 import { Stack } from 'expo-router';
+import { OrgModeGate, useOrgModeRedirect } from '@/features/nav/OrgModeGate';
 import { ScreenBackdrop } from '@/ui/Backdrop';
 import { CompanyBanner } from '@/ui/CompanyBanner';
 import { isSampleScreen, SampleBanner } from '@/ui/SampleBanner';
@@ -11,7 +12,7 @@ const TITLES = {
   'admin/org-dashboard': 'Organisation dashboard',
   'admin/org-reports': 'Reports & Analytics',
   'admin/companies': 'Companies',
-  'admin/companies/form': 'Company',
+  'admin/companies/form': 'Add New Company',
   'admin/companies/modules': 'Company modules',
   'admin/organisation': 'Organisation profile',
   'admin/masters': 'Master data',
@@ -72,11 +73,18 @@ function titleOf(name) {
   return last.replace(/[-_]/g, ' ').replace(/^./, (c) => c.toUpperCase());
 }
 /**
+ * The tabs always lie underneath a screen, also when it is opened straight from its address or the app reloads on it:
+ * the header then still has its back arrow, and "go back" has somewhere to go.
+ */
+export const unstable_settings = { anchor: '(tabs)' };
+
+/**
  * Signed-in area: bottom tabs + every module screen pushed on top of them.
  * Module screens set their own title with <Stack.Screen options={{ title }} /> (see ui/components → Header).
  */
 export default function AppLayout() {
   const c = useColors();
+  useOrgModeRedirect();
   return (
     <>
       <Stack
@@ -84,7 +92,7 @@ export default function AppLayout() {
           <ScreenBackdrop>
             {NO_BANNER.includes(route.name) ? null : <CompanyBanner />}
             {isSampleScreen(route.name) ? <SampleBanner /> : null}
-            {children}
+            <OrgModeGate route={route}>{children}</OrgModeGate>
           </ScreenBackdrop>
         )}
         screenOptions={({ route }) => ({
@@ -96,7 +104,8 @@ export default function AppLayout() {
           headerBackButtonDisplayMode: 'minimal',
           contentStyle: { backgroundColor: c.background },
         })}>
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        {/* The title is what the back arrow is called (long-press menu, screen readers). */}
+        <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Home' }} />
       </Stack>
       {/* Web-style sidebar, opened from the ☰ button or the Menu tab. */}
       <SideMenu />

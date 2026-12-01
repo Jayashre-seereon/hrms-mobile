@@ -99,8 +99,8 @@ export function CompanyCard({ company: co, branches, branchesLoading, actions })
   const modules = modulesOf(co);
   const enc = encodeURIComponent(String(co.id));
   const editCompany = () => router.push(`/admin/companies/form?id=${enc}`);
-  const configure = () =>
-    router.push(`/admin/companies/modules?id=${enc}&name=${encodeURIComponent(co.name ?? '')}`);
+  // Web: "Configure" opens the company dialog on its Modules tab.
+  const configure = () => router.push(`/admin/companies/form?id=${enc}&tab=modules`);
   const numbers = STATUTORY.filter(([, key]) => co[key]);
   return (
     <Card style={{ gap: 12 }}>

@@ -6,7 +6,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { getMyBalances, listMyLeaveRequests, loadEmployeeLeaveTypes } from '@/api/leave';
 import { CompOffCard, WithdrawLeaveSheet } from '@/features/self/LeaveParts';
 import { errorMessage } from '@/lib/api';
-import { Button, Card, ErrorText, Loading, Muted, Title } from '@/ui/components';
+import { TabHeader } from '@/ui/BackButton';
+import { Button, Card, ErrorText, Loading, Muted } from '@/ui/components';
 import { Progress } from '@/ui/dashboard';
 import { fmtDate } from '@/ui/format';
 import { Badge, Fab, ItemCard } from '@/ui/kit';
@@ -87,7 +88,7 @@ export default function LeaveTab() {
       <ScrollView
         contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 96 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}>
-        <Title>My Leave</Title>
+        <TabHeader title="My Leave" />
         <Muted>Apply for leave, attach documents and track approvals and remaining balance.</Muted>
 
         <Text style={{ fontSize: 16, fontWeight: '600', color: c.text }}>Balance</Text>
