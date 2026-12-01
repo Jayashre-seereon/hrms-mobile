@@ -27,8 +27,6 @@ import { fmtTime } from '@/ui/format';
 import { isNoEmployeeProfile } from '@/ui/NoEmployeeProfile';
 import { useColors } from '@/ui/theme';
 
-/** User id that was already sent to the admin dashboard once (like the web's redirect_portal after sign-in). */
-let landedAdminFor = null;
 const num = (v) => (v == null || Number.isNaN(Number(v)) ? null : Number(v));
 const hours = (v) => (num(v) == null ? null : `${Number(v).toFixed(1)}h`);
 
@@ -60,18 +58,11 @@ function Panel({ children, style }) {
 export default function SelfDashboard({ right }) {
   const c = useColors();
   const router = useRouter();
-  const { hasModule, isOrgMode, isSuperAdmin } = useAccess();
+  const { hasModule, isOrgMode } = useAccess();
   const me = useSession((s) => s.me);
   const p = profileOf(me);
-  // Web: an admin / HR account goes to the admin portal and never calls the self-service APIs.
+  // Web: an admin / HR account without an employee record never calls the self-service APIs.
   const adminOnly = isOrgUser(me) && !p.employee_id;
-  useEffect(() => {
-    // A Super Admin has the admin dashboard as home already, and opens this page on purpose.
-    if (!isSuperAdmin && adminOnly && me?.id && landedAdminFor !== me.id) {
-      landedAdminFor = me.id;
-      router.push('/admin');
-    }
-  }, [adminOnly, isSuperAdmin, me?.id, router]);
 
   // Light status bar text over the emerald hero, only while this tab is on screen.
   useFocusEffect(
@@ -175,7 +166,7 @@ export default function SelfDashboard({ right }) {
   const adminActions = isOrgMode
     ? orgActions
     : [
-        { icon: 'stats-chart-outline', label: 'Admin dashboard', href: '/admin', tone: 'primary' },
+        { icon: 'stats-chart-outline', label: 'Admin dashboard', href: '/', tone: 'primary' },
         {
           icon: 'people-outline',
           label: 'Employees',
@@ -233,7 +224,7 @@ export default function SelfDashboard({ right }) {
         title: 'Admin workspace',
         text: 'Manage people, attendance, leave and payroll.',
         button: 'Open admin dashboard',
-        href: '/admin',
+        href: '/',
       };
 
   return (

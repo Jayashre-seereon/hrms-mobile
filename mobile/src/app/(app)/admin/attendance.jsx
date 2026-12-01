@@ -217,6 +217,18 @@ export default function AdminAttendanceScreen() {
             onPress={() => router.push('/admin/work-orders')}
           />
         ) : null}
+        <MenuRow
+          icon="checkmark-circle-outline"
+          label="Timesheet approvals"
+          hint="Review submitted timesheets"
+          onPress={() => router.push('/timesheets/approvals')}
+        />
+        <MenuRow
+          icon="clipboard-outline"
+          label="Compliance"
+          hint="Work patterns & timesheet formats"
+          onPress={() => router.push('/admin/compliance')}
+        />
       </Card>
 
       <Segments value={view} options={VIEWS} onChange={setView} />

@@ -4,7 +4,7 @@ import { Stack, useFocusEffect, useRouter } from 'expo-router';
 import { setStatusBarStyle } from 'expo-status-bar';
 import { useCallback } from 'react';
 import { Alert, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { attendanceToday, dashboardPeople, grievanceStats, payrollSummary } from '@/api/admin/dashboard';
+import { attendanceToday, dashboardPeople, payrollSummary } from '@/api/admin/dashboard';
 import { canBulkImportEmployees } from '@/api/admin/employees-import';
 import { loadEmployeeHolidays } from '@/api/holidays';
 import { listPromotions } from '@/api/movements';
@@ -29,17 +29,8 @@ import { useDashboardSamples } from './useDashboardSamples';
 
 const money = (v) => (v == null ? '—' : `₹${Math.round(v).toLocaleString('en-IN')}`);
 const TONES = ['primary', 'info', 'orange', 'violet', 'gold', 'warning', 'danger'];
-const ADMIN_GROUPS = ['admin', 'people', 'time-admin', 'payroll-admin', 'org'];
 /** Promotion statuses that are still moving (web PROMOTION_IN_PROGRESS). */
 const IN_PROGRESS = ['SENT_TO_EMPLOYEE', 'SCHEDULED', 'QUERY_RAISED', 'QUERY_RESOLVED'];
-const statusTone = (s = '') =>
-  /paid|approved|processed/i.test(s)
-    ? 'primary'
-    : /reject|fail/i.test(s)
-      ? 'danger'
-      : /pending/i.test(s)
-        ? 'warning'
-        : 'info';
 const inDays = (n) => (n === 0 ? 'Today' : `${n}d`);
 
 /** A short "name · detail … when" list with an empty line (web CelebrationsWidget cards). */
@@ -79,7 +70,7 @@ export default function AdminDashboard({ home = false }) {
   const me = useSession((s) => s.me);
   const companyName = useSession((s) => s.scopeCompanyName);
   const companyId = useSession((s) => s.scopeCompanyId);
-  const groups = useMenuGroups().filter((g) => isSuperAdmin || ADMIN_GROUPS.includes(g.key));
+  const groups = useMenuGroups();
   const today = toISODate(new Date());
   useFocusEffect(
     useCallback(() => {
@@ -94,7 +85,6 @@ export default function AdminDashboard({ home = false }) {
   const showEmployees = hasModule('employee');
   const showAttendance = hasModule('attendance');
   const showPayroll = hasModule('payroll');
-  const showGrievances = !isSuperAdmin && hasModule('helpdesk');
   const showHolidays = hasModule('attendance', 'leave');
   const people = useQuery({
     queryKey: ['admin', 'dash', 'people', companyId],
@@ -117,13 +107,8 @@ export default function AdminDashboard({ home = false }) {
     queryFn: () => loadEmployeeHolidays(),
     enabled: showHolidays,
   });
-  const griev = useQuery({
-    queryKey: ['admin', 'dash', 'grievances'],
-    queryFn: grievanceStats,
-    enabled: showGrievances,
-  });
-  const queries = [people, att, pay, promotions, holidays, griev];
-  const enabled = [showEmployees, showAttendance, showPayroll, showEmployees, showHolidays, showGrievances];
+  const queries = [people, att, pay, promotions, holidays];
+  const enabled = [showEmployees, showAttendance, showPayroll, showEmployees, showHolidays];
   const refreshing = queries.some((q) => q.isRefetching);
   const onRefresh = () => queries.forEach((q, i) => enabled[i] && q.refetch());
   const a = att.data;
@@ -156,7 +141,7 @@ export default function AdminDashboard({ home = false }) {
           subtitle={['Admin dashboard', companyName || role.replace(/_/g, ' ').toLowerCase()]
             .filter(Boolean)
             .join(' · ')}
-          topBar={isSuperAdmin ? <SuperTopBar /> : undefined}
+          topBar={<SuperTopBar />}
           right={
             !home && router.canGoBack() ? (
               <Ionicons
@@ -284,46 +269,7 @@ export default function AdminDashboard({ home = false }) {
                 onPress={go('/org/announcements')}
               />
             ) : null}
-            {showGrievances ? (
-              <StatTile
-                icon="chatbubbles-outline"
-                label="Open grievances"
-                value={griev.data?.totalOpen}
-                hint={griev.data?.slaBreached ? `${griev.data.slaBreached} SLA breached` : undefined}
-                tone="orange"
-                onPress={() => router.push('/admin/grievances')}
-              />
-            ) : null}
-            {!isSuperAdmin && showPayroll ? (
-              <StatTile
-                icon="hourglass-outline"
-                label="Awaiting approval"
-                value={pay.data?.awaiting ?? (pay.isLoading ? null : 0)}
-                tone="gold"
-                onPress={() => router.push('/admin/payroll-runs')}
-              />
-            ) : null}
           </View>
-
-          {/* Payroll */}
-          {showPayroll && latest ? (
-            <>
-              <SectionHeader title="Payroll" action="All runs" onAction={() => router.push('/admin/payroll-runs')} />
-              <Panel>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                  <View style={[styles.bigIcon, { backgroundColor: c.goldSoft }]}>
-                    <Ionicons name="wallet-outline" size={24} color={c.goldText} />
-                  </View>
-                  <View style={{ flex: 1, gap: 2 }}>
-                    <Muted style={{ fontSize: 12.5 }}>Latest run · {latest.period}</Muted>
-                    <Text style={{ color: c.text, fontSize: 20, fontWeight: '800' }}>{money(latest.net)}</Text>
-                    <Muted style={{ fontSize: 12 }}>Net pay</Muted>
-                  </View>
-                  <Pill label={latest.status} tone={statusTone(latest.status)} />
-                </View>
-              </Panel>
-            </>
-          ) : null}
 
           {/* Every admin screen, grouped like the web sidebar (web: module explorer) */}
           {isOrgMode
@@ -337,7 +283,7 @@ export default function AdminDashboard({ home = false }) {
                         .filter((i) => i.href !== '/')
                         .map((i, idx) => (
                           <QuickAction
-                            key={i.href}
+                            key={i.id ?? i.href}
                             icon={i.icon}
                             label={i.label}
                             tone={TONES[idx % TONES.length]}

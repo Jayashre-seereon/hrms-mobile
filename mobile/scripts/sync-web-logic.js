@@ -15,7 +15,7 @@ const ENTRIES = Object.entries({
   administration: 'appearance approval-chain approval-data archive-data brand-config',
   assets: 'asset-data',
   attendance: 'attendance-data attendance-live attendance-pattern attendance-self shift-timing',
-  auth: 'auth-session emp-session rbac-store rbac user-store',
+  auth: 'auth-session emp-session module-access rbac-store rbac user-store',
   communications: 'announcement-data employee-alerts notifications-data ack-data',
   employees: 'employee-directory hr-data people-cases probation-data wage-workers work-order-data',
   exit: 'exit-data hr-policy separation-data',
@@ -42,6 +42,7 @@ const OWN = new Set([
   'features/auth/data/session-store.js',
   'features/auth/hooks/usePermission.jsx',
   'api/SuperAdmin_axios.js',
+  'api/meApi.js',
 ]);
 
 /** Browser-only pieces of a copied file → the phone's version (src/web/lib/export-platform.js). */
@@ -93,6 +94,11 @@ while (queue.length) {
   if (done.has(rel) || OWN.has(rel)) continue;
   done.add(rel);
   const source = fs.readFileSync(path.join(WEB, rel), 'utf8').replace(/\r\n/g, '\n');
+  if (rel.endsWith('.json')) {
+    fs.mkdirSync(path.dirname(path.join(OUT, rel)), { recursive: true });
+    fs.writeFileSync(path.join(OUT, rel), source);
+    continue;
+  }
   let code = source
     .replace(SPEC, (all, lead, quote, spec) => {
       const target = locate(rel, spec);

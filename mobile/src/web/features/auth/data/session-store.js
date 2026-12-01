@@ -15,6 +15,13 @@ function view(state) {
     roles: me?.roles ?? NONE,
     permissions: me?.permissions ?? NONE,
     isAuthenticated: state.status === 'signedIn',
+    // Access fields the web's module rules read.
+    permittedModules: me?.permitted_modules ?? NONE,
+    accessLoaded: Array.isArray(me?.permitted_modules),
+    assignedModules: me?.assigned_modules ?? null,
+    redirectPortal: me?.redirect_portal ?? null,
+    branchScope: me?.branch_scope ?? 'ALL',
+    scopeCompanyId: state.scopeCompanyId ?? '',
   };
 }
 
