@@ -1,16 +1,16 @@
 import { api } from '@/lib/api';
+import { appendFile, MULTIPART } from '@/lib/files';
 import { unwrap } from './common';
 /**
  * Root organisation profile + uploads — same endpoints / bodies as the web src/api/organizationApi.js and
  * src/api/uploadApi.js (used by /org/organisation-setup and the company dialog's documents tab).
  */
-const multipart = { headers: { 'Content-Type': 'multipart/form-data' } };
-/** RN FormData file part from an expo-document-picker / image-picker asset. */
-const filePart = (f) => ({
-  uri: f.uri,
-  name: f.name || f.fileName || 'upload',
-  type: f.mimeType || f.type || 'application/octet-stream',
-});
+/** FormData with the picked file (expo-document-picker / image-picker asset); the web preview sends the browser File. */
+function formWith(f) {
+  const fd = new FormData();
+  appendFile(fd, 'file', { ...f, name: f.name || f.fileName || 'upload', mimeType: f.mimeType || f.type });
+  return fd;
+}
 const urlOf = (body) => {
   const d = unwrap(body);
   return d?.url || d;
@@ -36,16 +36,14 @@ export async function saveOrganisation(payload) {
 }
 /** POST /super-admin/upload (multipart: file + folder) → public URL. */
 export async function uploadFile(file, folder = 'companies') {
-  const fd = new FormData();
-  fd.append('file', filePart(file));
+  const fd = formWith(file);
   fd.append('folder', folder);
-  return urlOf((await api.post('/super-admin/upload', fd, multipart)).data);
+  return urlOf((await api.post('/super-admin/upload', fd, MULTIPART)).data);
 }
 /** POST /organisation/upload-logo (multipart: file) → URL; the server also stores it as the organisation logo. */
 export async function uploadOrgLogo(file) {
-  const fd = new FormData();
-  fd.append('file', filePart(file));
-  return urlOf((await api.post('/organisation/upload-logo', fd, multipart)).data);
+  const fd = formWith(file);
+  return urlOf((await api.post('/organisation/upload-logo', fd, MULTIPART)).data);
 }
 /** Web OrganisationSetupView payload (both the snake_case and legacy keys, exactly as the web sends them). */
 export function organisationPayload(v, me) {

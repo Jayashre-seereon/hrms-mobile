@@ -25,11 +25,15 @@ function Sample({ color }) {
   );
 }
 
-/** `darkLevel` shows the web's "light · dark mode" samples under the field. */
-export function ColorField({ label, hint, value, onChange, disabled, darkLevel }) {
+/**
+ * `darkLevel` shows the web's "light · dark mode" samples under the field. With `emptyColor` the field may be left
+ * empty (no colour of its own): the swatch then shows that colour.
+ */
+export function ColorField({ label, hint, value, onChange, disabled, darkLevel, emptyColor }) {
   const c = useColors();
   const [open, setOpen] = useState(false);
   const valid = isValidHex(String(value ?? ''));
+  const unset = Boolean(emptyColor) && !value;
   return (
     <View style={{ gap: 8 }}>
       <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 10 }}>
@@ -44,7 +48,7 @@ export function ColorField({ label, hint, value, onChange, disabled, darkLevel }
             borderRadius: 12,
             borderWidth: 2,
             borderColor: c.border,
-            backgroundColor: valid ? value : '#000000',
+            backgroundColor: valid ? value : (emptyColor ?? '#000000'),
             opacity: disabled ? 0.5 : 1,
           }}
         />
@@ -57,7 +61,8 @@ export function ColorField({ label, hint, value, onChange, disabled, darkLevel }
             autoCapitalize="none"
             autoCorrect={false}
             maxLength={7}
-            error={valid ? undefined : 'Use a 6-digit hex colour, e.g. #0F6B50'}
+            placeholder={emptyColor}
+            error={valid || unset ? undefined : 'Use a 6-digit hex colour, e.g. #0F6B50'}
           />
         </View>
       </View>

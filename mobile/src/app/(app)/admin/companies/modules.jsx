@@ -1,8 +1,7 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Alert, Pressable, Text, View } from 'react-native';
+import { Alert, View } from 'react-native';
 import {
   getCompanyModules,
   listCompanies,
@@ -10,53 +9,11 @@ import {
   optionalOf,
   updateCompanyModules,
 } from '@/api/admin/companies';
+import { ModuleChooser } from '@/features/companies/ModuleChooser';
 import { errorMessage } from '@/lib/api';
 import { useAccess } from '@/lib/access';
 import { Button, Card, ErrorText, Loading, Muted } from '@/ui/components';
 import { Header, ItemCard, Page, QueryList } from '@/ui/kit';
-import { useColors } from '@/ui/theme';
-/** Core (locked) + optional module checkboxes — web ModuleChooser. */
-function ModuleChooser({ core, optional, value, onChange }) {
-  const c = useColors();
-  const allOn = optional.length > 0 && optional.every((k) => value.includes(k));
-  const toggle = (k) => onChange(value.includes(k) ? value.filter((x) => x !== k) : [...value, k]);
-  return (
-    <View style={{ gap: 16 }}>
-      <Card style={{ gap: 8 }}>
-        <Text style={{ color: c.text, fontWeight: '700' }}>Core modules</Text>
-        <Muted style={{ fontSize: 12 }}>Included for every company. They cannot be switched off.</Muted>
-        {core.map((k) => (
-          <View key={k} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 4 }}>
-            <Ionicons name="lock-closed" size={18} color={c.muted} />
-            <Text style={{ color: c.text, flex: 1 }}>{moduleLabel(k)}</Text>
-            <Muted style={{ fontSize: 12 }}>Included</Muted>
-          </View>
-        ))}
-      </Card>
-      <Card style={{ gap: 8 }}>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-          <Text style={{ color: c.text, fontWeight: '700' }}>Optional modules</Text>
-          <Pressable onPress={() => onChange(allOn ? [] : [...optional])}>
-            <Text style={{ color: c.primary, fontWeight: '600' }}>{allOn ? 'Deselect all' : 'Select all'}</Text>
-          </Pressable>
-        </View>
-        <Muted style={{ fontSize: 12 }}>Only the checked ones are available to this company&apos;s users.</Muted>
-        {optional.map((k) => {
-          const on = value.includes(k);
-          return (
-            <Pressable
-              key={k}
-              onPress={() => toggle(k)}
-              style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6 }}>
-              <Ionicons name={on ? 'checkbox' : 'square-outline'} size={22} color={on ? c.primary : c.muted} />
-              <Text style={{ color: c.text }}>{moduleLabel(k)}</Text>
-            </Pressable>
-          );
-        })}
-      </Card>
-    </View>
-  );
-}
 /** GET / PUT /companies/{id}/modules for one company. Saving replaces the optional set (web CompanyModules). */
 function ModulesEditor({ id, name }) {
   const router = useRouter();
@@ -109,7 +66,9 @@ function ModulesEditor({ id, name }) {
   return (
     <Page onRefresh={() => q.refetch()} refreshing={q.isRefetching}>
       <Header title={title} />
-      <ModuleChooser core={q.data.core} optional={q.data.available} value={value} onChange={setValue} />
+      <Card>
+        <ModuleChooser core={q.data.core} optional={q.data.available} value={value} onChange={setValue} />
+      </Card>
       <ErrorText>{error}</ErrorText>
       <Button title="Save modules" onPress={submit} loading={save.isPending} />
     </Page>

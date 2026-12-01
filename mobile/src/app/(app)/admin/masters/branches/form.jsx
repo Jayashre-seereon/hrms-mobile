@@ -1,8 +1,10 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Switch, Text, View } from 'react-native';
+import { Alert, Switch, Text, View } from 'react-native';
 import { createBranch, getBranch, updateBranch } from '@/api/admin/masters-extra';
+import { Required } from '@/features/companies/form-parts';
 import { IssuedAdminModal } from '@/features/masters/IssuedAdminModal';
 import { useBranchCompanies } from '@/features/masters/useBranchCompanies';
 import { EMAIL_REGEX } from '@/features/masters/validation';
@@ -28,7 +30,10 @@ export default function BranchForm() {
   const [form, setForm] = useState(null);
   const [error, setError] = useState('');
   const [issued, setIssued] = useState(null);
-  // New branch: company from scope (or the only one), code like the web default BR-XXXX-1234.
+  // The branch belongs to the company it is added from. Only someone with no company chosen is asked for one.
+  const preset =
+    String(forCompany ?? '') || scopeCompanyId || (companies.data?.length === 1 ? companies.data[0].id : '');
+  // New branch: company from where it is added, code like the web default BR-XXXX-1234.
   useEffect(() => {
     if (form) return;
     if (editing) {
@@ -44,6 +49,7 @@ export default function BranchForm() {
         city: b.city,
         state: b.state,
         pincode: b.pincode,
+        // Not on the web form either: kept as saved (new branches start active).
         status: b.status === 'Active' ? 'active' : 'inactive',
         adminName: '',
         adminEmail: '',
@@ -52,8 +58,6 @@ export default function BranchForm() {
       return;
     }
     if (!companies.data) return;
-    const preset =
-      String(forCompany ?? '') || scopeCompanyId || (companies.data.length === 1 ? companies.data[0].id : '');
     const org = companies.data.find((co) => co.id === preset);
     setForm({
       companyId: preset,
@@ -70,7 +74,7 @@ export default function BranchForm() {
       adminEmail: '',
       adminPhone: '',
     });
-  }, [form, editing, item.data, companies.data, scopeCompanyId, forCompany]);
+  }, [form, editing, item.data, companies.data, preset]);
   const save = useMutation({
     mutationFn: async (f) => {
       const wantsAdmin = !editing && !!(f.adminName.trim() || f.adminEmail.trim());
@@ -100,15 +104,19 @@ export default function BranchForm() {
       }
       return createBranch(payload);
     },
-    onSuccess: (res) => {
+    onSuccess: (res, f) => {
+      qc.invalidateQueries({ queryKey: ['admin', 'companies'] });
+      qc.invalidateQueries({ queryKey: ['admin', 'org-dashboard'] });
       qc.invalidateQueries({ queryKey: ['admin', 'masters', 'branches'] });
       qc.invalidateQueries({ queryKey: ['admin', 'masters', 'branch', id] });
-      if (res?.temporaryPassword) setIssued(res);
-      else router.back();
+      if (res?.temporaryPassword) return setIssued(res);
+      Alert.alert('Branch', `Branch "${f.name.trim()}" ${editing ? 'updated' : 'created'} successfully`);
+      router.back();
     },
     onError: (err) => setError(errorMessage(err, `Failed to ${editing ? 'update' : 'create'} branch`)),
   });
-  const title = editing ? 'Edit branch' : 'New branch';
+  const name = editing ? item.data?.name : (companies.data ?? []).find((co) => co.id === preset)?.name;
+  const title = `${editing ? 'Edit' : 'Add'} Branch${name ? ` — ${name}` : ''}`;
   if ((editing && (item.isLoading || (!form && !item.error))) || (!editing && !form)) {
     return (
       <Page>
@@ -141,78 +149,90 @@ export default function BranchForm() {
   return (
     <Page>
       <Header title={title} />
-      <Card style={{ gap: 16 }}>
-        {!editing ? (
-          <Select
-            label="Company *"
-            value={form.companyId}
-            options={(companies.data ?? []).map((co) => ({ label: co.name, value: co.id }))}
-            onChange={(v) => set({ companyId: v })}
-          />
-        ) : null}
-        <Field
-          label="Branch name *"
-          value={form.name}
-          onChangeText={(v) => set({ name: v })}
-          placeholder="e.g. Bangalore Tech Hub, Bhubaneswar HQ"
-        />
-        <Field
-          label="Branch code *"
-          value={form.code}
-          onChangeText={(v) => set({ code: v.toUpperCase() })}
-          autoCapitalize="characters"
-          placeholder="BLR-01"
-        />
-        <Field
-          label="Branch Head / Lead"
-          value={form.head}
-          onChangeText={(v) => set({ head: v })}
-          placeholder="Manager Name"
-        />
-        <Field
-          label="Street Address"
-          value={form.address}
-          onChangeText={(v) => set({ address: v })}
-          placeholder="Electronic City Phase 1"
-        />
-        <Field label="City" value={form.city} onChangeText={(v) => set({ city: v })} placeholder="Bengaluru" />
-        <Field label="State" value={form.state} onChangeText={(v) => set({ state: v })} placeholder="Karnataka" />
-        <Field
-          label="PIN Code"
-          value={form.pincode}
-          onChangeText={(v) => set({ pincode: v })}
-          keyboardType="number-pad"
-          placeholder="560100"
-        />
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <Text style={{ color: c.text, fontWeight: '600', fontSize: 14 }}>Headquarters</Text>
-          <Switch value={form.isHq} onValueChange={(v) => set({ isHq: v })} />
-        </View>
+      <Muted>
+        {editing
+          ? 'Modify branch location and manager details.'
+          : 'Register an operating branch or regional office under this company.'}
+      </Muted>
+      {!editing && !preset ? (
         <Select
-          label="Status"
-          value={form.status}
-          options={[
-            { label: 'Active', value: 'active' },
-            { label: 'Inactive', value: 'inactive' },
-          ]}
-          onChange={(v) => set({ status: v })}
+          label="Company *"
+          value={form.companyId}
+          options={(companies.data ?? []).map((co) => ({ label: co.name, value: co.id }))}
+          onChange={(v) => set({ companyId: v })}
         />
+      ) : null}
+      <Field
+        label={<Required>Branch Name</Required>}
+        value={form.name}
+        onChangeText={(v) => set({ name: v })}
+        placeholder="e.g. Bangalore Tech Hub, Bhubaneswar HQ"
+      />
+      <Field
+        label={<Required>Branch Code</Required>}
+        value={form.code}
+        onChangeText={(v) => set({ code: v.toUpperCase() })}
+        autoCapitalize="characters"
+        autoCorrect={false}
+        placeholder="BLR-01"
+      />
+      <Field
+        label="Branch Head / Lead"
+        value={form.head}
+        onChangeText={(v) => set({ head: v })}
+        placeholder="Manager Name"
+      />
+      <Field
+        label="Street Address"
+        value={form.address}
+        onChangeText={(v) => set({ address: v })}
+        placeholder="Electronic City Phase 1"
+      />
+      <Field label="City" value={form.city} onChangeText={(v) => set({ city: v })} placeholder="Bengaluru" />
+      <Field label="State" value={form.state} onChangeText={(v) => set({ state: v })} placeholder="Karnataka" />
+      <Field
+        label="PIN Code"
+        value={form.pincode}
+        onChangeText={(v) => set({ pincode: v })}
+        keyboardType="number-pad"
+        placeholder="560100"
+      />
+      <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={{ color: c.text, fontWeight: '600', fontSize: 14 }}>Headquarters Location</Text>
+          <Muted style={{ fontSize: 12 }}>Set this branch as the primary registered office.</Muted>
+        </View>
+        <Switch value={form.isHq} onValueChange={(v) => set({ isHq: v })} accessibilityLabel="Headquarters Location" />
       </Card>
 
       {!editing ? (
-        <Card style={{ gap: 12 }}>
-          <Text style={{ color: c.text, fontWeight: '600', fontSize: 15 }}>Branch admin (optional)</Text>
-          <Muted>Creates the branch admin login with a temporary password. Leave empty to add later.</Muted>
-          <Field label="Admin full name" value={form.adminName} onChangeText={(v) => set({ adminName: v })} />
+        <Card style={{ gap: 12, borderColor: c.primary, backgroundColor: c.primarySoft }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Ionicons name="shield-checkmark-outline" size={18} color={c.primary} />
+            <Text style={{ color: c.primary, fontWeight: '700', flex: 1 }}>Branch Admin login (optional)</Text>
+          </View>
+          <Muted style={{ fontSize: 12 }}>
+            Fill name and email to create a login for this branch. The password is generated by the server and shown
+            once.
+          </Muted>
           <Field
-            label="Admin email"
+            accessibilityLabel="Admin full name"
+            placeholder="Admin full name"
+            value={form.adminName}
+            onChangeText={(v) => set({ adminName: v })}
+          />
+          <Field
+            accessibilityLabel="Admin email"
+            placeholder="Admin email"
             value={form.adminEmail}
             onChangeText={(v) => set({ adminEmail: v })}
             autoCapitalize="none"
+            autoCorrect={false}
             keyboardType="email-address"
           />
           <Field
-            label="Admin phone (optional)"
+            accessibilityLabel="Admin phone (optional)"
+            placeholder="Admin phone (optional)"
             value={form.adminPhone}
             onChangeText={(v) => set({ adminPhone: v })}
             keyboardType="phone-pad"
@@ -221,7 +241,17 @@ export default function BranchForm() {
       ) : null}
 
       <ErrorText>{error}</ErrorText>
-      <Button title={editing ? 'Save Branch' : 'Add Branch'} onPress={submit} loading={save.isPending} />
+      <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 10 }}>
+        <Button size="sm" title="Cancel" variant="outline" onPress={() => router.back()} disabled={save.isPending} />
+        <Button
+          size="sm"
+          icon="checkmark"
+          title={editing ? 'Save Branch' : 'Add Branch'}
+          onPress={submit}
+          loading={save.isPending}
+          disabled={!form.name.trim()}
+        />
+      </View>
       <IssuedAdminModal
         issued={issued}
         onClose={() => {

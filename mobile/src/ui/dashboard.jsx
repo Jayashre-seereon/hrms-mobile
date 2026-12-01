@@ -3,6 +3,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useRef } from 'react';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { BackButton } from './BackButton';
 import { HelpAlerts } from './HelpAlerts';
 import { MyAvatar } from './MyAvatar';
 import { MenuButton } from './SideMenu';
@@ -31,7 +32,7 @@ const greeting = () => {
  * Emerald gradient hero like the web dashboard welcome card (bg-gradient-emerald + gold-ringed avatar).
  * Draws under the status bar; ☰ opens the side menu.
  */
-export function Hero({ name, subtitle, right, topBar, children }) {
+export function Hero({ name, subtitle, right, topBar, back = false, children }) {
   const c = useColors();
   const insets = useSafeAreaInsets();
   const today = new Date().toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' });
@@ -42,7 +43,10 @@ export function Hero({ name, subtitle, right, topBar, children }) {
       end={{ x: 1, y: 1 }}
       style={[styles.hero, { paddingTop: insets.top + 12 }]}>
       <View style={styles.heroBar}>
-        <MenuButton light />
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          {back ? <BackButton light /> : null}
+          <MenuButton light />
+        </View>
         {topBar ?? (
           <>
             <View style={[styles.dateChip, { backgroundColor: '#FFFFFF1F' }]}>

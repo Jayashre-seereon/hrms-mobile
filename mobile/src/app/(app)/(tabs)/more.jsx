@@ -2,7 +2,8 @@ import { useRouter } from 'expo-router';
 import { Text } from 'react-native';
 import { useMenuGroups } from '@/features/nav/menu';
 import { CompanySwitcherRow } from '@/lib/CompanyScopeNotice';
-import { Card, Screen, Title } from '@/ui/components';
+import { TabHeader } from '@/ui/BackButton';
+import { Card, Screen } from '@/ui/components';
 import { MenuRow } from '@/ui/kit';
 import { useColors } from '@/ui/theme';
 /**
@@ -15,7 +16,7 @@ export default function MoreScreen() {
   const groups = useMenuGroups();
   return (
     <Screen>
-      <Title>Menu</Title>
+      <TabHeader title="Menu" />
       <CompanySwitcherRow />
       {groups.map((g) => (
         <Card key={g.key} style={{ paddingVertical: 0, gap: 0 }}>

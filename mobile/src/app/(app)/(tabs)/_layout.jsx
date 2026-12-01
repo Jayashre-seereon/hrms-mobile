@@ -1,5 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Tabs } from 'expo-router';
+import { OrgModeGate } from '@/features/nav/OrgModeGate';
 import { isOrgUser } from '@/lib/access';
 import { useSession } from '@/store/session';
 import { ScreenBackdrop } from '@/ui/Backdrop';
@@ -19,7 +20,13 @@ export default function TabsLayout() {
   const noButton = admin ? { tabBarItemStyle: { display: 'none' } } : null;
   return (
     <Tabs
-      screenLayout={({ children }) => <ScreenBackdrop>{children}</ScreenBackdrop>}
+      // The back arrow returns to the tab the person came from.
+      backBehavior="history"
+      screenLayout={({ children, route }) => (
+        <ScreenBackdrop>
+          <OrgModeGate route={route}>{children}</OrgModeGate>
+        </ScreenBackdrop>
+      )}
       screenOptions={{
         headerShown: false,
         tabBarActiveTintColor: c.primary,

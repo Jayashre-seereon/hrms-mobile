@@ -6,7 +6,8 @@ import { getMyPunches, getTodayStatus, punchIn, punchOut } from '@/api/attendanc
 import { ShiftNotes } from '@/features/self/AttendanceExtras';
 import { LinkText } from '@/features/self/parts';
 import { errorMessage } from '@/lib/api';
-import { Button, Card, ErrorText, Loading, Muted, Screen, Title } from '@/ui/components';
+import { TabHeader } from '@/ui/BackButton';
+import { Button, Card, ErrorText, Loading, Muted, Screen } from '@/ui/components';
 import { fmtDate, fmtTime } from '@/ui/format';
 import { isNoEmployeeProfile, NoEmployeeProfile } from '@/ui/NoEmployeeProfile';
 import { useColors } from '@/ui/theme';
@@ -44,7 +45,7 @@ export default function AttendanceScreen() {
       refreshControl={
         <RefreshControl refreshing={today.isRefetching || punches.isRefetching} onRefresh={refreshAll} />
       }>
-      <Title>Attendance</Title>
+      <TabHeader title="Attendance" />
 
       <Card style={{ alignItems: 'center', gap: 12 }}>
         <Text style={{ fontSize: 36, fontWeight: '700', color: c.text }}>

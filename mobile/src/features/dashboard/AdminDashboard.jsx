@@ -142,17 +142,7 @@ export default function AdminDashboard({ home = false }) {
             .filter(Boolean)
             .join(' · ')}
           topBar={<SuperTopBar />}
-          right={
-            !home && router.canGoBack() ? (
-              <Ionicons
-                name="close"
-                size={24}
-                color="#FFFFFFCC"
-                onPress={() => router.back()}
-                style={{ width: 40, textAlign: 'right' }}
-              />
-            ) : undefined
-          }
+          back={!home}
         />
 
         <View style={styles.body}>
