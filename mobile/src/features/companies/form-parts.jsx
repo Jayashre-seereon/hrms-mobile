@@ -9,6 +9,7 @@ import { uploadFile } from '@/api/admin/organisation';
 import { resolveApiUrl } from '@/api/documents';
 import { errorMessage } from '@/lib/api';
 import { Field, Muted } from '@/ui/components';
+import { SuggestField, SuggestionList, useSuggestions } from '@/ui/SuggestField';
 import { useColors } from '@/ui/theme';
 
 /** The web dialog's tab bar: icon + label, the active one underlined. Scrolls sideways to the active tab. */
@@ -71,9 +72,22 @@ export function HintField({ hint, ...props }) {
 
 const WORK_EXTENSIONS = ['com', 'in', 'co.in', 'org', 'net', 'io'];
 
-/** "@" + domain + "." + extension. Nothing can be typed before the "@". */
-export function WorkEmailPrefix({ domain, ext, preview, onDomain, onExt }) {
+/**
+ * "@" + domain + "." + extension. Nothing can be typed before the "@". The domain follows the company name until it is
+ * changed by hand, and both boxes suggest values like the web's.
+ */
+export function WorkEmailPrefix({ domain, suggestion, ext, preview, onDomain, onExt }) {
   const c = useColors();
+  const name = useSuggestions({
+    value: domain,
+    options: [suggestion],
+    onChange: (x) => onDomain(x.toLowerCase().replace(/[^a-z0-9.-]/g, '')),
+  });
+  const ending = useSuggestions({
+    value: ext,
+    options: WORK_EXTENSIONS,
+    onChange: (x) => onExt(x.toLowerCase().replace(/[^a-z.]/g, '')),
+  });
   return (
     <View style={{ gap: 6 }}>
       <Text style={{ color: c.text, fontWeight: '600', fontSize: 14 }}>
@@ -84,41 +98,19 @@ export function WorkEmailPrefix({ domain, ext, preview, onDomain, onExt }) {
           <Text style={{ color: c.muted, fontSize: 16 }}>@</Text>
         </View>
         <View style={{ flex: 1 }}>
-          <Field
-            value={domain}
-            onChangeText={(x) => onDomain(x.toLowerCase().replace(/[^a-z0-9.-]/g, ''))}
-            placeholder="company_name"
-            accessibilityLabel="Work email domain"
-            autoCapitalize="none"
-            autoCorrect={false}
-          />
+          <SuggestField inputProps={name.inputProps} placeholder="company_name" accessibilityLabel="Work email domain" />
         </View>
         <Text style={{ color: c.muted, fontSize: 16 }}>.</Text>
-        <View style={{ width: 88 }}>
-          <Field
-            value={ext}
-            onChangeText={(x) => onExt(x.toLowerCase().replace(/[^a-z.]/g, ''))}
-            placeholder="com"
-            accessibilityLabel="Work email extension"
-            autoCapitalize="none"
-            autoCorrect={false}
-          />
+        <View style={{ width: 96 }}>
+          <SuggestField inputProps={ending.inputProps} placeholder="com" accessibilityLabel="Work email extension" />
         </View>
       </View>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-        {WORK_EXTENSIONS.map((x) => {
-          const on = x === ext;
-          return (
-            <Pressable
-              key={x}
-              onPress={() => onExt(x)}
-              accessibilityRole="button"
-              style={[styles.chip, { borderColor: on ? c.primary : c.border, backgroundColor: on ? c.primarySoft : c.card }]}>
-              <Text style={{ color: on ? c.primary : c.muted, fontSize: 12, fontWeight: '600' }}>{x}</Text>
-            </Pressable>
-          );
-        })}
-      </View>
+      {name.list ? <SuggestionList {...name.list} /> : null}
+      {ending.list ? (
+        <View style={{ alignSelf: 'flex-end', width: 130 }}>
+          <SuggestionList {...ending.list} />
+        </View>
+      ) : null}
       <Muted style={{ fontSize: 12 }}>
         Employee work emails will use <Text style={{ color: c.text, fontWeight: '700' }}>{preview}</Text>. Nothing can be
         entered before the @.
@@ -241,7 +233,6 @@ export function DocumentCard({ icon, color, title, hint, viewLabel, url, onChang
 const styles = StyleSheet.create({
   tab: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 11, borderBottomWidth: 2 },
   at: { height: 48, width: 36, borderWidth: 1, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  chip: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 11, paddingVertical: 5 },
   box: { borderWidth: 1, borderRadius: 14, padding: 14, gap: 12 },
   boxTitle: { fontSize: 13.5, fontWeight: '700' },
   logo: { width: 56, height: 56, borderWidth: 1, borderRadius: 10, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },

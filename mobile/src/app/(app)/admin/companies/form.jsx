@@ -321,6 +321,7 @@ export default function CompanyFormScreen() {
             set={set}
             editing={editing}
             workDomain={workDomain}
+            workSuggestion={slug}
             workEmailPrefix={workEmailPrefix}
           />
         ) : null}
@@ -338,13 +339,17 @@ export default function CompanyFormScreen() {
         ) : null}
         <View style={{ gap: 10, borderTopWidth: 1, borderTopColor: c.border, paddingTop: 14 }}>
           <ErrorText>{error}</ErrorText>
-          <Button
-            title={editing ? 'Save Company Changes' : 'Create Company & Modules'}
-            onPress={submit}
-            loading={save.isPending}
-            disabled={!t(v.name) || !t(v.code)}
-          />
-          <Button title="Cancel" variant="outline" onPress={() => router.back()} disabled={save.isPending} />
+          <View style={{ flexDirection: 'row', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 10 }}>
+            <Button size="sm" title="Cancel" variant="outline" onPress={() => router.back()} disabled={save.isPending} />
+            <Button
+              size="sm"
+              icon="checkmark"
+              title={editing ? 'Save Company Changes' : 'Create Company & Modules'}
+              onPress={submit}
+              loading={save.isPending}
+              disabled={!t(v.name) || !t(v.code)}
+            />
+          </View>
         </View>
       </Page>
     </View>

@@ -36,7 +36,7 @@ const bind = (v, set) => (key, label, placeholder, { upper, ...props } = {}) => 
 
 const plain = { autoCapitalize: 'none', autoCorrect: false };
 
-export function BasicInfoTab({ v, set, editing, workDomain, workEmailPrefix }) {
+export function BasicInfoTab({ v, set, editing, workDomain, workSuggestion, workEmailPrefix }) {
   const c = useColors();
   const field = bind(v, set);
   return (
@@ -76,6 +76,7 @@ export function BasicInfoTab({ v, set, editing, workDomain, workEmailPrefix }) {
       </Card>
       <WorkEmailPrefix
         domain={workDomain}
+        suggestion={workSuggestion}
         ext={v.workExt}
         preview={workEmailPrefix}
         onDomain={(x) => {

@@ -27,17 +27,40 @@ function modulesOf(co) {
   return optionalOf(co.optional_modules);
 }
 
-function Link({ icon, label, onPress, color }) {
+/** Small outlined action with room around its text. */
+function Action({ icon, label, onPress, color }) {
   const c = useColors();
+  const tint = color ?? c.primary;
   return (
     <Pressable
       onPress={onPress}
-      hitSlop={6}
-      style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}
-      accessibilityRole="button">
-      <Ionicons name={icon} size={15} color={color ?? c.primary} />
-      <Text style={{ color: color ?? c.primary, fontWeight: '600', fontSize: 13 }}>{label}</Text>
+      hitSlop={4}
+      accessibilityRole="button"
+      style={({ pressed }) => ({
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        height: 34,
+        paddingHorizontal: 12,
+        borderRadius: 10,
+        borderWidth: 1,
+        borderColor: c.border,
+        backgroundColor: c.card,
+        opacity: pressed ? 0.7 : 1,
+      })}>
+      <Ionicons name={icon} size={15} color={tint} />
+      <Text style={{ color: tint, fontWeight: '600', fontSize: 13 }}>{label}</Text>
     </Pressable>
+  );
+}
+
+/** The company code as it is stored (Badge would draw its underscores as spaces). */
+function Code({ children }) {
+  const c = useColors();
+  return (
+    <View style={{ backgroundColor: c.mutedBg, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 }}>
+      <Text style={{ color: c.muted, fontSize: 12, fontWeight: '600' }}>{children}</Text>
+    </View>
   );
 }
 
@@ -70,23 +93,23 @@ function Logo({ url }) {
 function BranchRow({ branch, onAdmin, onReset, onEdit, onDelete }) {
   const c = useColors();
   return (
-    <View style={{ borderWidth: 1, borderColor: c.border, borderRadius: 10, padding: 10, gap: 6 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
-        <Text style={{ color: c.text, fontWeight: '700', flexShrink: 1 }}>{branch.name}</Text>
-        {branch.code ? <Muted style={{ fontSize: 11 }}>({branch.code})</Muted> : null}
+    <View style={{ borderWidth: 1, borderColor: c.border, borderRadius: 12, padding: 14, gap: 10 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+        <Text style={{ color: c.text, fontWeight: '700', fontSize: 14.5, flexShrink: 1 }}>{branch.name}</Text>
+        {branch.code ? <Muted style={{ fontSize: 12 }}>({branch.code})</Muted> : null}
         {branch.isHq ? <Badge label="HQ" tone="primary" /> : null}
         <Badge label={branch.status} />
       </View>
-      <Muted style={{ fontSize: 12 }}>
+      <Muted style={{ fontSize: 12.5 }}>
         {[[branch.city, branch.state].filter(Boolean).join(', '), branch.head ? `Head: ${branch.head}` : null]
           .filter(Boolean)
           .join(' · ') || '—'}
       </Muted>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14 }}>
-        <Link icon="shield-checkmark-outline" label="Branch admin" onPress={() => onAdmin(branch)} />
-        <Link icon="key-outline" label="Reset password" onPress={() => onReset(branch)} />
-        <Link icon="create-outline" label="Edit" onPress={() => onEdit(branch)} />
-        <Link icon="trash-outline" label="Delete" color={c.danger} onPress={() => onDelete(branch)} />
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        <Action icon="shield-checkmark-outline" label="Branch admin" onPress={() => onAdmin(branch)} />
+        <Action icon="key-outline" label="Reset password" onPress={() => onReset(branch)} />
+        <Action icon="create-outline" label="Edit" onPress={() => onEdit(branch)} />
+        <Action icon="trash-outline" label="Delete" color={c.danger} onPress={() => onDelete(branch)} />
       </View>
     </View>
   );
@@ -103,68 +126,86 @@ export function CompanyCard({ company: co, branches, branchesLoading, actions })
   const configure = () => router.push(`/admin/companies/form?id=${enc}&tab=modules`);
   const numbers = STATUTORY.filter(([, key]) => co[key]);
   return (
-    <Card style={{ gap: 12 }}>
-      <View style={{ flexDirection: 'row', gap: 12 }}>
+    <Card style={{ gap: 16, padding: 18 }}>
+      <View style={{ flexDirection: 'row', gap: 14 }}>
         <Logo url={co.logo_url} />
-        <View style={{ flex: 1, gap: 4 }}>
-          <Text style={{ color: c.text, fontWeight: '800', fontSize: 16 }}>{co.name || '—'}</Text>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-            {co.code ? <Badge label={co.code} tone="muted" /> : null}
+        <View style={{ flex: 1, gap: 8 }}>
+          <Text style={{ color: c.text, fontWeight: '800', fontSize: 16, lineHeight: 22 }}>{co.name || '—'}</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+            {co.code ? <Code>{co.code}</Code> : null}
             <Badge label={companyStatus(co)} />
           </View>
-          <Muted style={{ fontSize: 12 }}>
+          <Muted style={{ fontSize: 12.5, lineHeight: 18 }}>
             {[co.legal_name && co.legal_name !== co.name ? co.legal_name : null, co.industry || 'General Industry', co.city]
               .filter(Boolean)
               .join(' · ')}
           </Muted>
         </View>
       </View>
-      <View style={{ flexDirection: 'row', gap: 18 }}>
-        <Link icon="create-outline" label="Edit" onPress={editCompany} />
-        <Link icon="trash-outline" label="Delete" color={c.danger} onPress={() => actions.deleteCompany(co)} />
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+        <Action icon="create-outline" label="Edit" onPress={editCompany} />
+        <Action icon="trash-outline" label="Delete" color={c.danger} onPress={() => actions.deleteCompany(co)} />
       </View>
       {numbers.length ? (
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           {numbers.map(([label, key]) => (
-            <View key={key} style={{ backgroundColor: c.mutedBg, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3 }}>
-              <Text style={{ color: c.muted, fontSize: 11 }}>
+            <View key={key} style={{ backgroundColor: c.mutedBg, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 5 }}>
+              <Text style={{ color: c.muted, fontSize: 12 }}>
                 {label}: <Text style={{ color: c.text, fontWeight: '700' }}>{co[key]}</Text>
               </Text>
             </View>
           ))}
         </View>
       ) : null}
-      <View style={{ backgroundColor: c.mutedBg, borderRadius: 10, padding: 10, gap: 8 }}>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-          <Muted style={{ fontSize: 12, fontWeight: '600' }}>Activated Modules ({modules.length})</Muted>
-          <Pressable onPress={configure} hitSlop={8}>
-            <Text style={{ color: c.primary, fontWeight: '700', fontSize: 12.5 }}>Configure</Text>
+      <View style={{ backgroundColor: c.mutedBg, borderRadius: 12, padding: 14, gap: 12 }}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+          <Muted style={{ fontSize: 12.5, fontWeight: '600' }}>Activated Modules ({modules.length})</Muted>
+          <Pressable onPress={configure} hitSlop={12} accessibilityRole="button">
+            <Text style={{ color: c.primary, fontWeight: '700', fontSize: 13 }}>Configure</Text>
           </Pressable>
         </View>
         {modules.length ? (
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {modules.map((m) => (
-              <Badge key={m} label={moduleLabel(m).split(' ')[0]} tone="primary" />
+              <View
+                key={m}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 6,
+                  paddingHorizontal: 11,
+                  paddingVertical: 5,
+                  borderRadius: 999,
+                  backgroundColor: c.card,
+                }}>
+                <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: c.success }} />
+                <Text style={{ color: c.text, fontSize: 12.5, fontWeight: '500' }}>{moduleLabel(m).split(' ')[0]}</Text>
+              </View>
             ))}
           </View>
         ) : (
-          <Muted style={{ fontSize: 12 }}>No modules activated. Tap Configure to enable HRMS modules.</Muted>
+          <Muted style={{ fontSize: 12.5 }}>No modules activated. Tap Configure to enable HRMS modules.</Muted>
         )}
       </View>
-      <Link icon="key-outline" label="Reset company admin password" onPress={() => actions.resetCompany(co)} />
-      <View style={{ gap: 8 }}>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-          <Text style={{ color: c.text, fontWeight: '700', fontSize: 13 }}>
+      <View style={{ flexDirection: 'row' }}>
+        <Action icon="key-outline" label="Reset company admin password" onPress={() => actions.resetCompany(co)} />
+      </View>
+      <View style={{ height: 1, backgroundColor: c.border }} />
+      <View style={{ gap: 12 }}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+          <Text style={{ color: c.text, fontWeight: '700', fontSize: 13.5, flexShrink: 1 }}>
             Operating Branches ({branches.length})
           </Text>
-          <Link
+          <Action
             icon="add"
             label="Add Branch"
             onPress={() => router.push(`/admin/masters/branches/form?companyId=${enc}`)}
           />
         </View>
-        {branchesLoading ? <Muted style={{ fontSize: 12 }}>Loading branches…</Muted> : null}
-        {!branchesLoading && !branches.length ? <Muted style={{ fontSize: 12 }}>No branches yet.</Muted> : null}
+        {branchesLoading ? <Muted style={{ fontSize: 12.5 }}>Loading branches…</Muted> : null}
+        {!branchesLoading && !branches.length ? (
+          <Muted style={{ fontSize: 12.5 }}>No branches created yet. All employees operate from head office.</Muted>
+        ) : null}
         {branches.map((b) => (
           <BranchRow
             key={b.id}

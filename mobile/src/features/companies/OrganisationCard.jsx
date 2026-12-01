@@ -69,13 +69,15 @@ export function OrganisationCard({ companies, branches, employees }) {
           <Text style={{ color: c.primary, fontWeight: '600', fontSize: 13 }}>Website</Text>
         </Pressable>
       ) : null}
-      <View style={{ flexDirection: 'row', gap: 10 }}>
-        <View style={{ flex: 1 }}>
-          <Button title="Edit Organisation" variant="outline" onPress={() => router.push('/admin/organisation')} />
-        </View>
-        <View style={{ flex: 1 }}>
-          <Button title="Add Company" onPress={() => router.push('/admin/companies/form')} />
-        </View>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+        <Button
+          size="sm"
+          icon="create-outline"
+          title="Edit Organisation"
+          variant="outline"
+          onPress={() => router.push('/admin/organisation')}
+        />
+        <Button size="sm" icon="add" title="Add Company" onPress={() => router.push('/admin/companies/form')} />
       </View>
     </Card>
   );
