@@ -67,7 +67,9 @@ export async function uploadHolidayCalendars(file) {
   const fd = new FormData();
   appendFile(fd, 'file', { ...file, mimeType: file.mimeType || XLSX_MIME });
   const { data } = await api.post(`${HC}/upload`, fd, { headers: { 'Content-Type': 'multipart/form-data' } });
-  return rowsOf(data, 'data').map(calendarFromApi);
+  // One calendar comes back as a single object, several as a list.
+  const body = unwrap(data);
+  return (body?.id ? [body] : rowsOf(data, 'data')).map(calendarFromApi);
 }
 /** Same checks as the web calendarError (ConfigHubTabs.jsx). */
 export function calendarError(c, nameError) {

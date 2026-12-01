@@ -3,6 +3,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Switch, Text, View } from 'react-native';
 import { createPattern, getPattern, patchPattern } from '@/api/admin/compliance';
+import { Required } from '@/features/companies/form-parts';
 import { errorMessage } from '@/lib/api';
 import { Button, Card, ErrorText, Field, Loading, Muted } from '@/ui/components';
 import { Header, Page } from '@/ui/kit';
@@ -28,16 +29,17 @@ export default function PatternFormScreen() {
     queryKey: ['admin', 'compliance', 'pattern', id],
     queryFn: () => getPattern(String(id)),
     enabled: editing,
+    refetchOnMount: 'always',
   });
   const [v, setV] = useState(editing ? null : EMPTY);
   const original = useRef(null);
   const [error, setError] = useState('');
   useEffect(() => {
-    if (editing && item.data && !v) {
+    if (editing && item.data && item.isFetchedAfterMount && !v) {
       original.current = item.data;
       setV(toForm(item.data));
     }
-  }, [editing, item.data, v]);
+  }, [editing, item.data, item.isFetchedAfterMount, v]);
   const save = useMutation({
     mutationFn: (form) => (editing ? patchPattern(String(id), form, original.current) : createPattern(form)),
     onSuccess: () => {
@@ -62,7 +64,7 @@ export default function PatternFormScreen() {
     const wo = Number(v.weeklyOffs);
     const pl = Number(v.paidLeaveDays);
     // Same rules as the web Save button.
-    if (!v.name.trim()) return setError('Pattern name is required.');
+    if (!v.name.trim()) return setError('Name is required.');
     if (!Number.isFinite(wd) || wd < 1 || wd > 31) return setError('Working days must be between 1 and 31.');
     if (!Number.isFinite(wo) || wo < 0) return setError('Weekly offs cannot be negative.');
     if (!Number.isFinite(pl) || pl < 0) return setError('Paid absences cannot be negative.');
@@ -76,27 +78,30 @@ export default function PatternFormScreen() {
       <Muted>Changing a pattern affects every employee assigned to it from the next payroll check.</Muted>
       <Card style={{ gap: 16 }}>
         <Field
-          label="Pattern name *"
+          label={<Required>Name</Required>}
+          accessibilityLabel="Name"
           value={v.name}
           onChangeText={(x) => set('name', x)}
           placeholder="e.g. Onsite support — 26 days, no paid leave"
         />
         <Field
-          label="Working days / month *"
+          label="Working days / month"
+          accessibilityLabel="Working days / month"
           value={v.workingDays}
           onChangeText={(x) => set('workingDays', x)}
           keyboardType="number-pad"
         />
         <Field
           label="Weekly offs / month"
+          accessibilityLabel="Weekly offs / month"
           value={v.weeklyOffs}
           onChangeText={(x) => set('weeklyOffs', x)}
           keyboardType="number-pad"
         />
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
           <View style={{ flexShrink: 1 }}>
-            <Text style={{ color: c.text, fontWeight: '600', fontSize: 14 }}>Deduct LOP beyond paid days</Text>
-            <Muted style={{ fontSize: 12 }}>Absences beyond the paid allowance become loss of pay.</Muted>
+            <Text style={{ color: c.text, fontWeight: '600', fontSize: 14 }}>Deduct beyond paid days</Text>
+            <Muted style={{ fontSize: 12 }}>Loss of Pay</Muted>
           </View>
           <Switch value={!!v.lopEnabled} onValueChange={(x) => set('lopEnabled', x)} />
         </View>
@@ -107,7 +112,10 @@ export default function PatternFormScreen() {
           multiline
         />
         <ErrorText>{error}</ErrorText>
-        <Button title={editing ? 'Save changes' : 'Create pattern'} onPress={submit} loading={save.isPending} />
+        <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 10 }}>
+          <Button size="sm" title="Cancel" variant="outline" onPress={() => router.back()} disabled={save.isPending} />
+          <Button size="sm" icon="checkmark" title="Save" onPress={submit} loading={save.isPending} />
+        </View>
       </Card>
     </Page>
   );

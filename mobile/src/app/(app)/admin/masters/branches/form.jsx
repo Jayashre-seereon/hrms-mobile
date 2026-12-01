@@ -26,6 +26,7 @@ export default function BranchForm() {
     queryKey: ['admin', 'masters', 'branch', id],
     queryFn: () => getBranch(String(id)),
     enabled: editing,
+    refetchOnMount: 'always', // never from the copy of an earlier visit
   });
   const [form, setForm] = useState(null);
   const [error, setError] = useState('');
@@ -38,7 +39,7 @@ export default function BranchForm() {
     if (form) return;
     if (editing) {
       const b = item.data;
-      if (!b) return;
+      if (!b || !item.isFetchedAfterMount) return;
       setForm({
         companyId: b.companyId,
         name: b.name,
@@ -74,7 +75,7 @@ export default function BranchForm() {
       adminEmail: '',
       adminPhone: '',
     });
-  }, [form, editing, item.data, companies.data, preset]);
+  }, [form, editing, item.data, item.isFetchedAfterMount, companies.data, preset]);
   const save = useMutation({
     mutationFn: async (f) => {
       const wantsAdmin = !editing && !!(f.adminName.trim() || f.adminEmail.trim());

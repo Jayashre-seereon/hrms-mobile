@@ -1,6 +1,9 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { ActivityIndicator, Pressable, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, View } from 'react-native';
 import { useColors } from './theme';
+
+/** In a browser a click on a switch also reaches the card around it, which would open its View. */
+export const ownTouch = Platform.OS === 'web' ? { onClick: (e) => e.stopPropagation() } : {};
 
 /** Plain icon of a list row, without a box, with a 38-wide touch area. `label` is read by screen readers ("View HR"). */
 export function IconAction({ icon, label, onPress, danger, disabled, busy }) {
@@ -33,7 +36,9 @@ export function RowActions({ name, onView, onEdit, onDelete, deleting, deleteDis
   if (!onView && !onEdit && !onDelete && !extra.length && !left) return null;
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2, paddingTop: 4, marginRight: -9 }}>
-      <View style={{ flex: 1 }}>{left}</View>
+      <View style={{ flex: 1, alignItems: 'flex-start' }}>
+        <View {...ownTouch}>{left}</View>
+      </View>
       {onView ? <IconAction icon="eye-outline" label={`View ${name}`} onPress={onView} /> : null}
       {onEdit ? <IconAction icon="pencil-outline" label={`Edit ${name}`} onPress={onEdit} /> : null}
       {extra.map((x) => (

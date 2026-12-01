@@ -39,7 +39,7 @@ export default function PoliciesScreen() {
   const edit = (id) => router.push(`/admin/masters/policies/form?id=${encodeURIComponent(id)}`);
   const view = (q.data ?? []).find((p) => p.id === viewId);
   const confirmDelete = (p) =>
-    Alert.alert('Delete document', `Delete "${p.name}"? This cannot be undone.`, [
+    Alert.alert('Delete document?', `Are you sure you want to delete "${p.name}"? This action cannot be undone.`, [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Delete', style: 'destructive', onPress: () => remove.mutate(p.id) },
     ]);
@@ -49,13 +49,14 @@ export default function PoliciesScreen() {
       <QueryList
         fab={canEdit}
         query={list}
-        empty="No policies or circulars yet."
+        empty={term ? 'No matching policies or circulars found.' : 'No policies or circulars found.'}
         header={
           <View style={{ gap: 10 }}>
             <CompanyScopeNotice />
             <ListToolbar
               icon="document-text-outline"
-              label="Policies & circulars"
+              label="Total policies & circulars"
+              note="Upload and maintain organisation policies and circulars (the Employee Handbook has its own section)"
               total={q.data?.length}
               shown={list.data.length}
               search={search}
@@ -68,8 +69,10 @@ export default function PoliciesScreen() {
                   name: 'policies-circulars',
                   title: 'Policies & Circulars',
                   summary: [{ label: 'Records', value: String(list.data.length) }],
-                  columns: ['Code', 'Name', 'Description'],
-                  rows: list.data.map((p) => [p.code || p.id, p.name, p.description || '—']),
+                  columns: ['Code', 'Document name', 'Category', 'Effective date', 'Document', 'Description'],
+                  rows: list.data.map((p) =>
+                    [p.code || p.id, p.name, p.category, p.effectiveDate, p.file, p.description].map((x) => x || '—'),
+                  ),
                 })}
               />
             </ListToolbar>
@@ -125,11 +128,11 @@ export default function PoliciesScreen() {
             {
               items: [
                 ['Code', view.code],
-                ['Name', view.name],
+                ['Document name', view.name],
                 ['Category', view.category],
                 ['Effective date', view.effectiveDate ? fmtDate(view.effectiveDate) : ''],
+                ['Document', view.file],
                 ['Description', view.description],
-                ['File', view.file],
               ],
             },
           ]}

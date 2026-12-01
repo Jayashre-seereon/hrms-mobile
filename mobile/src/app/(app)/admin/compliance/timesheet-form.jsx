@@ -13,6 +13,7 @@ import {
   getTimesheetFormat,
   updateTimesheetFormat,
 } from '@/api/admin/compliance';
+import { Required } from '@/features/companies/form-parts';
 import { errorMessage } from '@/lib/api';
 import { Button, Card, ErrorText, Field, Loading, Muted } from '@/ui/components';
 import { Header, Page, Select } from '@/ui/kit';
@@ -37,11 +38,12 @@ export default function TimesheetFormScreen() {
     queryKey: ['admin', 'compliance', 'timesheet-format', id],
     queryFn: () => getTimesheetFormat(String(id)),
     enabled: editing,
+    refetchOnMount: 'always',
   });
   const [v, setV] = useState(editing ? null : EMPTY);
   const [error, setError] = useState('');
   useEffect(() => {
-    if (editing && item.data && !v) {
+    if (editing && item.data && item.isFetchedAfterMount && !v) {
       const r = item.data;
       setV({
         name: r.name,
@@ -52,7 +54,7 @@ export default function TimesheetFormScreen() {
         active: r.active,
       });
     }
-  }, [editing, item.data, v]);
+  }, [editing, item.data, item.isFetchedAfterMount, v]);
   const save = useMutation({
     mutationFn: (form) => (editing ? updateTimesheetFormat(String(id), form) : createTimesheetFormat(form)),
     onSuccess: () => {
@@ -65,7 +67,7 @@ export default function TimesheetFormScreen() {
         errorMessage(err, editing ? 'Unable to update the timesheet format.' : 'Unable to create the timesheet format.'),
       ),
   });
-  const title = editing ? 'Edit timesheet format' : 'New timesheet format';
+  const title = editing ? 'Edit Timesheet Format' : 'Add Timesheet Format';
   if (editing && !v) {
     return (
       <Page>
@@ -94,7 +96,8 @@ export default function TimesheetFormScreen() {
       <Header title={title} />
       <Card style={{ gap: 16 }}>
         <Field
-          label="Format name *"
+          label={<Required>Format name</Required>}
+          accessibilityLabel="Format name"
           value={v.name}
           onChangeText={(x) => set('name', x)}
           placeholder="e.g. Daily Engineering Timesheet"
@@ -113,7 +116,7 @@ export default function TimesheetFormScreen() {
           placeholder={ALL_DEPARTMENTS}
         />
         <View style={{ gap: 8 }}>
-          <Text style={{ color: c.text, fontWeight: '600', fontSize: 14 }}>Fields shown to employees *</Text>
+          <Text style={{ color: c.text, fontWeight: '600', fontSize: 14 }}>Fields shown to employees</Text>
           <Muted style={{ fontSize: 12 }}>Employees will see exactly the fields selected here.</Muted>
           {TIMESHEET_FIELDS.map((f) => {
             const on = v.fields.includes(f);
@@ -130,7 +133,16 @@ export default function TimesheetFormScreen() {
         </View>
         <Field label="Description" value={v.description} onChangeText={(x) => set('description', x)} multiline />
         <ErrorText>{error}</ErrorText>
-        <Button title={editing ? 'Save changes' : 'Create format'} onPress={submit} loading={save.isPending} />
+        <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 10 }}>
+          <Button size="sm" title="Cancel" variant="outline" onPress={() => router.back()} disabled={save.isPending} />
+          <Button
+            size="sm"
+            icon="checkmark"
+            title={editing ? 'Update format' : 'Save format'}
+            onPress={submit}
+            loading={save.isPending}
+          />
+        </View>
       </Card>
     </Page>
   );

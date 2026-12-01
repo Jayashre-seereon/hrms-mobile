@@ -114,7 +114,7 @@ export function HandbookPublishForm({ versions, employees }) {
           <Muted style={{ fontSize: 12 }}>{file ? file.name : 'No file chosen'}</Muted>
         </View>
       )}
-      <Field label="Version" value={version} onChangeText={setVersion} keyboardType="decimal-pad" />
+      <Field label="Version" value={version} onChangeText={setVersion} />
       <ErrorText>
         {versionTaken ? `v${version.trim()} is already published — use a new version number.` : ''}
       </ErrorText>

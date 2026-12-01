@@ -1,8 +1,10 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import * as DocumentPicker from 'expo-document-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Alert, Pressable, Text, View } from 'react-native';
+import { readHolidayExcel } from '@/api/admin/holiday-excel';
 import {
   calendarError,
   createHolidayCalendar,
@@ -11,16 +13,18 @@ import {
   HOLIDAY_TYPES,
   updateHolidayCalendar,
 } from '@/api/admin/masters-extra';
+import { Required } from '@/features/companies/form-parts';
 import { nameError } from '@/features/masters/validation';
 import { errorMessage } from '@/lib/api';
 import { useAccess } from '@/lib/access';
+import { EXCEL_MIMES } from '@/lib/files';
 import { Button, Card, ErrorText, Field, Loading, Muted } from '@/ui/components';
 import { fmtDate } from '@/ui/format';
 import { DateField, Header, Page, Select } from '@/ui/kit';
 import { useColors } from '@/ui/theme';
 const NEW_CALENDAR = () => ({
   name: '',
-  type: 'National',
+  type: 'Regional / State',
   year: new Date().getFullYear(),
   payType: 'Paid',
   holidays: [],
@@ -39,15 +43,16 @@ export default function HolidayCalendarForm() {
     queryKey: ['admin', 'masters', 'holiday-calendar', id],
     queryFn: () => getHolidayCalendar(String(id)),
     enabled: editing,
+    refetchOnMount: 'always',
   });
   const [cal, setCal] = useState(editing ? null : NEW_CALENDAR());
   const [error, setError] = useState('');
   useEffect(() => {
-    if (editing && item.data && !cal) {
+    if (editing && item.data && item.isFetchedAfterMount && !cal) {
       const { id: _id, ...rest } = item.data;
       setCal({ ...rest, payType: rest.payType ?? 'Paid' });
     }
-  }, [editing, item.data, cal]);
+  }, [editing, item.data, item.isFetchedAfterMount, cal]);
   const save = useMutation({
     mutationFn: (draft) => (editing ? updateHolidayCalendar(String(id), draft) : createHolidayCalendar(draft)),
     onSuccess: () => {
@@ -58,7 +63,25 @@ export default function HolidayCalendarForm() {
     },
     onError: (err) => setError(errorMessage(err, 'Unable to save the holiday calendar.')),
   });
-  const title = editing ? (canEdit ? 'Edit holiday calendar' : 'Holiday calendar') : 'New holiday calendar';
+  // Web "Upload Excel": only the date and name columns are read, the form has the rest.
+  const upload = useMutation({
+    mutationFn: async () => {
+      const res = await DocumentPicker.getDocumentAsync({ type: EXCEL_MIMES, copyToCacheDirectory: true });
+      const asset = res.canceled ? null : res.assets?.[0];
+      if (!asset) return null;
+      if (!/\.(xlsx|xls)$/i.test(asset.name)) throw new Error('Only Excel files (.xlsx or .xls) can be uploaded');
+      if (asset.size > 5 * 1024 * 1024) throw new Error('File is larger than 5 MB');
+      const rows = await readHolidayExcel(asset, ['Holiday Date', 'Holiday Name']);
+      return { name: asset.name, rows: rows.filter((r) => r.date && r.name).map((r) => ({ date: r.date, name: r.name })) };
+    },
+    onSuccess: (file) => {
+      if (!file) return;
+      setCal((prev) => ({ ...prev, uploadedFile: file.name, holidays: file.rows.length ? file.rows : prev.holidays }));
+      Alert.alert('Holiday calendar', `${file.rows.length} holidays read from ${file.name}`);
+    },
+    onError: (err) => Alert.alert('Holiday calendar', errorMessage(err, 'Unable to read this Excel file')),
+  });
+  const title = editing && canEdit && cal?.name ? `Edit ${item.data?.name || cal.name}` : 'Holiday calendar';
   if (editing && (item.isLoading || (!cal && !item.error))) {
     return (
       <Page>
@@ -79,7 +102,7 @@ export default function HolidayCalendarForm() {
   const set = (patch) => setCal((prev) => ({ ...prev, ...patch }));
   const setHoliday = (i, patch) =>
     set({ holidays: cal.holidays.map((h, idx) => (idx === i ? { ...h, ...patch } : h)) });
-  const addHoliday = () => set({ holidays: [...cal.holidays, { date: '', name: '' }] });
+  const addHoliday = () => set({ holidays: [...cal.holidays, { date: `${cal.year}-01-01`, name: '' }] });
   const removeHoliday = (i) => set({ holidays: cal.holidays.filter((_, idx) => idx !== i) });
   const submit = () => {
     if (!cal.name.trim()) return setError('Calendar name is required.');
@@ -109,8 +132,10 @@ export default function HolidayCalendarForm() {
     <Page>
       <Header title={title} />
       <Card style={{ gap: 16 }}>
+        <Muted>Upload an Excel file (Holiday Date, Holiday Name) or add holidays inline.</Muted>
         <Field
-          label="Calendar name *"
+          label={<Required>Name</Required>}
+          accessibilityLabel="Name"
           value={cal.name}
           onChangeText={(v) => set({ name: v })}
           placeholder="e.g. India Holidays"
@@ -128,11 +153,25 @@ export default function HolidayCalendarForm() {
           keyboardType="number-pad"
         />
         <Select
-          label="Paid / unpaid"
+          label="Holiday Category"
           value={cal.payType}
           options={HOLIDAY_PAY_TYPES.map((t) => ({ label: t, value: t }))}
           onChange={(v) => set({ payType: v })}
         />
+        <View style={{ gap: 6 }}>
+          <Text style={{ color: c.text, fontWeight: '600', fontSize: 14 }}>Upload Excel</Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
+            <Button
+              size="sm"
+              icon="cloud-upload-outline"
+              title="Choose Excel file"
+              variant="outline"
+              onPress={() => upload.mutate()}
+              loading={upload.isPending}
+            />
+            <Muted style={{ fontSize: 12.5 }}>{cal.uploadedFile || '.xlsx or .xls · max 5 MB'}</Muted>
+          </View>
+        </View>
       </Card>
 
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -159,7 +198,10 @@ export default function HolidayCalendarForm() {
       ))}
 
       <ErrorText>{error}</ErrorText>
-      <Button title={editing ? 'Save calendar' : 'Create calendar'} onPress={submit} loading={save.isPending} />
+      <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 10 }}>
+        <Button size="sm" title="Cancel" variant="outline" onPress={() => router.back()} disabled={save.isPending} />
+        <Button size="sm" icon="checkmark" title="Save" onPress={submit} loading={save.isPending} />
+      </View>
     </Page>
   );
 }

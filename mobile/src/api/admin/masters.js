@@ -58,7 +58,9 @@ export async function loadOptions(endpoint, labelKey, valueKey = 'id', params) {
 export async function loadNameOptions(endpoint, params) {
   const { data } = await api.get(endpoint, { params });
   const d = unwrap(data);
-  const rows = Array.isArray(d) ? d : (d?.items ?? d?.results ?? d?.data ?? []);
+  const rows = Array.isArray(d)
+    ? d
+    : (d?.items ?? d?.results ?? d?.data ?? d?.credits ?? d?.approval_chains ?? []);
   return rows
     .map((o) => (typeof o === 'string' ? o : (o?.name ?? o?.label ?? o?.value ?? o?.credit ?? o?.approval_chain ?? '')))
     .map((s) => String(s ?? '').trim())

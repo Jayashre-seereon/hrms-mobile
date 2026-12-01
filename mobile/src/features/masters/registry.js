@@ -23,101 +23,162 @@ const STATUSES = ['Active', 'Inactive'];
 const t = (v) => String(v ?? '').trim();
 const toApiTime = (v) => (/^\d{2}:\d{2}$/.test(t(v)) ? `${t(v)}:00` : t(v));
 const fromApiTime = (v) => (v ? String(v).slice(0, 5) : '');
-/** name / description / status masters (recruitment + exit). */
+const designationType = (r) =>
+  DESIGNATION_TYPES.find((x) => x.value === String(r.designation_type ?? '').toLowerCase())?.label;
+const createdAt = (r) => Date.parse(r?.created_at ?? '') || 0;
+const minutes = (v) => {
+  const [h, m] = String(v || '00:00')
+    .split(':')
+    .map(Number);
+  return h * 60 + m;
+};
+const ALL_ROWS = { page: 1, page_size: 100 };
+/** The company configuration pages (web Grade / Category / Section / Department / Designation). */
+const page = (extra) => ({
+  form: 'page',
+  serial: true,
+  group: 'Organisation',
+  allPages: true,
+  listParams: ALL_ROWS,
+  canDelete: true,
+  ...extra,
+});
+/** name / description / status masters (web recruitment CrudSection). */
 const nameDescStatus = (extra) => ({
+  group: 'Recruitment',
+  module: 'recruitment',
+  allPages: true,
   titleOf: (r) => r.name ?? '',
   subtitleOf: (r) => [r.code, r.description],
   statusOf: (r) => r.status,
-  listParams: { page: 1, page_size: 100 },
+  listParams: ALL_ROWS,
   fields: [
     { key: 'name', label: 'Name', required: true },
     { key: 'description', label: 'Description', type: 'textarea' },
-    { key: 'status', label: 'Status', type: 'select', options: STATUSES, defaultValue: 'Active' },
+    { key: 'status', label: 'Status', type: 'select', options: STATUSES, required: true, defaultValue: 'Active' },
   ],
   toPayload: (v) => ({ name: t(v.name), description: t(v.description), status: v.status || 'Active' }),
   canDelete: true,
   ...extra,
 });
-/** name / description masters without status (termination, warning, complaint types). */
+/** name / description masters without status (web MasterTable: termination, warning, complaint types). */
 const nameDesc = (extra) => ({
   group: 'Exit & cases',
   module: 'exit',
+  allPages: true,
   titleOf: (r) => r.name ?? '',
   subtitleOf: (r) => [r.code, r.description],
-  listParams: { page: 1, page_size: 100 },
+  listParams: ALL_ROWS,
   fields: [
-    { key: 'name', label: 'Name', required: true },
-    { key: 'description', label: 'Description', type: 'textarea' },
+    { key: 'name', label: 'Name', required: true, unique: true, placeholder: 'Enter name' },
+    { key: 'description', label: 'Description', type: 'textarea', placeholder: 'Short description' },
   ],
   toPayload: (v) => ({ name: t(v.name), description: t(v.description) }),
+  // Web MasterTable: PATCH when one field changed, otherwise PUT.
+  updateMethod: 'patch-single-else-put',
   canDelete: true,
   ...extra,
 });
 const BASE_MASTERS = [
   // ---------- Organisation ----------
-  {
+  page({
     key: 'department-grades',
-    title: 'Department grades',
+    title: 'Department Grade Management',
+    desc: 'Create and manage grades (GRD01, GRD02, …) across your organization.',
     singular: 'Grade',
-    group: 'Organisation',
+    plural: 'grades',
     endpoint: '/department-grades',
     module: 'organization',
-    icon: 'ribbon-outline',
+    icon: 'layers-outline',
     titleOf: (r) => r.grade_code ?? r.name ?? '',
     viewOf: (r) => [['Grade Code', r.grade_code ?? r.name]],
-    fields: [{ key: 'grade_code', label: 'Grade code', required: true, placeholder: 'e.g. GRD01', uppercase: true }],
-    canDelete: true,
-  },
-  {
+    fields: [
+      {
+        key: 'grade_code',
+        label: 'Grade Code',
+        required: true,
+        unique: true,
+        uniqueError: () => 'This grade code already exists.',
+        placeholder: 'e.g. GRD01',
+        maxLength: 30,
+        uppercase: true,
+      },
+    ],
+  }),
+  page({
     key: 'department-categories',
-    title: 'Department categories',
+    title: 'Category Management',
+    desc: 'Create and manage category types (Managerial, Skilled, Semi-skilled, …).',
     singular: 'Category',
-    group: 'Organisation',
+    plural: 'categories',
     endpoint: '/department-categories',
     module: 'organization',
     icon: 'pricetags-outline',
     titleOf: (r) => r.category_name ?? r.name ?? '',
     viewOf: (r) => [['Category Type', r.category_name ?? r.name]],
-    fields: [{ key: 'category_name', label: 'Category type', required: true, placeholder: 'e.g. Managerial' }],
-    canDelete: true,
-  },
-  {
+    fields: [
+      {
+        key: 'category_name',
+        label: 'Category Type',
+        required: true,
+        unique: true,
+        uniqueError: () => 'This category type already exists.',
+        placeholder: 'e.g. Managerial',
+        maxLength: 100,
+      },
+    ],
+  }),
+  page({
     key: 'department-sections',
-    title: 'Department sections',
+    title: 'Department Section Management',
+    desc: 'Create and manage sections within your departments.',
     singular: 'Section',
-    group: 'Organisation',
+    plural: 'sections',
     endpoint: '/department-sections',
     module: 'organization',
     titleOf: (r) => r.section_name ?? r.name ?? '',
-    icon: 'albums-outline',
+    icon: 'git-network-outline',
     subtitleOf: (r) => [r.section_code],
     viewOf: (r) => [
       ['Section Name', r.section_name ?? r.name],
       ['Section Code', r.section_code],
     ],
     fields: [
-      { key: 'section_name', label: 'Section name', required: true, maxLength: 100 },
+      {
+        key: 'section_name',
+        label: 'Section Name',
+        required: true,
+        unique: true,
+        uniqueError: () => 'This section name already exists.',
+        placeholder: 'Enter section name',
+        maxLength: 100,
+        clean: cleanName,
+        validate: (v) => nameError(v, 'Section name'),
+      },
       {
         key: 'section_code',
-        label: 'Section code',
+        label: 'Section Code',
         required: true,
+        unique: true,
+        uniqueError: () => 'This section code already exists.',
         uppercase: true,
         placeholder: 'e.g. SEC01',
         maxLength: 30,
         clean: (x) => x.replace(/[^A-Z0-9_-]/g, ''),
+        validate: (v) =>
+          /^[A-Z0-9][A-Z0-9_-]*$/.test(t(v)) ? '' : 'Section code can only contain letters, digits, - and _.',
       },
     ],
-    canDelete: true,
-  },
-  {
+  }),
+  page({
     key: 'departments',
-    title: 'Departments',
+    title: 'Department Management',
+    desc: 'Create and manage departments across your organization.',
     singular: 'Department',
-    group: 'Organisation',
+    plural: 'departments',
     endpoint: '/departments',
     // Newest first, so a department just added is on top (web).
-    listParams: { page: 1, page_size: 100, sort_by: 'created_at', sort_order: 'desc' },
-    allPages: true,
+    listParams: { ...ALL_ROWS, sort_by: 'created_at', sort_order: 'desc' },
     canImport: true,
     module: 'organization',
     icon: 'business-outline',
@@ -147,21 +208,21 @@ const BASE_MASTERS = [
         label: 'Department Grade',
         type: 'select',
         emptyLabel: 'None',
-        optionsFrom: { endpoint: '/department-grades', labelKey: 'grade_code' },
+        optionsFrom: { endpoint: '/department-grades', labelKey: 'grade_code', allPages: true },
       },
       {
         key: 'category_id',
         label: 'Category',
         type: 'select',
         emptyLabel: 'None',
-        optionsFrom: { endpoint: '/department-categories', labelKey: 'category_name' },
+        optionsFrom: { endpoint: '/department-categories', labelKey: 'category_name', allPages: true },
       },
       {
         key: 'section_id',
         label: 'Section Name',
         type: 'select',
         emptyLabel: 'None',
-        optionsFrom: { endpoint: '/department-sections', labelKey: 'section_name' },
+        optionsFrom: { endpoint: '/department-sections', labelKey: 'section_name', allPages: true },
       },
       {
         id: 'section_code',
@@ -169,7 +230,7 @@ const BASE_MASTERS = [
         label: 'Section Code',
         type: 'select',
         emptyLabel: 'None',
-        optionsFrom: { endpoint: '/department-sections', labelKey: 'section_code' },
+        optionsFrom: { endpoint: '/department-sections', labelKey: 'section_code', allPages: true },
       },
       {
         key: 'department_name',
@@ -205,52 +266,42 @@ const BASE_MASTERS = [
       ...(v.category_id ? { category_id: v.category_id } : {}),
       ...(v.section_id ? { section_code_id: v.section_id, section_name_id: v.section_id } : {}),
     }),
-    canDelete: true,
-  },
-  {
+  }),
+  page({
     key: 'designations',
-    title: 'Designations',
+    title: 'Designation Management',
+    desc: 'Create and manage designations within your departments.',
     singular: 'Designation',
-    group: 'Organisation',
+    plural: 'designations',
+    search: 'Search designation or department',
     endpoint: '/super-admin/designations',
     listParams: { page: 1, page_size: 200 },
-    allPages: true,
+    // The API always answers A→Z: newest first, so a designation just added is on top (web).
+    sort: (a, b) => createdAt(b) - createdAt(a),
     canImport: true,
     module: 'employee', // backend: employee.edit
     icon: 'briefcase-outline',
     viewOf: (r) => [
+      ['Department', r.department_name],
       ['Designation Name', r.designation_name ?? r.name],
       ['Designation Code', r.designation_code],
-      ['Designation Year', r.designation_year == null ? '' : r.designation_year],
-      ['Department', r.department_name],
-      ['Type', DESIGNATION_TYPES.find((x) => x.value === String(r.designation_type ?? '').toLowerCase())?.label],
+      ['Designation Year', r.designation_year],
+      ['Designation type', designationType(r)],
     ],
     titleOf: (r) => r.designation_name ?? r.name ?? '',
     subtitleOf: (r) => [
-      [r.designation_code, r.designation_year != null ? `${r.designation_year} yrs` : null].filter(Boolean).join(' · '),
-      [
-        r.department_name,
-        DESIGNATION_TYPES.find((x) => x.value === String(r.designation_type ?? '').toLowerCase())?.label,
-      ]
-        .filter(Boolean)
-        .join(' · '),
+      [r.designation_code, r.designation_year != null ? `Year ${r.designation_year}` : null].filter(Boolean).join(' · '),
+      r.department_name,
     ],
+    badgeOf: designationType,
     fields: [
-      { key: 'designation_name', label: 'Designation name', required: true, validate: designationNameError },
-      {
-        key: 'designation_code',
-        label: 'Designation code',
-        disabled: true,
-        placeholder: 'Auto-generated from designation name',
-        preview: (v) => previewCode(v.designation_name),
-        hint: 'Auto-filled from the name. The final code is given when you save.',
-      },
-      { key: 'designation_year', label: 'Designation year', type: 'number', validate: designationYearError },
       {
         key: 'department',
         label: 'Department',
         type: 'select',
-        emptyLabel: 'None',
+        emptyLabel: 'Select department (Optional)',
+        hintIfEmpty:
+          'No departments available. You can still create a designation without selecting a department.',
         optionsFrom: {
           endpoint: '/departments',
           labelKey: 'department_name',
@@ -258,8 +309,51 @@ const BASE_MASTERS = [
           allPages: true,
         },
       },
-      { key: 'designation_type', label: 'Type', type: 'select', emptyLabel: 'None', options: DESIGNATION_TYPES },
+      {
+        key: 'designation_name',
+        label: 'Designation Name',
+        required: true,
+        placeholder: 'e.g. Software Engineer',
+        maxLength: 100,
+        validate: designationNameError,
+      },
+      {
+        key: 'designation_code',
+        label: 'Designation Code',
+        disabled: true,
+        placeholder: 'Auto-generated from designation name',
+        preview: (v) => previewCode(v.designation_name),
+        hint: 'Auto-filled from the name. The final code is given when you save.',
+      },
+      {
+        key: 'designation_year',
+        label: 'Promotional Year',
+        type: 'number',
+        placeholder: 'e.g. 3',
+        validate: designationYearError,
+      },
+      {
+        key: 'designation_type',
+        label: 'Designation type (Optional)',
+        type: 'select',
+        emptyLabel: 'None',
+        options: DESIGNATION_TYPES,
+        hint: 'People with an HR or Manager type are listed in the HR and Manager pickers.',
+      },
     ],
+    // The same name may exist once in each department (web).
+    validate: (v, { others }) => {
+      const same = (a, b) => t(a).toLowerCase() === t(b).toLowerCase();
+      const clash = others.some(
+        (r) => same(r.designation_name ?? r.name, v.designation_name) && same(r.department_name, v.department),
+      );
+      if (!clash) return {};
+      return {
+        designation_name: v.department
+          ? 'This designation already exists in the selected department.'
+          : 'This designation already exists without a department.',
+      };
+    },
     toForm: (r) => ({
       designation_name: r.designation_name ?? r.name ?? '',
       designation_code: r.designation_code ?? '',
@@ -279,49 +373,102 @@ const BASE_MASTERS = [
       designation_year: t(v.designation_year) === '' ? null : Number(v.designation_year),
       is_active: v.is_active ?? true,
     }),
-    canDelete: true,
-  },
+  }),
   // ---------- Attendance ----------
   {
     key: 'shifts',
-    title: 'Shifts',
+    form: 'page',
+    title: 'Shift management',
     singular: 'Shift',
+    plural: 'shifts',
     group: 'Attendance',
     endpoint: '/attendance/shifts',
-    listParams: { page: 1, page_size: 100 },
+    listParams: ALL_ROWS,
+    allPages: true,
     module: 'attendance',
+    icon: 'time-outline',
+    addTitle: 'Create Shift',
+    editTitle: 'Edit Shift',
+    formHint: (editing) =>
+      editing ? 'Update the shift timings and break window.' : 'Define shift timings and an optional break window.',
     titleOf: (r) => r.shift_name ?? r.name ?? '',
     subtitleOf: (r) => [
-      `${fromApiTime(r.start_time)} – ${fromApiTime(r.end_time)}`,
-      r.office_name,
-      r.assigned_employees_count != null ? `${r.assigned_employees_count} employees` : null,
+      [r.code, r.office_name].filter(Boolean).join(' · '),
+      `${fromApiTime(r.start_time)} — ${fromApiTime(r.end_time)}`,
+      r.break_time_enabled
+        ? `Break ${fromApiTime(r.break_start_time)} — ${fromApiTime(r.break_end_time)}`
+        : 'No scheduled break',
+    ],
+    badgeOf: (r) => `${Number(r.assigned_employees_count ?? 0)} staff`,
+    listNote: (rows) =>
+      `${rows.length} shifts configured · ${rows.filter((r) => r.break_time_enabled).length} with scheduled breaks`,
+    viewOf: (r) => [
+      ['Shift Code / ID', r.code ?? r.id],
+      ['Shift Name', r.shift_name],
+      ['Office', r.office_name],
+      ['Start Time', fromApiTime(r.start_time)],
+      ['End Time', fromApiTime(r.end_time)],
+      ['Break Enabled', Boolean(r.break_time_enabled)],
+      ...(r.break_time_enabled
+        ? [
+            ['Break Start', fromApiTime(r.break_start_time)],
+            ['Break End', fromApiTime(r.break_end_time)],
+          ]
+        : []),
+      ['Assigned Employees', Number(r.assigned_employees_count ?? 0)],
     ],
     fields: [
-      { key: 'shift_name', label: 'Shift name', required: true },
+      {
+        key: 'shift_name',
+        label: 'Shift name',
+        required: true,
+        unique: true,
+        uniqueError: () => 'A shift with this name already exists.',
+        placeholder: 'e.g. Evening Shift',
+        maxLength: 100,
+      },
       {
         key: 'office_name',
-        label: 'Office',
+        label: 'Office (optional)',
         type: 'select',
-        optionsFrom: {
-          endpoint: '/attendance/shifts/offices/dropdown',
-          labelKey: 'office_name',
-          valueKey: 'office_name',
-        },
+        emptyLabel: 'No specific office',
+        optionsFrom: { endpoint: '/attendance/shifts/offices/dropdown', names: true },
       },
       { key: 'start_time', label: 'Start time', type: 'time', required: true },
       { key: 'end_time', label: 'End time', type: 'time', required: true },
-      { key: 'break_time_enabled', label: 'Break time', type: 'boolean', defaultValue: false },
-      { key: 'break_start_time', label: 'Break start', type: 'time', showIf: (v) => !!v.break_time_enabled },
-      { key: 'break_end_time', label: 'Break end', type: 'time', showIf: (v) => !!v.break_time_enabled },
+      { key: 'break_time_enabled', label: 'Break time', type: 'boolean', hint: 'Add a break window in between the shift' },
+      { key: 'break_start_time', label: 'Break start', type: 'time', required: true, showIf: (v) => !!v.break_time_enabled },
+      { key: 'break_end_time', label: 'Break end', type: 'time', required: true, showIf: (v) => !!v.break_time_enabled },
     ],
+    validate: (v) => {
+      if (!v.start_time || !v.end_time) return {};
+      const after = (from, to) => (minutes(to) - minutes(from) + 1440) % 1440;
+      const span = after(v.start_time, v.end_time); // an end before the start is the next day
+      if (span === 0) return { end_time: 'Start and end time cannot be the same.' };
+      const [from, to] = [v.break_start_time, v.break_end_time];
+      if (!v.break_time_enabled || !from || !to) return {};
+      const outside = [from, to].some((x) => after(v.start_time, x) > span);
+      return outside || from === to || after(from, to) >= span
+        ? { break_end_time: 'The break must fall inside the shift and end after it starts.' }
+        : {};
+    },
+    newForm: () => ({
+      shift_name: '',
+      office_name: '',
+      start_time: '09:30',
+      end_time: '18:30',
+      break_time_enabled: true,
+      break_start_time: '13:00',
+      break_end_time: '13:45',
+    }),
     toForm: (r) => ({
       shift_name: r.shift_name ?? '',
       office_name: r.office_name ?? '',
       start_time: fromApiTime(r.start_time),
       end_time: fromApiTime(r.end_time),
       break_time_enabled: Boolean(r.break_time_enabled),
-      break_start_time: fromApiTime(r.break_start_time),
-      break_end_time: fromApiTime(r.break_end_time),
+      break_start_time: fromApiTime(r.break_start_time) || '13:00',
+      break_end_time: fromApiTime(r.break_end_time) || '13:45',
     }),
     toPayload: (v) => ({
       shift_name: t(v.shift_name),
@@ -339,41 +486,48 @@ const BASE_MASTERS = [
   // ---------- Recruitment ----------
   nameDescStatus({
     key: 'job-types',
-    title: 'Job types',
-    singular: 'Job type',
-    group: 'Recruitment',
+    title: 'Job Type',
+    desc: 'Employment types used across job postings.',
+    singular: 'Job Type',
+    plural: 'job types',
+    codePrefix: 'JT',
+    icon: 'briefcase-outline',
     endpoint: '/recruitment/job-types',
-    module: 'recruitment',
   }),
   nameDescStatus({
     key: 'candidate-sources',
-    title: 'Candidate sources',
-    singular: 'Candidate source',
-    group: 'Recruitment',
+    title: 'Candidate Sources',
+    desc: 'Where your applicants come from.',
+    singular: 'Source',
+    plural: 'candidate sources',
+    codePrefix: 'CS',
+    icon: 'people-outline',
     endpoint: '/recruitment/candidate-sources',
-    module: 'recruitment',
   }),
   nameDescStatus({
     key: 'interview-types',
-    title: 'Interview types',
-    singular: 'Interview type',
-    group: 'Recruitment',
+    title: 'Interview Types',
+    desc: 'Modes in which interviews are conducted.',
+    singular: 'Interview Type',
+    plural: 'interview types',
+    codePrefix: 'IT',
+    icon: 'chatbubbles-outline',
     endpoint: '/recruitment/interview-types',
-    module: 'recruitment',
   }),
   nameDescStatus({
     key: 'interview-rounds',
-    title: 'Interview rounds',
-    singular: 'Interview round',
-    group: 'Recruitment',
+    title: 'Interview Rounds',
+    desc: 'Rounds mapped to a specific job opening.',
+    singular: 'Round',
+    plural: 'interview rounds',
+    icon: 'list-outline',
     endpoint: '/recruitment/interview-rounds',
-    module: 'recruitment',
     subtitleOf: (r) => [r.code, r.job_name, r.description],
     fields: [
-      { key: 'name', label: 'Name', required: true },
-      { key: 'job_name', label: 'Job' },
+      { key: 'name', label: 'Name', required: true, maxLength: 150 },
+      { key: 'job_name', label: 'Job', required: true, placeholder: 'Senior Frontend Engineer', maxLength: 200 },
+      { key: 'status', label: 'Status', type: 'select', options: STATUSES, required: true, defaultValue: 'Active' },
       { key: 'description', label: 'Description', type: 'textarea' },
-      { key: 'status', label: 'Status', type: 'select', options: STATUSES, defaultValue: 'Active' },
     ],
     toPayload: (v) => ({
       name: t(v.name),
@@ -384,31 +538,27 @@ const BASE_MASTERS = [
   }),
   nameDescStatus({
     key: 'job-locations',
-    title: 'Job locations',
-    singular: 'Job location',
-    group: 'Recruitment',
+    title: 'Job Locations',
+    desc: 'Used when publishing job postings.',
+    singular: 'Location',
+    plural: 'job locations',
+    icon: 'location-outline',
     endpoint: '/recruitment/job-locations',
-    module: 'recruitment',
     subtitleOf: (r) => [
       r.code,
-      [r.city, r.state, r.country].filter(Boolean).join(', '),
-      r.remote_work ? `Remote: ${r.remote_work}` : null,
+      r.address,
+      [r.city, r.state, r.country, r.postal_code].filter(Boolean).join(', '),
+      r.remote_work ? `Remote work: ${r.remote_work}` : null,
     ],
     fields: [
-      { key: 'name', label: 'Name', required: true },
-      { key: 'address', label: 'Address', type: 'textarea' },
-      { key: 'city', label: 'City' },
-      { key: 'state', label: 'State' },
-      { key: 'country', label: 'Country' },
-      { key: 'postal_code', label: 'Postal code' },
-      {
-        key: 'remote_work',
-        label: 'Remote work',
-        type: 'select',
-        options: ['No', 'Yes', 'Hybrid'],
-        defaultValue: 'No',
-      },
-      { key: 'status', label: 'Status', type: 'select', options: STATUSES, defaultValue: 'Active' },
+      { key: 'name', label: 'Name', required: true, maxLength: 150 },
+      { key: 'address', label: 'Address', maxLength: 500 },
+      { key: 'city', label: 'City', required: true, maxLength: 100 },
+      { key: 'state', label: 'State', maxLength: 100 },
+      { key: 'country', label: 'Country', required: true, maxLength: 100 },
+      { key: 'postal_code', label: 'Postal Code', maxLength: 30 },
+      { key: 'remote_work', label: 'Remote Work', type: 'select', options: ['Yes', 'No'], required: true },
+      { key: 'status', label: 'Status', type: 'select', options: STATUSES, required: true, defaultValue: 'Active' },
     ],
     toPayload: (v) => ({
       name: t(v.name),
@@ -423,18 +573,27 @@ const BASE_MASTERS = [
   }),
   nameDescStatus({
     key: 'onboarding-checklists',
-    title: 'Onboarding checklists',
+    title: 'Onboarding Checklists',
+    desc: 'Tasks completed before a candidate becomes an employee.',
     singular: 'Checklist',
-    group: 'Recruitment',
+    plural: 'onboarding checklists',
+    codePrefix: 'OC',
+    icon: 'checkbox-outline',
     endpoint: '/recruitment/onboarding-checklists',
-    module: 'recruitment',
     titleOf: (r) => r.checklist_name ?? r.name ?? '',
-    subtitleOf: (r) => [Array.isArray(r.items) ? r.items.join(', ') : r.items, r.description],
+    subtitleOf: (r) => [r.code, Array.isArray(r.items) ? r.items.join(', ') : r.items, r.description],
     fields: [
-      { key: 'checklist_name', label: 'Checklist name', required: true },
-      { key: 'items', label: 'Items (comma separated)', type: 'textarea' },
+      { key: 'checklist_name', label: 'Checklist Name', required: true },
+      {
+        key: 'items',
+        label: 'Items (comma separated)',
+        type: 'textarea',
+        required: true,
+        placeholder: 'Offer signed, BGV, Asset allocation',
+        validate: (v) => (/[^\s,]/.test(String(v ?? '')) ? '' : 'Items (comma separated) is required.'),
+      },
+      { key: 'status', label: 'Status', type: 'select', options: STATUSES, required: true, defaultValue: 'Active' },
       { key: 'description', label: 'Description', type: 'textarea' },
-      { key: 'status', label: 'Status', type: 'select', options: STATUSES, defaultValue: 'Active' },
     ],
     toForm: (r) => ({
       checklist_name: r.checklist_name ?? r.name ?? '',
@@ -455,15 +614,29 @@ const BASE_MASTERS = [
   // ---------- Exit & cases ----------
   nameDesc({
     key: 'termination-types',
-    title: 'Termination types',
-    singular: 'Termination type',
+    title: 'Termination Types',
+    desc: 'Categories used in the employee termination form',
+    singular: 'Termination Type',
+    plural: 'termination types',
+    icon: 'person-remove-outline',
     endpoint: '/termination-types',
   }),
-  nameDesc({ key: 'warning-types', title: 'Warning types', singular: 'Warning type', endpoint: '/warning-types' }),
+  nameDesc({
+    key: 'warning-types',
+    title: 'Warning Types',
+    desc: 'Categories used when issuing warnings',
+    singular: 'Warning Type',
+    plural: 'warning types',
+    icon: 'warning-outline',
+    endpoint: '/warning-types',
+  }),
   nameDesc({
     key: 'complaint-types',
-    title: 'Complaint types',
-    singular: 'Complaint type',
+    title: 'Complaint Types',
+    desc: 'Categories used when logging complaints',
+    singular: 'Complaint Type',
+    plural: 'complaint types',
+    icon: 'chatbox-ellipses-outline',
     endpoint: '/complaint-types',
   }),
   // ---------- Assets ----------
@@ -568,6 +741,20 @@ const KEY_MODULE = {
 export const masterModules = (m) => (m.key in KEY_MODULE ? KEY_MODULE[m.key] : (GROUP_MODULE[m.group] ?? null));
 
 export const rowId = (m, row) => String(m.idOf ? m.idOf(row) : row?.id);
+/** Lower-case plural of a master ("departments"), for totals, search and empty texts. */
+export const pluralOf = (m) => m.plural ?? m.title.toLowerCase();
+/** Rows as the web lists them: in its order, with its display-only codes (JT-01, AWD-01 …) where it makes them up. */
+export function masterRows(m, rows) {
+  const sorted = m.sort ? [...rows].sort(m.sort) : rows;
+  if (!m.codePrefix) return sorted;
+  return sorted.map((r, i) => ({ ...r, code: `${m.codePrefix}-${String(i + 1).padStart(2, '0')}` }));
+}
+/** The web's form titles and button: "Add / Update Grade" + "Create Grade", "Add / Edit Source" + "Save". */
+export function formTexts(m, editing) {
+  const isPage = m.form === 'page';
+  if (editing) return { title: m.editTitle ?? `${isPage ? 'Update' : 'Edit'} ${m.singular}`, save: 'Save Changes' };
+  return { title: m.addTitle ?? `Add ${m.singular}`, save: isPage ? `Create ${m.singular}` : 'Save' };
+}
 export const getMaster = (key) => MASTERS.find((m) => m.key === key);
 /** Default form values for a master (new item, or from an existing row). */
 export function formValues(m, row) {

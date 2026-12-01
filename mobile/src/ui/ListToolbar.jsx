@@ -4,10 +4,10 @@ import { Card, Muted } from './components';
 import { useColors } from './theme';
 
 /**
- * Head of a list screen (web master pages): the total, search, and the small import / export buttons passed as
- * children. Adding is the round + button of the screen (kit Fab).
+ * Head of a list screen (web master pages): the total, the page's description, search, and the small import / export
+ * buttons passed as children. Adding is the round + button of the screen (kit Fab).
  */
-export function ListToolbar({ icon = 'layers-outline', label, total, shown, search, onSearch, placeholder, children }) {
+export function ListToolbar({ icon = 'layers-outline', label, note, total, shown, search, onSearch, placeholder, children }) {
   const c = useColors();
   return (
     <Card style={{ gap: 14 }}>
@@ -20,6 +20,7 @@ export function ListToolbar({ icon = 'layers-outline', label, total, shown, sear
           <Muted style={{ fontSize: 12 }}>{label}</Muted>
         </View>
       </View>
+      {note ? <Muted style={{ fontSize: 12.5, marginTop: -4 }}>{note}</Muted> : null}
       {onSearch ? (
         <View style={[styles.search, { borderColor: c.border, backgroundColor: c.card }]}>
           <Ionicons name="search-outline" size={18} color={c.muted} />

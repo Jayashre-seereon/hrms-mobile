@@ -1,7 +1,9 @@
 import { api } from '@/lib/api';
 import { EXTRA_MASTERS } from '@/features/masters/extra-masters';
-import { appendFile, MULTIPART, xlsxAsset } from '@/lib/files';
+import { appendFile, MULTIPART, readXlsxRows, xlsxAsset } from '@/lib/files';
+import { calendarCount, HOLIDAY_COLUMNS, readHolidayExcel } from './holiday-excel';
 import { listMaster } from './masters';
+import { uploadHolidayCalendars } from './masters-extra';
 /**
  * Excel import of departments and designations (web Department.jsx / Designation.jsx handleBulkFile).
  * Each importer takes the sheet rows and returns { created, total, errors }.
@@ -209,43 +211,58 @@ function leaveRow(get) {
   };
   return { values, problems };
 }
-/** The whole file is checked first: nothing is created while any row is wrong. Stops at the first server error. */
-async function importLeaveTypes(rows) {
+/** Rows of the file with their problems; nothing is sent yet (web parseFile). */
+async function checkLeaveTypes(asset) {
+  const rows = await readXlsxRows(asset);
   const head = (rows[0] ?? []).map(headingKey);
+  const body = rows
+    .map((cells, i) => ({ cells, rowNo: i + 1 }))
+    .slice(1)
+    .filter((r) => r.cells.some((v) => text(v)));
+  if (!body.length) throw new Error('No data rows found in the first sheet');
   const missing = LEAVE_HEADERS.filter((h) => !head.includes(headingKey(h)));
-  if (missing.length) return missingError(missing);
-  const out = { created: 0, total: 0, errors: [] };
+  if (missing.length) throw new Error(`Missing columns: ${missing.join(', ')}`);
+  if (body.length > LEAVE_MAX_ROWS) throw new Error(`Maximum ${LEAVE_MAX_ROWS} rows per upload`);
   const seen = new Set();
-  const ready = [];
-  rows.slice(1).forEach((row, i) => {
-    if (row.every((v) => !text(v))) return;
-    out.total += 1;
-    const { values, problems } = leaveRow((label) => row[head.indexOf(headingKey(label))]);
+  return body.map(({ cells, rowNo }) => {
+    const { values, problems } = leaveRow((label) => cells[head.indexOf(headingKey(label))]);
     const key = values.name.toLowerCase();
     if (key && seen.has(key)) problems.push('Duplicate leave type name in this file');
     seen.add(key);
-    if (problems.length) out.errors.push(`Row ${i + 2}: ${problems.join('; ')}`);
-    else ready.push({ line: i + 2, values });
+    return { rowNo, values, errors: problems };
   });
-  if (!out.total) out.errors.push('The file has no data rows.');
-  if (out.total > LEAVE_MAX_ROWS) out.errors.push(`Maximum ${LEAVE_MAX_ROWS} rows per upload.`);
-  if (out.errors.length) return out;
+}
+/** POST /leave-types per row; stops at the first server error. */
+async function uploadLeaveTypes(rows, asset) {
   const { toPayload } = EXTRA_MASTERS.find((m) => m.key === 'leave-types');
-  for (const { line, values } of ready) {
+  let created = 0;
+  for (const { rowNo, values } of rows) {
     try {
       await api.post('/leave-types', toPayload(values));
-      out.created += 1;
+      created += 1;
     } catch (err) {
-      out.errors.push(`Upload stopped at row ${line} (${values.name}): ${messagesOf(err).join('; ')}`);
-      break;
+      return {
+        title: `Created ${created} leave type(s) from ${asset.name}.`,
+        errors: [`Upload stopped at row ${rowNo} (${values.name}): ${messagesOf(err).join('; ')}`],
+      };
     }
   }
-  return out;
+  return { title: `Created ${created} leave type(s) from ${asset.name}.` };
 }
+/** POST /attendance/holiday-calendars/upload with the file as it is: one calendar per Holiday Title + Year. */
+async function uploadHolidays(rows, asset) {
+  const calendars = await uploadHolidayCalendars(asset);
+  return {
+    title: `${calendars.length} calendar(s) created from ${asset.name}`,
+    lines: calendars.map((c) => `${c.name} · ${c.type} · ${c.year} · ${c.payType} · ${c.holidays.length} holidays`),
+  };
+}
+const thisYear = new Date().getFullYear();
 export const MASTER_IMPORTS = {
   'leave-types': {
     title: 'Bulk upload leave types',
     sheet: 'Leave Types',
+    file: 'leave_types_template.xlsx',
     headers: LEAVE_HEADERS,
     examples: [LEAVE_EXAMPLE],
     notes: [
@@ -253,21 +270,63 @@ export const MASTER_IMPORTS = {
       'Encashable, Clubbable, Paid and Active: Yes or No.',
       'Nothing is uploaded while any row has an error.',
     ],
-    run: importLeaveTypes,
+    check: checkLeaveTypes,
+    lines: ({ values: v }) => [
+      v.name || '—',
+      `Code: ${v.code || '—'} · Annual: ${v.annual_days}`,
+      `${v.credit} · ${v.approval_chain}`,
+    ],
+    fixText: () =>
+      'Fix the rows marked in red and choose the file again. No rows are uploaded while errors remain.',
+    uploadLabel: (n) => `Upload ${n} leave type(s)`,
+    uploadError: 'Unable to upload leave types.',
+    upload: uploadLeaveTypes,
+  },
+  'holiday-calendars': {
+    title: 'Bulk upload holiday calendars',
+    sheet: 'Holidays',
+    file: 'holiday_calendar_template.xlsx',
+    headers: HOLIDAY_COLUMNS,
+    examples: [
+      ['National Holidays', 'National', thisYear, 'Paid', `${thisYear}-01-26`, 'Republic Day'],
+      ['National Holidays', 'National', thisYear, 'Paid', `${thisYear}-08-15`, 'Independence Day'],
+    ],
+    notes: [
+      'One row per holiday; each Holiday Title + Year becomes one calendar.',
+      'Type: National, Regional / State or Optional / Restricted. Leave Category: Paid or Unpaid.',
+      'The file is uploaded only when every row is valid.',
+    ],
+    check: (asset) => readHolidayExcel(asset),
+    summary: (rows) => `${calendarCount(rows)} calendar(s)`,
+    lines: (r) => [
+      `${r.date || '—'} · ${r.name || '—'}`,
+      [r.title || '—', r.type || '—', Number.isInteger(r.year) ? r.year : '—', r.payType || '—'].join(' · '),
+    ],
+    fixText: (n) =>
+      `Fix the ${n} row(s) marked in red in your Excel file and choose it again. The file is uploaded only when every row is valid.`,
+    uploadLabel: (n) => `Upload ${n} holiday(s)`,
+    uploadError: 'Unable to upload the holiday calendars.',
+    upload: uploadHolidays,
+    refresh: [['admin', 'masters', 'holiday-calendars'], ['holidays']],
   },
   departments: {
-    title: 'Import departments',
+    title: 'Bulk Upload Departments',
     sheet: 'Departments',
+    file: 'department_template.xlsx',
     headers: DEPT_HEADERS,
     notes: ['Grade, category and section must already exist.', 'Department Code may stay empty: the server generates it.'],
     run: importDepartments,
   },
   designations: {
-    title: 'Import designations',
+    title: 'Bulk Upload Designations',
     sheet: 'Designations',
+    file: 'designation_template.xlsx',
+    examples: [['Software Engineer', 'SE-01', 3, 'Engineering', 'manager']],
     headers: DESIG_HEADERS,
     notes: [
-      'Designation Name: letters and spaces only, starting with a capital letter.',
+      'Delete the sample row before uploading.',
+      'Designation Name: letters and spaces only, starting with a capital letter, at most 100 letters.',
+      'Designation Code: may stay empty, it is generated (e.g. SE-01).',
       'Designation Year: whole number 0–99, or empty.',
       'Department Name: must match an existing department, or empty.',
       'Designation Type: hr, manager or ceo, or empty.',

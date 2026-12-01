@@ -5,18 +5,19 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Alert, View } from 'react-native';
-import { createMasterItem, deleteMasterItem, listMaster, patchMasterItem } from '@/api/admin/masters';
+import { Alert } from 'react-native';
+import { createMasterItem, deleteMasterItem, getMasterItem, listMaster, patchMasterItem } from '@/api/admin/masters';
 import { getMaster } from '@/features/masters/registry';
 import { errorMessage } from '@/lib/api';
 import { useAccess } from '@/lib/access';
 import { CompanyScopeNotice } from '@/lib/CompanyScopeNotice';
 import { useSession } from '@/store/session';
 import { Button, Muted } from '@/ui/components';
-import { Badge, ItemCard } from '@/ui/kit';
+import { Badge, Fab, ItemCard } from '@/ui/kit';
+import { ListToolbar } from '@/ui/ListToolbar';
 import { RowActions } from '@/ui/RowActions';
-import { saveLeaveMasterRow } from '@/web/features/organization/data/hr-masters';
-import { Panel, RecordSheet } from './parts';
+import { leaveMasterStore, saveLeaveMasterRow } from '@/web/features/organization/data/hr-masters';
+import { RecordSheet } from './parts';
 
 const KEY = ['admin', 'master', 'leave-types']; // shared with the leave types screens
 
@@ -101,7 +102,16 @@ function List() {
     (q.data ?? []).filter((r) => r && typeof r === 'object').forEach((r) => saveLeaveMasterRow(fromApi(r)));
   }, [q.data]);
   const [viewId, setViewId] = useState(null);
-  const view = rows.find((r) => r.id === viewId);
+  const row = rows.find((r) => r.id === viewId);
+  // GET /{id}: the latest values; the list's own row is shown until (or unless) they arrive.
+  const fresh = useQuery({
+    queryKey: ['admin', 'master-item', 'leave-types', viewId],
+    queryFn: () => getMasterItem(master.endpoint, viewId),
+    enabled: !!viewId,
+    refetchOnMount: 'always',
+    retry: false,
+  });
+  const view = row ? (fresh.data?.id ? fromApi(fresh.data) : row) : null;
   const refresh = () => qc.invalidateQueries({ queryKey: KEY });
   const edit = (id) => router.push(`/admin/masters/form?key=leave-types&id=${encodeURIComponent(id)}`);
 
@@ -147,6 +157,7 @@ function List() {
   const remove = useMutation({
     mutationFn: (r) => deleteMasterItem(master.endpoint, r.id),
     onSuccess: (_, r) => {
+      leaveMasterStore.set((list) => list.filter((x) => x.id !== r.id));
       refresh();
       Alert.alert('Leave master', `${r.name} deleted`);
     },
@@ -173,52 +184,46 @@ function List() {
 
   return (
     <>
-      <Panel
-        title="Leave master"
-        subtitle="Annual entitlement is credited pro-rata each quarter. Comp-off validity, clubbing and encashment rules live here.">
+      <ListToolbar
+        icon="airplane-outline"
+        label="Leave master — leave types"
+        note={master.desc}
+        total={q.isSuccess ? rows.length : undefined}>
         {canEdit ? (
           <>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            <Button
+              size="sm"
+              icon="cloud-upload-outline"
+              title="Bulk upload"
+              variant="outline"
+              onPress={() => router.push('/admin/masters/import?key=leave-types')}
+            />
+            {q.isSuccess && missing.length ? (
               <Button
                 size="sm"
-                icon="add"
-                title="Leave type"
-                onPress={() => router.push('/admin/masters/form?key=leave-types')}
-              />
-              <Button
-                size="sm"
-                icon="cloud-upload-outline"
-                title="Bulk upload"
+                icon="sparkles-outline"
+                title={`Add default leaves (${missing.length})`}
                 variant="outline"
-                onPress={() => router.push('/admin/masters/import?key=leave-types')}
+                loading={addDefaults.isPending}
+                onPress={() => addDefaults.mutate()}
               />
-              {q.isSuccess && missing.length ? (
-                <Button
-                  size="sm"
-                  icon="sparkles-outline"
-                  title={`Add default leaves (${missing.length})`}
-                  variant="outline"
-                  loading={addDefaults.isPending}
-                  onPress={() => addDefaults.mutate()}
-                />
-              ) : null}
-            </View>
+            ) : null}
             {q.isSuccess && missing.length ? (
               <Muted style={{ fontSize: 12 }}>Adds: {missing.map((d) => d.name).join(', ')}</Muted>
             ) : null}
           </>
         ) : null}
-        {rows.length ? null : (
-          <Muted>
-            {q.isLoading
-              ? 'Loading leave types…'
-              : q.isError
-                ? errorMessage(q.error, 'Could not load leave types from the server. Please refresh.')
-                : 'No leave types yet. Add one with the Leave type button.'}
-          </Muted>
-        )}
-        {q.isError ? <Button title="Retry" variant="outline" onPress={() => q.refetch()} /> : null}
-      </Panel>
+      </ListToolbar>
+      {rows.length ? null : (
+        <Muted>
+          {q.isLoading
+            ? 'Loading leave types…'
+            : q.isError
+              ? errorMessage(q.error, 'Could not load leave types from the server. Please refresh.')
+              : `No leave types yet.${canEdit ? ' Tap + to add one.' : ''}`}
+        </Muted>
+      )}
+      {q.isError ? <Button title="Retry" variant="outline" onPress={() => q.refetch()} /> : null}
       {rows.map((r) => (
         <ItemCard
           key={r.id}
@@ -230,7 +235,8 @@ function List() {
             `Clubbable: ${r.clubbable ? 'Yes' : 'No'} · Max consecutive: ${r.maxConsecutive || '—'}`,
             `Approval: ${r.approvalChain} · Validity: ${r.validityDays ? `${r.validityDays} days` : '—'}`,
             `Paid: ${r.paid ? 'Yes' : 'LOP'}`,
-          ]}>
+          ]}
+          onPress={() => setViewId(r.id)}>
           <RowActions
             name={r.name}
             onView={() => setViewId(r.id)}
@@ -281,4 +287,14 @@ export function LeaveMasterList() {
   if (isOrgMode) return <CompanyScopeNotice />;
   if (!hasModule('leave')) return <Muted>The leave module is not enabled for this company.</Muted>;
   return <List />;
+}
+
+/** The round + of the screen: a new leave type. */
+export function useCanAddLeaveType() {
+  const { can, hasModule, isOrgMode } = useAccess();
+  return !isOrgMode && hasModule('leave') && can('leave.edit');
+}
+export function AddLeaveType() {
+  const router = useRouter();
+  return <Fab label="Add leave type" onPress={() => router.push('/admin/masters/form?key=leave-types')} />;
 }

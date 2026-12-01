@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { Switch, Text, View } from 'react-native';
 import { Card, Field, Muted, Row } from '@/ui/components';
+import { ownTouch } from '@/ui/RowActions';
 import { Sheet } from '@/ui/Sheet';
 import { useColors } from '@/ui/theme';
 
@@ -44,12 +45,19 @@ export function SwitchRow({ label, hint, value, onChange, disabled }) {
         <Text style={{ color: c.text, fontWeight: '600', fontSize: 14 }}>{label}</Text>
         {hint ? <Muted style={{ fontSize: 12 }}>{hint}</Muted> : null}
       </View>
-      <Switch value={!!value} onValueChange={onChange} disabled={disabled} accessibilityLabel={label} />
+      <View {...ownTouch}>
+        <Switch value={!!value} onValueChange={onChange} disabled={disabled} accessibilityLabel={label} />
+      </View>
     </View>
   );
 }
 
-const asNumber = (text) => Number(text) || 0;
+/** "8,5" (comma decimal pad) → 8.5, "75,000" / "1,50,000" → 75000 / 150000. */
+const asNumber = (text) => {
+  const s = String(text ?? '').trim();
+  const grouped = /^-?\d{1,3}(,\d{2,3})*,\d{3}(\.\d*)?$/.test(s);
+  return Number(grouped ? s.replace(/,/g, '') : s.replace(',', '.')) || 0;
+};
 
 /**
  * Text field for a number kept as a number (web `<Input type="number">`): what is typed stays on screen
