@@ -75,7 +75,11 @@ export function Field({ label, error, ...props }) {
         style={[
           styles.input,
           props.multiline && { height: undefined, minHeight: 96, paddingTop: 12, textAlignVertical: 'top' },
-          { color: c.text, borderColor: error ? c.danger : c.border, backgroundColor: c.card },
+          {
+            color: c.text,
+            borderColor: error ? c.danger : c.border,
+            backgroundColor: props.editable === false ? c.mutedBg : c.card,
+          },
         ]}
       />
       {error ? <Text style={{ color: c.danger, fontSize: 13 }}>{error}</Text> : null}

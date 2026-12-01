@@ -9,8 +9,9 @@ import { Button } from './components';
 /**
  * "Export CSV" / "Export PDF" buttons.
  * `getData` (may be async) → { name, title, subtitle?, summary?, columns, rows }.
+ * `compact`: small buttons without a row of their own, for a toolbar (ui/ListToolbar).
  */
-export function ExportBar({ getData, formats = ['csv', 'pdf'], disabled }) {
+export function ExportBar({ getData, formats = ['csv', 'pdf'], disabled, compact }) {
   const company = useSession((s) => companyBranding(s.me).name ?? s.scopeCompanyName);
   const [busy, setBusy] = useState('');
   const run = async (format) => {
@@ -26,6 +27,19 @@ export function ExportBar({ getData, formats = ['csv', 'pdf'], disabled }) {
       setBusy('');
     }
   };
+  if (compact)
+    return formats.map((f) => (
+      <Button
+        key={f}
+        size="sm"
+        icon="download-outline"
+        title={`Export ${f.toUpperCase()}`}
+        variant="outline"
+        onPress={() => run(f)}
+        loading={busy === f}
+        disabled={disabled || !!busy}
+      />
+    ));
   return (
     <View style={{ flexDirection: 'row', gap: 10 }}>
       {formats.map((f) => (

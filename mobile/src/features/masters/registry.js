@@ -10,6 +10,15 @@
  */
 import { DESIGNATION_TYPES, designationNameError, designationYearError } from '@/api/admin/master-imports';
 import { EXTRA_MASTERS } from './extra-masters';
+import { nameError } from './validation';
+/** Web NAME_INVALID_CHARS: letters and common punctuation only, no digits. */
+const cleanName = (x) => x.replace(/[^\p{L}\s.&'()/-]/gu, '');
+/** Web previewDepartmentCode / previewDesignationCode: the server gives the real code when the record is saved. */
+const previewCode = (name) =>
+  String(name ?? '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '')
+    .slice(0, 3);
 const STATUSES = ['Active', 'Inactive'];
 const t = (v) => String(v ?? '').trim();
 const toApiTime = (v) => (/^\d{2}:\d{2}$/.test(t(v)) ? `${t(v)}:00` : t(v));
@@ -53,7 +62,9 @@ const BASE_MASTERS = [
     group: 'Organisation',
     endpoint: '/department-grades',
     module: 'organization',
+    icon: 'ribbon-outline',
     titleOf: (r) => r.grade_code ?? r.name ?? '',
+    viewOf: (r) => [['Grade Code', r.grade_code ?? r.name]],
     fields: [{ key: 'grade_code', label: 'Grade code', required: true, placeholder: 'e.g. GRD01', uppercase: true }],
     canDelete: true,
   },
@@ -64,7 +75,9 @@ const BASE_MASTERS = [
     group: 'Organisation',
     endpoint: '/department-categories',
     module: 'organization',
+    icon: 'pricetags-outline',
     titleOf: (r) => r.category_name ?? r.name ?? '',
+    viewOf: (r) => [['Category Type', r.category_name ?? r.name]],
     fields: [{ key: 'category_name', label: 'Category type', required: true, placeholder: 'e.g. Managerial' }],
     canDelete: true,
   },
@@ -76,10 +89,23 @@ const BASE_MASTERS = [
     endpoint: '/department-sections',
     module: 'organization',
     titleOf: (r) => r.section_name ?? r.name ?? '',
+    icon: 'albums-outline',
     subtitleOf: (r) => [r.section_code],
+    viewOf: (r) => [
+      ['Section Name', r.section_name ?? r.name],
+      ['Section Code', r.section_code],
+    ],
     fields: [
-      { key: 'section_name', label: 'Section name', required: true },
-      { key: 'section_code', label: 'Section code', required: true, uppercase: true },
+      { key: 'section_name', label: 'Section name', required: true, maxLength: 100 },
+      {
+        key: 'section_code',
+        label: 'Section code',
+        required: true,
+        uppercase: true,
+        placeholder: 'e.g. SEC01',
+        maxLength: 30,
+        clean: (x) => x.replace(/[^A-Z0-9_-]/g, ''),
+      },
     ],
     canDelete: true,
   },
@@ -89,40 +115,79 @@ const BASE_MASTERS = [
     singular: 'Department',
     group: 'Organisation',
     endpoint: '/departments',
-    listParams: { page: 1, page_size: 100 },
+    // Newest first, so a department just added is on top (web).
+    listParams: { page: 1, page_size: 100, sort_by: 'created_at', sort_order: 'desc' },
     allPages: true,
     canImport: true,
     module: 'organization',
+    icon: 'business-outline',
     titleOf: (r) => r.department_name ?? r.name ?? '',
     subtitleOf: (r) => [
       r.department_code,
-      [r.category_name ?? r.category?.category_name, r.section_name ?? r.section?.section_name]
+      [
+        r.grade_name,
+        r.category_name ?? r.category?.category_name,
+        r.section_name ?? r.section?.section_name,
+      ]
         .filter(Boolean)
         .join(' · '),
     ],
+    viewOf: (r) => [
+      ['Department Name', r.department_name ?? r.name],
+      ['Department Code', r.department_code],
+      ['Department Grade', r.grade_name],
+      ['Category', r.category_name],
+      ['Section Name', r.section_name],
+      ['Section Code', r.section_code],
+    ],
+    // Only the name is required. The section is one record, picked by its name or by its code (web: two lists).
     fields: [
-      { key: 'department_name', label: 'Department name', required: true },
-      { key: 'department_code', label: 'Department code', required: true, uppercase: true },
       {
         key: 'grade_id',
-        label: 'Grade',
+        label: 'Department Grade',
         type: 'select',
-        required: true,
+        emptyLabel: 'None',
         optionsFrom: { endpoint: '/department-grades', labelKey: 'grade_code' },
       },
       {
         key: 'category_id',
         label: 'Category',
         type: 'select',
-        required: true,
+        emptyLabel: 'None',
         optionsFrom: { endpoint: '/department-categories', labelKey: 'category_name' },
       },
       {
         key: 'section_id',
-        label: 'Section',
+        label: 'Section Name',
         type: 'select',
-        required: true,
+        emptyLabel: 'None',
         optionsFrom: { endpoint: '/department-sections', labelKey: 'section_name' },
+      },
+      {
+        id: 'section_code',
+        key: 'section_id',
+        label: 'Section Code',
+        type: 'select',
+        emptyLabel: 'None',
+        optionsFrom: { endpoint: '/department-sections', labelKey: 'section_code' },
+      },
+      {
+        key: 'department_name',
+        label: 'Department Name',
+        required: true,
+        unique: true,
+        maxLength: 100,
+        placeholder: 'Enter department name',
+        clean: cleanName,
+        validate: (v) => nameError(v, 'Department name'),
+      },
+      {
+        key: 'department_code',
+        label: 'Department Code',
+        disabled: true,
+        placeholder: 'Auto-generated from department name',
+        preview: (v) => previewCode(v.department_name),
+        hint: 'Auto-filled from the name. The final code is given when you save.',
       },
     ],
     toForm: (r) => ({
@@ -132,14 +197,13 @@ const BASE_MASTERS = [
       category_id: String(r.category_id ?? r.category?.id ?? ''),
       section_id: String(r.section_name_id ?? r.section_code_id ?? r.section_id ?? r.section?.id ?? ''),
     }),
-    // The web form picks one section; the API takes it twice (section_code_id / section_name_id).
+    // The server generates department_code and refuses a request that sends it. Empty choices are left out; the
+    // section goes twice (section_code_id / section_name_id).
     toPayload: (v) => ({
       department_name: t(v.department_name),
-      department_code: t(v.department_code).toUpperCase(),
-      grade_id: v.grade_id,
-      category_id: v.category_id,
-      section_code_id: v.section_id,
-      section_name_id: v.section_id,
+      ...(v.grade_id ? { grade_id: v.grade_id } : {}),
+      ...(v.category_id ? { category_id: v.category_id } : {}),
+      ...(v.section_id ? { section_code_id: v.section_id, section_name_id: v.section_id } : {}),
     }),
     canDelete: true,
   },
@@ -153,6 +217,14 @@ const BASE_MASTERS = [
     allPages: true,
     canImport: true,
     module: 'employee', // backend: employee.edit
+    icon: 'briefcase-outline',
+    viewOf: (r) => [
+      ['Designation Name', r.designation_name ?? r.name],
+      ['Designation Code', r.designation_code],
+      ['Designation Year', r.designation_year == null ? '' : r.designation_year],
+      ['Department', r.department_name],
+      ['Type', DESIGNATION_TYPES.find((x) => x.value === String(r.designation_type ?? '').toLowerCase())?.label],
+    ],
     titleOf: (r) => r.designation_name ?? r.name ?? '',
     subtitleOf: (r) => [
       [r.designation_code, r.designation_year != null ? `${r.designation_year} yrs` : null].filter(Boolean).join(' · '),
@@ -165,7 +237,14 @@ const BASE_MASTERS = [
     ],
     fields: [
       { key: 'designation_name', label: 'Designation name', required: true, validate: designationNameError },
-      { key: 'designation_code', label: 'Code', disabled: true, placeholder: 'Auto-generated on save' },
+      {
+        key: 'designation_code',
+        label: 'Designation code',
+        disabled: true,
+        placeholder: 'Auto-generated from designation name',
+        preview: (v) => previewCode(v.designation_name),
+        hint: 'Auto-filled from the name. The final code is given when you save.',
+      },
       { key: 'designation_year', label: 'Designation year', type: 'number', validate: designationYearError },
       {
         key: 'department',

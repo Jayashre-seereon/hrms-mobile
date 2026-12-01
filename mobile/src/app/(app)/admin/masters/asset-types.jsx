@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Alert, Pressable, Text, View } from 'react-native';
+import { Alert, Text, View } from 'react-native';
 import { AssetTypeForm } from '@/features/masters-web/AssetTypeForm';
 import {
   deleteAssetType,
@@ -14,6 +14,7 @@ import { useAccess } from '@/lib/access';
 import { CompanyScopeNotice } from '@/lib/CompanyScopeNotice';
 import { Button, Card, ErrorText, Loading, Muted } from '@/ui/components';
 import { Badge, Header, ItemCard, Page } from '@/ui/kit';
+import { RowActions } from '@/ui/RowActions';
 import { useColors } from '@/ui/theme';
 import { ASSET_KINDS, useAssets } from '@/web/features/assets/data/asset-data';
 import { exportReportPdf } from '@/web/lib/export-utils';
@@ -96,8 +97,17 @@ function AssetMaster() {
       <Panel
         title="Asset Master — categories, types & checklists"
         subtitle="Used by Asset Lifecycle: the register's type list, serial rule, useful life for book value, the checklist verified at issue and again at return, and default accessories.">
-        {canEdit ? <Button title="Add asset type" onPress={() => setEdit('new')} /> : null}
-        <Button title="PDF" variant="outline" disabled={!rows.length} onPress={() => exportPdf(rows)} />
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          {canEdit ? <Button size="sm" icon="add" title="Add asset type" onPress={() => setEdit('new')} /> : null}
+          <Button
+            size="sm"
+            icon="download-outline"
+            title="Export PDF"
+            variant="outline"
+            disabled={!rows.length}
+            onPress={() => exportPdf(rows)}
+          />
+        </View>
       </Panel>
       {q.isLoading ? <Loading /> : null}
       {q.error ? <ErrorText>{errorMessage(q.error, 'Unable to load asset types.')}</ErrorText> : null}
@@ -132,22 +142,14 @@ function AssetMaster() {
             ) : (
               <Muted>{r.active ? 'Active' : 'Inactive'}</Muted>
             )}
-            <View style={{ flexDirection: 'row', gap: 20, paddingTop: 6 }}>
-              {canEdit ? (
-                <Pressable onPress={() => setEdit(r)} hitSlop={8} accessibilityRole="button">
-                  <Text style={{ color: c.primary, fontWeight: '700' }}>Edit</Text>
-                </Pressable>
-              ) : null}
-              {canDelete ? (
-                <Pressable
-                  onPress={() => confirmDelete(r)}
-                  disabled={inUse || remove.isPending}
-                  hitSlop={8}
-                  accessibilityRole="button">
-                  <Text style={{ color: inUse ? c.muted : c.danger, fontWeight: '700' }}>Delete</Text>
-                </Pressable>
-              ) : null}
-            </View>
+            <RowActions
+              name={r.name}
+              onView={() => setViewId(r.id)}
+              onEdit={canEdit ? () => setEdit(r) : undefined}
+              onDelete={canDelete ? () => confirmDelete(r) : undefined}
+              deleting={remove.isPending && remove.variables === r.id}
+              deleteDisabled={inUse}
+            />
             {canDelete && inUse ? (
               <Muted style={{ fontSize: 12 }}>Assets exist under this type — deactivate instead</Muted>
             ) : null}

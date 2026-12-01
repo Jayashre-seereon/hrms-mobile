@@ -11,6 +11,7 @@ import {
   patchMasterItem,
   updateMasterItem,
 } from '@/api/admin/masters';
+import { Required } from '@/features/companies/form-parts';
 import { formValues, getMaster, payloadOf, rowId } from '@/features/masters/registry';
 import { errorMessage } from '@/lib/api';
 import { Button, Card, ErrorText, Field, Loading, Muted } from '@/ui/components';
@@ -146,7 +147,7 @@ export default function MasterFormScreen() {
     if (Object.keys(errs).length) return;
     save.mutate(values);
   };
-  const title = `${editing ? 'Edit' : 'New'} ${m.singular.toLowerCase()}`;
+  const title = `${editing ? 'Update' : 'Add'} ${m.singular}`;
   if (editing && (item.isLoading || (!values && !item.error))) {
     return (
       <Page>
@@ -175,7 +176,7 @@ export default function MasterFormScreen() {
             if (f.type === 'select')
               return (
                 <SelectField
-                  key={f.key}
+                  key={f.id ?? f.key}
                   f={f}
                   value={String(v ?? '')}
                   onChange={(x) => set(f.key, x)}
@@ -202,13 +203,21 @@ export default function MasterFormScreen() {
                   error={errors[f.key]}
                 />
               );
-            return (
+            // A code the server generates: while adding, it is previewed from the name (web).
+            const value = f.preview && !editing ? f.preview(values ?? {}) : v;
+            const edit = (x) => {
+              const typed = f.uppercase ? x.toUpperCase() : x;
+              set(f.key, f.clean ? f.clean(typed) : typed);
+            };
+            const field = (
               <Field
                 key={f.key}
-                label={label}
-                value={String(v ?? '')}
-                onChangeText={(x) => set(f.key, f.uppercase ? x.toUpperCase() : x)}
+                label={f.required ? <Required>{f.label}</Required> : label}
+                accessibilityLabel={f.label}
+                value={String(value ?? '')}
+                onChangeText={edit}
                 placeholder={f.placeholder}
+                maxLength={f.maxLength}
                 editable={!f.disabled}
                 keyboardType={f.type === 'number' ? 'decimal-pad' : 'default'}
                 multiline={f.type === 'textarea'}
@@ -216,13 +225,25 @@ export default function MasterFormScreen() {
                 error={errors[f.key]}
               />
             );
+            if (!f.hint) return field;
+            return (
+              <View key={f.key} style={{ gap: 4 }}>
+                {field}
+                <Muted style={{ fontSize: 12 }}>{f.hint}</Muted>
+              </View>
+            );
           })}
         <ErrorText>{formError}</ErrorText>
-        <Button
-          title={editing ? 'Save changes' : `Create ${m.singular.toLowerCase()}`}
-          onPress={submit}
-          loading={save.isPending}
-        />
+        <View style={{ flexDirection: 'row', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 10 }}>
+          <Button size="sm" title="Cancel" variant="outline" onPress={() => router.back()} disabled={save.isPending} />
+          <Button
+            size="sm"
+            icon="checkmark"
+            title={editing ? 'Save Changes' : `Create ${m.singular}`}
+            onPress={submit}
+            loading={save.isPending}
+          />
+        </View>
       </Card>
     </Page>
   );

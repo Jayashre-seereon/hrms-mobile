@@ -6,10 +6,13 @@ import { deleteBranch, listBranches, resetBranchAdminPassword } from '@/api/admi
 import { BranchAdminModal } from '@/features/masters/BranchAdminModal';
 import { IssuedAdminModal } from '@/features/masters/IssuedAdminModal';
 import { useBranchCompanies } from '@/features/masters/useBranchCompanies';
+import { RecordSheet } from '@/features/masters-web/parts';
 import { errorMessage } from '@/lib/api';
 import { useAccess } from '@/lib/access';
 import { Muted } from '@/ui/components';
-import { Badge, Fab, Header, ItemCard, QueryList, Select } from '@/ui/kit';
+import { Badge, Header, ItemCard, QueryList, Select } from '@/ui/kit';
+import { ListToolbar } from '@/ui/ListToolbar';
+import { RowActions } from '@/ui/RowActions';
 import { useColors } from '@/ui/theme';
 /** Branches (web: Organisation → Companies & branches, TenantStructure.jsx). */
 export default function BranchesScreen() {
@@ -22,6 +25,7 @@ export default function BranchesScreen() {
   const [companyId, setCompanyId] = useState('');
   const [issued, setIssued] = useState(null);
   const [adminFor, setAdminFor] = useState(null);
+  const [viewId, setViewId] = useState(null);
   const companies = useBranchCompanies();
   const q = useQuery({ queryKey: ['admin', 'masters', 'branches'], queryFn: () => listBranches() });
   const refresh = () => qc.invalidateQueries({ queryKey: ['admin', 'masters', 'branches'] });
@@ -40,37 +44,18 @@ export default function BranchesScreen() {
     onSuccess: setIssued,
     onError: (err) => Alert.alert('Reset password', errorMessage(err, 'Could not reset the admin password')),
   });
-  const actions = (b) => {
-    const buttons = [];
-    if (canManage) {
-      buttons.push({
-        text: 'Edit',
-        onPress: () => router.push(`/admin/masters/branches/form?id=${encodeURIComponent(b.id)}`),
-      });
-      buttons.push({ text: 'Set branch admin', onPress: () => setAdminFor(b) });
-      buttons.push({
-        text: 'Reset admin password',
-        onPress: () =>
-          Alert.alert('Reset password', `Issue a new temporary password for the ${b.name} admin?`, [
-            { text: 'Cancel', style: 'cancel' },
-            { text: 'Reset', onPress: () => reset.mutate(b) },
-          ]),
-      });
-    }
-    if (canDelete) {
-      buttons.push({
-        text: 'Delete',
-        style: 'destructive',
-        onPress: () =>
-          Alert.alert('Delete branch', `Delete branch "${b.name}"? This cannot be undone.`, [
-            { text: 'Cancel', style: 'cancel' },
-            { text: 'Delete', style: 'destructive', onPress: () => remove.mutate(b) },
-          ]),
-      });
-    }
-    buttons.push({ text: 'Close', style: 'cancel' });
-    Alert.alert(b.name, [b.code, companyName(b.companyId)].filter(Boolean).join(' · '), buttons);
-  };
+  const edit = (b) => router.push(`/admin/masters/branches/form?id=${encodeURIComponent(b.id)}`);
+  const askReset = (b) =>
+    Alert.alert('Reset password', `Issue a new temporary password for the ${b.name} admin?`, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Reset', onPress: () => reset.mutate(b) },
+    ]);
+  const askDelete = (b) =>
+    Alert.alert('Delete branch', `Delete branch "${b.name}"? This cannot be undone.`, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete', style: 'destructive', onPress: () => remove.mutate(b) },
+    ]);
+  const view = (q.data ?? []).find((b) => b.id === viewId);
   return (
     <View style={{ flex: 1 }}>
       <Header title="Branches" />
@@ -78,8 +63,15 @@ export default function BranchesScreen() {
         query={filtered}
         empty="No branches yet."
         header={
-          (companies.data?.length ?? 0) > 1 ? (
-            <View style={{ marginBottom: 4 }}>
+          <View style={{ gap: 10, marginBottom: 4 }}>
+            <ListToolbar
+              icon="git-branch-outline"
+              label="Branches"
+              total={q.data ? filtered.data.length : undefined}
+              addLabel="Add Branch"
+              onAdd={canManage ? () => router.push('/admin/masters/branches/form') : undefined}
+            />
+            {(companies.data?.length ?? 0) > 1 ? (
               <Select
                 label="Company"
                 value={companyId}
@@ -89,8 +81,8 @@ export default function BranchesScreen() {
                 ]}
                 onChange={setCompanyId}
               />
-            </View>
-          ) : undefined
+            ) : null}
+          </View>
         }
         renderItem={(b) => (
           <ItemCard
@@ -103,11 +95,63 @@ export default function BranchesScreen() {
               b.head ? `Head: ${b.head}` : null,
               `${b.employeesCount} employee${b.employeesCount === 1 ? '' : 's'}`,
             ]}
-            onPress={canManage || canDelete ? () => actions(b) : undefined}
-          />
+            onPress={() => setViewId(b.id)}>
+            <RowActions
+              name={b.name}
+              onView={() => setViewId(b.id)}
+              onEdit={canManage ? () => edit(b) : undefined}
+              extra={
+                canManage
+                  ? [
+                      {
+                        icon: 'shield-checkmark-outline',
+                        label: `Branch admin of ${b.name}`,
+                        onPress: () => setAdminFor(b),
+                      },
+                      {
+                        icon: 'key-outline',
+                        label: `Reset admin password of ${b.name}`,
+                        busy: reset.isPending && reset.variables === b,
+                        onPress: () => askReset(b),
+                      },
+                    ]
+                  : []
+              }
+              onDelete={canDelete ? () => askDelete(b) : undefined}
+              deleting={remove.isPending && remove.variables === b}
+            />
+          </ItemCard>
         )}
       />
-      {canManage ? <Fab onPress={() => router.push('/admin/masters/branches/form')} /> : null}
+      {view ? (
+        <RecordSheet
+          visible
+          title="Branch Details"
+          subtitle={view.name}
+          badges={<Badge label={view.status} />}
+          onClose={() => setViewId(null)}
+          action={canManage ? 'Edit' : undefined}
+          onAction={() => {
+            setViewId(null);
+            edit(view);
+          }}
+          sections={[
+            {
+              items: [
+                ['Branch Code', view.code],
+                ['Company', companyName(view.companyId)],
+                ['Branch Head / Lead', view.head],
+                ['Street Address', view.address],
+                ['City', view.city],
+                ['State', view.state],
+                ['PIN Code', view.pincode],
+                ['Headquarters', view.isHq],
+                ['Employees', view.employeesCount],
+              ],
+            },
+          ]}
+        />
+      ) : null}
 
       <BranchAdminModal
         branch={adminFor}

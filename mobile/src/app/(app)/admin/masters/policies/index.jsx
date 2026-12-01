@@ -1,20 +1,21 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Pressable, Text, View } from 'react-native';
+import { Alert, View } from 'react-native';
 import { deletePolicy, downloadPolicy, listPolicies } from '@/api/admin/masters-more';
+import { RecordSheet } from '@/features/masters-web/parts';
 import { errorMessage } from '@/lib/api';
 import { useAccess } from '@/lib/access';
 import { CompanyScopeNotice } from '@/lib/CompanyScopeNotice';
-import { Field } from '@/ui/components';
 import { ExportBar } from '@/ui/ExportBar';
 import { fmtDate } from '@/ui/format';
-import { Badge, Fab, Header, ItemCard, QueryList } from '@/ui/kit';
-import { useColors } from '@/ui/theme';
+import { Badge, Header, ItemCard, QueryList } from '@/ui/kit';
+import { ListToolbar } from '@/ui/ListToolbar';
+import { RowActions } from '@/ui/RowActions';
 /** Policies & circulars (web MastersView → Documents). */
 export default function PoliciesScreen() {
-  const c = useColors();
   const router = useRouter();
+  const [viewId, setViewId] = useState(null);
   const qc = useQueryClient();
   const { can, isOrgMode } = useAccess();
   const canEdit = can('documents.edit');
@@ -35,6 +36,13 @@ export default function PoliciesScreen() {
     ...q,
     data: (q.data ?? []).filter((p) => !term || `${p.name} ${p.code} ${p.category}`.toLowerCase().includes(term)),
   };
+  const edit = (id) => router.push(`/admin/masters/policies/form?id=${encodeURIComponent(id)}`);
+  const view = (q.data ?? []).find((p) => p.id === viewId);
+  const confirmDelete = (p) =>
+    Alert.alert('Delete document', `Delete "${p.name}"? This cannot be undone.`, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete', style: 'destructive', onPress: () => remove.mutate(p.id) },
+    ]);
   return (
     <View style={{ flex: 1 }}>
       <Header title="Policies & circulars" />
@@ -42,19 +50,30 @@ export default function PoliciesScreen() {
         query={list}
         empty="No policies or circulars yet."
         header={
-          <View style={{ gap: 8 }}>
+          <View style={{ gap: 10 }}>
             <CompanyScopeNotice />
-            <Field label="Search" value={search} onChangeText={setSearch} placeholder="Name, code or category" />
-            <ExportBar
-              disabled={!list.data.length}
-              getData={() => ({
-                name: 'policies-circulars',
-                title: 'Policies & Circulars',
-                summary: [{ label: 'Records', value: String(list.data.length) }],
-                columns: ['Code', 'Name', 'Description'],
-                rows: list.data.map((p) => [p.code || p.id, p.name, p.description || '—']),
-              })}
-            />
+            <ListToolbar
+              icon="document-text-outline"
+              label="Policies & circulars"
+              total={q.data?.length}
+              shown={list.data.length}
+              search={search}
+              onSearch={setSearch}
+              placeholder="Search name, code or category"
+              addLabel="Add Document"
+              onAdd={canEdit && !isOrgMode ? () => router.push('/admin/masters/policies/form') : undefined}>
+              <ExportBar
+                compact
+                disabled={!list.data.length}
+                getData={() => ({
+                  name: 'policies-circulars',
+                  title: 'Policies & Circulars',
+                  summary: [{ label: 'Records', value: String(list.data.length) }],
+                  columns: ['Code', 'Name', 'Description'],
+                  rows: list.data.map((p) => [p.code || p.id, p.name, p.description || '—']),
+                })}
+              />
+            </ListToolbar>
           </View>
         }
         renderItem={(p) => (
@@ -66,34 +85,54 @@ export default function PoliciesScreen() {
               p.description,
               p.file,
             ]}
-            onPress={
-              canEdit ? () => router.push(`/admin/masters/policies/form?id=${encodeURIComponent(p.id)}`) : undefined
-            }>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingTop: 4 }}>
-              {p.file ? (
-                <Pressable hitSlop={8} disabled={download.isPending} onPress={() => download.mutate(p)}>
-                  <Text style={{ color: c.primary, fontWeight: '600' }}>Download</Text>
-                </Pressable>
-              ) : (
-                <View />
-              )}
-              {canDelete ? (
-                <Pressable
-                  hitSlop={8}
-                  onPress={() =>
-                    Alert.alert('Delete document', `Delete "${p.name}"? This cannot be undone.`, [
-                      { text: 'Cancel', style: 'cancel' },
-                      { text: 'Delete', style: 'destructive', onPress: () => remove.mutate(p.id) },
-                    ])
-                  }>
-                  <Text style={{ color: c.danger, fontWeight: '600' }}>Delete</Text>
-                </Pressable>
-              ) : null}
-            </View>
+            onPress={() => setViewId(p.id)}>
+            <RowActions
+              name={p.name}
+              onView={() => setViewId(p.id)}
+              onEdit={canEdit ? () => edit(p.id) : undefined}
+              extra={
+                p.file
+                  ? [
+                      {
+                        icon: 'download-outline',
+                        label: `Download ${p.name}`,
+                        busy: download.isPending && download.variables === p,
+                        onPress: () => download.mutate(p),
+                      },
+                    ]
+                  : []
+              }
+              onDelete={canDelete ? () => confirmDelete(p) : undefined}
+              deleting={remove.isPending && remove.variables === p.id}
+            />
           </ItemCard>
         )}
       />
-      {canEdit && !isOrgMode ? <Fab onPress={() => router.push('/admin/masters/policies/form')} /> : null}
+      {view ? (
+        <RecordSheet
+          visible
+          title="Document Details"
+          subtitle={view.name}
+          onClose={() => setViewId(null)}
+          action={canEdit ? 'Edit' : undefined}
+          onAction={() => {
+            setViewId(null);
+            edit(view.id);
+          }}
+          sections={[
+            {
+              items: [
+                ['Code', view.code],
+                ['Name', view.name],
+                ['Category', view.category],
+                ['Effective date', view.effectiveDate ? fmtDate(view.effectiveDate) : ''],
+                ['Description', view.description],
+                ['File', view.file],
+              ],
+            },
+          ]}
+        />
+      ) : null}
     </View>
   );
 }

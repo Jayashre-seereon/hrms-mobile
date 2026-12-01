@@ -1,4 +1,5 @@
 import { api } from '@/lib/api';
+import { appendFile, XLSX_MIME } from '@/lib/files';
 import { rowsOf, unwrap } from './common';
 const clean = (v) => String(v ?? '').trim();
 /* ---------- performance indicator category id (web performanceIndicatorAdapter.resolveCategoryId) ---------- */
@@ -64,11 +65,7 @@ export const deleteHolidayCalendar = async (id) => (await api.delete(`${HC}/${en
 /** POST /upload — the backend creates one calendar per Holiday Title + Year from the Excel file. */
 export async function uploadHolidayCalendars(file) {
   const fd = new FormData();
-  fd.append('file', {
-    uri: file.uri,
-    name: file.name,
-    type: file.mimeType || 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  });
+  appendFile(fd, 'file', { ...file, mimeType: file.mimeType || XLSX_MIME });
   const { data } = await api.post(`${HC}/upload`, fd, { headers: { 'Content-Type': 'multipart/form-data' } });
   return rowsOf(data, 'data').map(calendarFromApi);
 }
