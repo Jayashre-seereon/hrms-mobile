@@ -3,7 +3,7 @@ import { Button, Muted } from './components';
 import { useColors } from './theme';
 
 /** A bottom sheet for a short action form (the web's dialog): title, fields, Cancel and the action. */
-export function Sheet({ visible, title, hint, action, disabled, onAction, onClose, children }) {
+export function Sheet({ visible, title, hint, action, disabled, onAction, onClose, closeLabel = 'Cancel', children }) {
   const c = useColors();
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
@@ -16,7 +16,7 @@ export function Sheet({ visible, title, hint, action, disabled, onAction, onClos
             {children}
             <View style={{ flexDirection: 'row', gap: 10, paddingBottom: 12 }}>
               <View style={{ flex: 1 }}>
-                <Button title="Cancel" variant="outline" onPress={onClose} />
+                <Button title={closeLabel} variant="outline" onPress={onClose} />
               </View>
               {action ? (
                 <View style={{ flex: 1 }}>

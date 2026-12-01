@@ -1,15 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as DocumentPicker from 'expo-document-picker';
 import { useRouter } from 'expo-router';
-import { Alert, Pressable, Text, View } from 'react-native';
+import { useState } from 'react';
+import { Alert, View } from 'react-native';
 import { deleteHolidayCalendar, listHolidayCalendars, uploadHolidayCalendars } from '@/api/admin/masters-extra';
+import { RecordSheet } from '@/features/masters-web/parts';
 import { errorMessage } from '@/lib/api';
 import { useAccess } from '@/lib/access';
 import { saveXlsx } from '@/lib/files';
 import { CompanyScopeNotice } from '@/lib/CompanyScopeNotice';
 import { Button, Muted } from '@/ui/components';
-import { Badge, Fab, Header, ItemCard, QueryList } from '@/ui/kit';
-import { useColors } from '@/ui/theme';
+import { fmtDate } from '@/ui/format';
+import { Badge, Header, ItemCard, QueryList } from '@/ui/kit';
+import { ListToolbar } from '@/ui/ListToolbar';
+import { RowActions } from '@/ui/RowActions';
 const EXCEL_TYPES = ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/vnd.ms-excel'];
 const MAX_FILE_MB = 5;
 /** Same headings and sample rows as the web template (HolidayBulkUploadDialog). */
@@ -26,8 +30,8 @@ function downloadTemplate() {
 }
 /** Holiday calendars (web: Leave master → Holiday calendars). */
 export default function HolidayCalendarsScreen() {
-  const c = useColors();
   const router = useRouter();
+  const [viewId, setViewId] = useState(null);
   const qc = useQueryClient();
   const { can } = useAccess();
   const canEdit = can('attendance.edit');
@@ -48,7 +52,7 @@ export default function HolidayCalendarsScreen() {
       if (!/\.(xlsx|xls)$/i.test(file.name)) throw new Error('Only Excel files (.xlsx or .xls) can be uploaded');
       if (file.size && file.size > MAX_FILE_MB * 1024 * 1024)
         throw new Error(`The file is larger than ${MAX_FILE_MB} MB`);
-      return uploadHolidayCalendars({ uri: file.uri, name: file.name, mimeType: file.mimeType });
+      return uploadHolidayCalendars(file);
     },
     onSuccess: (calendars) => {
       if (!calendars) return;
@@ -66,6 +70,8 @@ export default function HolidayCalendarsScreen() {
       { text: 'Cancel', style: 'cancel' },
       { text: 'Delete', style: 'destructive', onPress: () => remove.mutate(id) },
     ]);
+  const edit = (id) => router.push(`/admin/masters/holiday-calendars/form?id=${encodeURIComponent(id)}`);
+  const view = (q.data ?? []).find((x) => x.id === viewId);
   return (
     <View style={{ flex: 1 }}>
       <Header title="Holiday calendars" />
@@ -73,18 +79,35 @@ export default function HolidayCalendarsScreen() {
         query={q}
         empty="No holiday calendars yet."
         header={
-          <View style={{ gap: 8, marginBottom: 4 }}>
+          <View style={{ gap: 10, marginBottom: 4 }}>
             <CompanyScopeNotice />
+            <ListToolbar
+              icon="calendar-outline"
+              label="Holiday calendars"
+              total={q.data?.length}
+              addLabel="Add Calendar"
+              onAdd={canEdit ? () => router.push('/admin/masters/holiday-calendars/form') : undefined}>
+              {canEdit ? (
+                <>
+                  <Button
+                    size="sm"
+                    icon="cloud-upload-outline"
+                    title="Import Excel"
+                    variant="outline"
+                    onPress={() => upload.mutate()}
+                    loading={upload.isPending}
+                  />
+                  <Button
+                    size="sm"
+                    icon="download-outline"
+                    title="Template"
+                    variant="outline"
+                    onPress={downloadTemplate}
+                  />
+                </>
+              ) : null}
+            </ListToolbar>
             <Muted>Calendars are visible on Holidays for employees.</Muted>
-            {canEdit ? <Button title="Download Excel template" variant="outline" onPress={downloadTemplate} /> : null}
-            {canEdit ? (
-              <Button
-                title="Bulk upload from Excel"
-                variant="outline"
-                onPress={() => upload.mutate()}
-                loading={upload.isPending}
-              />
-            ) : null}
           </View>
         }
         renderItem={(cal) => (
@@ -95,18 +118,43 @@ export default function HolidayCalendarsScreen() {
               [cal.type, String(cal.year)].filter(Boolean).join(' · '),
               `${cal.holidays.length} holiday${cal.holidays.length === 1 ? '' : 's'}`,
             ]}
-            onPress={() => router.push(`/admin/masters/holiday-calendars/form?id=${encodeURIComponent(cal.id)}`)}>
-            {canDelete ? (
-              <Pressable
-                onPress={() => confirmDelete(cal.id, cal.name)}
-                style={{ alignSelf: 'flex-end', paddingTop: 4 }}>
-                <Text style={{ color: c.danger, fontWeight: '600' }}>Delete</Text>
-              </Pressable>
-            ) : null}
+            onPress={() => setViewId(cal.id)}>
+            <RowActions
+              name={cal.name}
+              onView={() => setViewId(cal.id)}
+              onEdit={canEdit ? () => edit(cal.id) : undefined}
+              onDelete={canDelete ? () => confirmDelete(cal.id, cal.name) : undefined}
+              deleting={remove.isPending && remove.variables === cal.id}
+            />
           </ItemCard>
         )}
       />
-      {canEdit ? <Fab onPress={() => router.push('/admin/masters/holiday-calendars/form')} /> : null}
+      {view ? (
+        <RecordSheet
+          visible
+          title="Holiday Calendar Details"
+          subtitle={view.name}
+          onClose={() => setViewId(null)}
+          action={canEdit ? 'Edit' : undefined}
+          onAction={() => {
+            setViewId(null);
+            edit(view.id);
+          }}
+          sections={[
+            {
+              items: [
+                ['Type', view.type],
+                ['Year', view.year],
+                ['Leave category', view.payType],
+                ['Holidays', view.holidays.length],
+              ],
+            },
+            ...(view.holidays.length
+              ? [{ title: 'Holidays', items: view.holidays.map((h) => [fmtDate(h.date), h.name]) }]
+              : []),
+          ]}
+        />
+      ) : null}
     </View>
   );
 }

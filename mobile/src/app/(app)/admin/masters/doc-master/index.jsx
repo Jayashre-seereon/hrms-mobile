@@ -1,13 +1,13 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Pressable, Text, View } from 'react-native';
+import { Alert, Pressable, View } from 'react-native';
 import { MastersGate } from '@/features/masters-web/access';
 import { DesignStyleDialog } from '@/features/masters-web/DesignStyleDialog';
 import { newStyle, previewTemplate } from '@/features/masters-web/doc-master';
 import { Body, Panel } from '@/features/masters-web/parts';
 import { Button, Card, Muted } from '@/ui/components';
 import { Badge, Header, ItemCard, Page, Select } from '@/ui/kit';
-import { useColors } from '@/ui/theme';
+import { RowActions } from '@/ui/RowActions';
 import { useCurrentUser } from '@/web/features/auth/data/auth-session';
 import {
   cloneTemplate,
@@ -16,15 +16,6 @@ import {
   useDesignStyles,
   useDocTemplates,
 } from '@/web/features/organization/data/doc-master';
-
-function Action({ label, danger, onPress }) {
-  const c = useColors();
-  return (
-    <Pressable onPress={onPress} hitSlop={8} accessibilityRole="button">
-      <Text style={{ color: danger ? c.danger : c.primary, fontWeight: '700', fontSize: 14 }}>{label}</Text>
-    </Pressable>
-  );
-}
 
 /** Master Data → Doc Master: templates and design styles (web DocMasterTab). */
 export default function DocMasterScreen() {
@@ -87,18 +78,22 @@ export default function DocMasterScreen() {
                   : 'letter',
             ]}
             onPress={() => edit(t.id)}>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 20, paddingTop: 8 }}>
-              <Action label="Preview" onPress={() => previewTemplate(t)} />
-              <Action label="Edit" onPress={() => edit(t.id)} />
-              <Action
-                label="Copy"
-                onPress={() => {
-                  cloneTemplate(t.id, me.name);
-                  Alert.alert('Doc Master', 'Template copied as draft');
-                }}
-              />
-              <Action label="Delete" danger onPress={() => remove(t)} />
-            </View>
+            <RowActions
+              name={t.name}
+              onView={() => previewTemplate(t)}
+              onEdit={() => edit(t.id)}
+              extra={[
+                {
+                  icon: 'copy-outline',
+                  label: `Copy ${t.name}`,
+                  onPress: () => {
+                    cloneTemplate(t.id, me.name);
+                    Alert.alert('Doc Master', 'Template copied as draft');
+                  },
+                },
+              ]}
+              onDelete={() => remove(t)}
+            />
           </ItemCard>
         ))}
         {rows.length ? null : <Muted>No templates of this type yet.</Muted>}

@@ -5,7 +5,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Alert, Pressable, Text, View } from 'react-native';
+import { Alert, View } from 'react-native';
 import { createMasterItem, deleteMasterItem, listMaster, patchMasterItem } from '@/api/admin/masters';
 import { getMaster } from '@/features/masters/registry';
 import { errorMessage } from '@/lib/api';
@@ -14,7 +14,7 @@ import { CompanyScopeNotice } from '@/lib/CompanyScopeNotice';
 import { useSession } from '@/store/session';
 import { Button, Muted } from '@/ui/components';
 import { Badge, ItemCard } from '@/ui/kit';
-import { useColors } from '@/ui/theme';
+import { RowActions } from '@/ui/RowActions';
 import { saveLeaveMasterRow } from '@/web/features/organization/data/hr-masters';
 import { Panel, RecordSheet } from './parts';
 
@@ -82,17 +82,6 @@ function fromApi(r) {
     applicableTo: r.applicable_to || 'All',
     active: r.active !== false,
   };
-}
-
-function Action({ label, danger, onPress, disabled }) {
-  const c = useColors();
-  return (
-    <Pressable onPress={onPress} disabled={disabled} hitSlop={8} accessibilityRole="button">
-      <Text style={{ color: danger ? c.danger : c.primary, fontWeight: '700', opacity: disabled ? 0.5 : 1 }}>
-        {label}
-      </Text>
-    </Pressable>
-  );
 }
 
 function List() {
@@ -189,23 +178,34 @@ function List() {
         subtitle="Annual entitlement is credited pro-rata each quarter. Comp-off validity, clubbing and encashment rules live here.">
         {canEdit ? (
           <>
-            {q.isSuccess && missing.length ? (
-              <>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              <Button
+                size="sm"
+                icon="add"
+                title="Leave type"
+                onPress={() => router.push('/admin/masters/form?key=leave-types')}
+              />
+              <Button
+                size="sm"
+                icon="cloud-upload-outline"
+                title="Bulk upload"
+                variant="outline"
+                onPress={() => router.push('/admin/masters/import?key=leave-types')}
+              />
+              {q.isSuccess && missing.length ? (
                 <Button
+                  size="sm"
+                  icon="sparkles-outline"
                   title={`Add default leaves (${missing.length})`}
                   variant="outline"
                   loading={addDefaults.isPending}
                   onPress={() => addDefaults.mutate()}
                 />
-                <Muted style={{ fontSize: 12 }}>Adds: {missing.map((d) => d.name).join(', ')}</Muted>
-              </>
+              ) : null}
+            </View>
+            {q.isSuccess && missing.length ? (
+              <Muted style={{ fontSize: 12 }}>Adds: {missing.map((d) => d.name).join(', ')}</Muted>
             ) : null}
-            <Button
-              title="Bulk upload"
-              variant="outline"
-              onPress={() => router.push('/admin/masters/import?key=leave-types')}
-            />
-            <Button title="+ Leave type" onPress={() => router.push('/admin/masters/form?key=leave-types')} />
           </>
         ) : null}
         {rows.length ? null : (
@@ -231,13 +231,13 @@ function List() {
             `Approval: ${r.approvalChain} · Validity: ${r.validityDays ? `${r.validityDays} days` : '—'}`,
             `Paid: ${r.paid ? 'Yes' : 'LOP'}`,
           ]}>
-          <View style={{ flexDirection: 'row', gap: 20, paddingTop: 8 }}>
-            <Action label="View" onPress={() => setViewId(r.id)} />
-            {canEdit ? <Action label="Edit" onPress={() => edit(r.id)} /> : null}
-            {canDelete ? (
-              <Action label="Delete" danger disabled={remove.isPending} onPress={() => confirmDelete(r)} />
-            ) : null}
-          </View>
+          <RowActions
+            name={r.name}
+            onView={() => setViewId(r.id)}
+            onEdit={canEdit ? () => edit(r.id) : undefined}
+            onDelete={canDelete ? () => confirmDelete(r) : undefined}
+            deleting={remove.isPending && remove.variables === r}
+          />
         </ItemCard>
       ))}
       {view ? (

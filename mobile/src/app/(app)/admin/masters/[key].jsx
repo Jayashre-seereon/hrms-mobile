@@ -1,26 +1,28 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Pressable, Switch, Text, View } from 'react-native';
+import { Alert, Switch, View } from 'react-native';
 import { deleteMasterItem, listMaster, patchMasterItem, patchMasterSub } from '@/api/admin/masters';
 import { masterExport } from '@/features/masters/exports';
+import { MasterView } from '@/features/masters/MasterView';
 import { getMaster, rowId } from '@/features/masters/registry';
 import { errorMessage } from '@/lib/api';
 import { useAccess } from '@/lib/access';
 import { CompanyScopeNotice } from '@/lib/CompanyScopeNotice';
-import { Button, Field, Muted } from '@/ui/components';
-import { Badge, Fab, Header, ItemCard, QueryList } from '@/ui/kit';
-import { useColors } from '@/ui/theme';
+import { Button, Muted } from '@/ui/components';
 import { ExportBar } from '@/ui/ExportBar';
-/** Generic master list: search, tap to edit, delete link, optional active switch. */
+import { Badge, Header, ItemCard, QueryList } from '@/ui/kit';
+import { ListToolbar } from '@/ui/ListToolbar';
+import { RowActions } from '@/ui/RowActions';
+/** Generic master list (web master pages): totals, search, import / export, and View / Edit / Delete on each row. */
 export default function MasterListScreen() {
-  const c = useColors();
   const router = useRouter();
   const qc = useQueryClient();
   const { key } = useLocalSearchParams();
   const m = getMaster(String(key));
   const { can } = useAccess();
   const [search, setSearch] = useState('');
+  const [viewed, setViewed] = useState(null);
   const q = useQuery({
     queryKey: ['admin', 'master', key],
     queryFn: () => listMaster(m.endpoint, m.listParams, m.listKeys, m.allPages),
@@ -34,7 +36,10 @@ export default function MasterListScreen() {
   });
   const remove = useMutation({
     mutationFn: (row) => deleteMasterItem(m.endpoint, rowId(m, row)),
-    onSuccess: refresh,
+    onSuccess: (_d, row) => {
+      qc.removeQueries({ queryKey: ['admin', 'master-item', key, rowId(m, row)] });
+      refresh();
+    },
     onError: (err, row) => {
       const message = errorMessage(err, 'Could not delete.');
       const fb = m?.deleteFallback;
@@ -89,37 +94,54 @@ export default function MasterListScreen() {
         ? `/admin/masters/form?key=${m.key}&id=${encodeURIComponent(rowId(m, row))}`
         : `/admin/masters/form?key=${m.key}`,
     );
+  const importable = m.canImport && canEdit;
   return (
     <View style={{ flex: 1 }}>
       <Header title={m.title} />
       <QueryList
         query={filtered}
         keyOf={(row, i) => rowId(m, row) || String(i)}
-        empty={`No ${m.title.toLowerCase()} yet.`}
+        empty={
+          term
+            ? `No matching ${m.title.toLowerCase()} found.`
+            : `No ${m.title.toLowerCase()} yet.${canEdit ? ` Tap Add ${m.singular} to create one.` : ''}`
+        }
         header={
-          <View style={{ marginBottom: 4, gap: 8 }}>
+          <View style={{ marginBottom: 4, gap: 10 }}>
             <CompanyScopeNotice />
-            {m.canImport && canEdit ? (
-              <Button
-                title="Import from Excel"
-                variant="outline"
-                onPress={() => router.push(`/admin/masters/import?key=${m.key}`)}
-              />
-            ) : null}
-            {exporter ? (
-              <ExportBar
-                formats={exporter.formats}
-                disabled={!filtered.data.length}
-                getData={() => exporter.build(filtered.data)}
-              />
-            ) : null}
-            {m.listNote && rows.length ? <Muted>{m.listNote(rows)}</Muted> : null}
-            <Field
-              label="Search"
-              value={search}
-              onChangeText={setSearch}
+            <ListToolbar
+              icon={m.icon}
+              label={`Total ${m.title.toLowerCase()}`}
+              total={q.isSuccess ? rows.length : undefined}
+              shown={filtered.data.length}
+              search={search}
+              onSearch={setSearch}
               placeholder={`Search ${m.title.toLowerCase()}`}
-            />
+              addLabel={`Add ${m.singular}`}
+              onAdd={canEdit ? () => openForm() : undefined}>
+              {importable || exporter ? (
+                <>
+                  {importable ? (
+                    <Button
+                      size="sm"
+                      icon="cloud-upload-outline"
+                      title="Import Excel"
+                      variant="outline"
+                      onPress={() => router.push(`/admin/masters/import?key=${m.key}`)}
+                    />
+                  ) : null}
+                  {exporter ? (
+                    <ExportBar
+                      compact
+                      formats={exporter.formats}
+                      disabled={!filtered.data.length}
+                      getData={() => exporter.build(filtered.data)}
+                    />
+                  ) : null}
+                </>
+              ) : null}
+            </ListToolbar>
+            {m.listNote && rows.length ? <Muted>{m.listNote(rows)}</Muted> : null}
           </View>
         }
         renderItem={(row) => (
@@ -127,11 +149,15 @@ export default function MasterListScreen() {
             title={m.titleOf(row) || '—'}
             badge={<Badge label={m.statusOf?.(row)} />}
             lines={m.subtitleOf?.(row) ?? []}
-            onPress={canEdit ? () => openForm(row) : undefined}>
-            {(m.statusToggle && canEdit) || canDelete ? (
-              <View
-                style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 4 }}>
-                {m.statusToggle && canEdit ? (
+            onPress={() => setViewed(row)}>
+            <RowActions
+              name={m.titleOf(row)}
+              onView={() => setViewed(row)}
+              onEdit={canEdit ? () => openForm(row) : undefined}
+              onDelete={canDelete ? () => confirmDelete(row) : undefined}
+              deleting={remove.isPending && remove.variables === row}
+              left={
+                m.statusToggle && canEdit ? (
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                     <Switch
                       value={m.statusToggle.isActive(row)}
@@ -140,20 +166,28 @@ export default function MasterListScreen() {
                     />
                     <Muted>Active</Muted>
                   </View>
-                ) : (
-                  <View />
-                )}
-                {canDelete ? (
-                  <Pressable onPress={() => confirmDelete(row)}>
-                    <Text style={{ color: c.danger, fontWeight: '600' }}>Delete</Text>
-                  </Pressable>
-                ) : null}
-              </View>
-            ) : null}
+                ) : null
+              }
+            />
           </ItemCard>
         )}
       />
-      {canEdit ? <Fab onPress={() => openForm()} /> : null}
+      {viewed ? (
+        <MasterView
+          m={m}
+          row={viewed}
+          serial={m.viewOf ? filtered.data.findIndex((r) => rowId(m, r) === rowId(m, viewed)) + 1 : 0}
+          onClose={() => setViewed(null)}
+          onEdit={
+            canEdit
+              ? () => {
+                  setViewed(null);
+                  openForm(viewed);
+                }
+              : undefined
+          }
+        />
+      ) : null}
     </View>
   );
 }

@@ -88,7 +88,14 @@ export function shown(v) {
  */
 export function RecordSheet({ visible, title, subtitle, badges, sections, onClose, action, onAction, children }) {
   return (
-    <Sheet visible={visible} title={title} hint={subtitle} onClose={onClose} action={action} onAction={onAction}>
+    <Sheet
+      visible={visible}
+      title={title}
+      hint={subtitle}
+      closeLabel="Close"
+      onClose={onClose}
+      action={action}
+      onAction={onAction}>
       {badges ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>{badges}</View> : null}
       {(sections ?? []).map((s, i) => (
         <Card key={s.title ?? i} style={{ gap: 0 }}>

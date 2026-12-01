@@ -14,7 +14,7 @@ import { CompanyScopeNotice } from '@/lib/CompanyScopeNotice';
 import { displayName, useSession } from '@/store/session';
 import { Button, Muted } from '@/ui/components';
 import { CompanyBanner } from '@/ui/CompanyBanner';
-import { Hero, Pill, Progress, QuickAction, SectionHeader, StatTile } from '@/ui/dashboard';
+import { Hero, Pill, Progress, SectionHeader, StatTile } from '@/ui/dashboard';
 import { fmtDate } from '@/ui/format';
 import { toISODate } from '@/ui/kit';
 import { SuperTopBar } from '@/ui/SuperTopBar';
@@ -24,20 +24,20 @@ import { upcomingAnniversaries, upcomingBirthdays, upcomingRetirements } from '.
 import DashboardCharts from './DashboardCharts';
 import { ComplianceStatus, PendingApprovals } from './DashboardLists';
 import { dashboardLink } from './links';
+import ModuleExplorer from './ModuleExplorer';
 import Panel from './Panel';
 import { useDashboardSamples } from './useDashboardSamples';
 
 const money = (v) => (v == null ? '—' : `₹${Math.round(v).toLocaleString('en-IN')}`);
-const TONES = ['primary', 'info', 'orange', 'violet', 'gold', 'warning', 'danger'];
 /** Promotion statuses that are still moving (web PROMOTION_IN_PROGRESS). */
 const IN_PROGRESS = ['SENT_TO_EMPLOYEE', 'SCHEDULED', 'QUERY_RAISED', 'QUERY_RESOLVED'];
 const inDays = (n) => (n === 0 ? 'Today' : `${n}d`);
 
 /** A short "name · detail … when" list with an empty line (web CelebrationsWidget cards). */
-function People({ title, icon, rows, empty, detail, when }) {
+function People({ title, icon, rows, empty, detail, when, first }) {
   const c = useColors();
   return (
-    <Panel>
+    <View style={{ gap: 10, ...(first ? null : { borderTopWidth: 1, borderTopColor: c.border, paddingTop: 14 }) }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <Ionicons name={icon} size={18} color={c.primary} />
         <Text style={{ color: c.text, fontWeight: '800', flex: 1 }}>{title}</Text>
@@ -55,7 +55,7 @@ function People({ title, icon, rows, empty, detail, when }) {
           <Text style={{ color: c.primary, fontWeight: '700', fontSize: 12.5 }}>{when(p)}</Text>
         </View>
       ))}
-    </Panel>
+    </View>
   );
 }
 
@@ -262,57 +262,39 @@ export default function AdminDashboard({ home = false }) {
           </View>
 
           {/* Every admin screen, grouped like the web sidebar (web: module explorer) */}
-          {isOrgMode
-            ? null
-            : groups.map((g) => (
-                <View key={g.key} style={{ gap: 10 }}>
-                  <SectionHeader title={g.label} />
-                  <Panel style={{ paddingHorizontal: 6 }}>
-                    <View style={styles.qaGrid}>
-                      {g.items
-                        .filter((i) => i.href !== '/')
-                        .map((i, idx) => (
-                          <QuickAction
-                            key={i.id ?? i.href}
-                            icon={i.icon}
-                            label={i.label}
-                            tone={TONES[idx % TONES.length]}
-                            onPress={() => router.push(i.href)}
-                          />
-                        ))}
-                    </View>
-                  </Panel>
-                </View>
-              ))}
+          {isOrgMode ? null : <ModuleExplorer groups={groups} />}
 
           {/* Celebrations, from the employees' date of birth and joining date */}
           {!isOrgMode && !people.isLoading ? (
             <>
               <SectionHeader title="Celebrations" />
-              <People
-                title="Birthdays"
-                icon="gift-outline"
-                rows={upcomingBirthdays(staff)}
-                empty="No birthdays in the next 7 days."
-                detail={(p) => `${p.dept} · turning ${p.age}`}
-                when={(p) => inDays(p.daysAway)}
-              />
-              <People
-                title="Work Anniversaries"
-                icon="ribbon-outline"
-                rows={upcomingAnniversaries(staff)}
-                empty="No anniversaries in the next 7 days."
-                detail={(p) => `${p.dept} · ${p.years} year${p.years === 1 ? '' : 's'}`}
-                when={(p) => inDays(p.daysAway)}
-              />
-              <People
-                title="Approaching Retirement"
-                icon="hourglass-outline"
-                rows={upcomingRetirements(staff)}
-                empty="No retirements in the next 90 days."
-                detail={(p) => `${p.dept} · ${fmtDate(p.date.toISOString())}`}
-                when={(p) => inDays(p.daysAway)}
-              />
+              <Panel style={{ gap: 14 }}>
+                <People
+                  first
+                  title="Birthdays"
+                  icon="gift-outline"
+                  rows={upcomingBirthdays(staff)}
+                  empty="No birthdays in the next 7 days."
+                  detail={(p) => `${p.dept} · turning ${p.age}`}
+                  when={(p) => inDays(p.daysAway)}
+                />
+                <People
+                  title="Work Anniversaries"
+                  icon="ribbon-outline"
+                  rows={upcomingAnniversaries(staff)}
+                  empty="No anniversaries in the next 7 days."
+                  detail={(p) => `${p.dept} · ${p.years} year${p.years === 1 ? '' : 's'}`}
+                  when={(p) => inDays(p.daysAway)}
+                />
+                <People
+                  title="Approaching Retirement"
+                  icon="hourglass-outline"
+                  rows={upcomingRetirements(staff)}
+                  empty="No retirements in the next 90 days."
+                  detail={(p) => `${p.dept} · ${fmtDate(p.date.toISOString())}`}
+                  when={(p) => inDays(p.daysAway)}
+                />
+              </Panel>
             </>
           ) : null}
 
@@ -372,5 +354,4 @@ const styles = StyleSheet.create({
   body: { paddingHorizontal: 16, gap: 14 },
   bigIcon: { width: 48, height: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  qaGrid: { flexDirection: 'row', flexWrap: 'wrap' },
 });
