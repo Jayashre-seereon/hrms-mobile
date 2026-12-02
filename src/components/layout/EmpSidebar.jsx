@@ -121,9 +121,10 @@ export const EMP_NAV_ITEMS = [
   },
 ];
 
-// Icon of an "Assigned modules" entry, by Permission Matrix module key.
+// Icon of an assigned module, by Permission Matrix module key.
 const ASSIGNED_ICONS = {
   overview: LayoutDashboard,
+  "master-data": Building2,
   employee: UserCircle,
   attendance: Clock,
   leave: Plane,
@@ -153,20 +154,45 @@ export function EmpSidebar({ collapsed: collapsedPref, onToggle, mobileOpen = fa
     Array.isArray(roles) &&
     roles.length > 0 &&
     roles.every((r) => /^employee[\s-]*self[\s-]*service$/i.test(String(r?.name ?? "").trim()));
-  // "Assigned modules": one entry per screen the Company Admin ticked in the Permission Matrix for this employee's
-  // roles (`assigned_modules` from the backend), grouped by module. A screen whose page is closed to them (its module
+  // Assigned screens come from the user's effective role grants (`assigned_modules` from GET /me), grouped by module.
+  // A screen whose page is closed to them (its module
   // is switched off for the company) is left out.
   const { loaded: assignedLoaded, screens: assignedScreens } = useAssignedScreens();
-  const hasRoleScreens = apiSession && me.role === "Employee" && !selfServiceOnly;
+  const hasRoleScreens = apiSession && String(me.role).trim().toLowerCase() === "employee" && !selfServiceOnly;
   const granted = grantedModules({ permissions });
   const assigned = !hasRoleScreens
     ? []
     : assignedLoaded
-      ? assignedScreens.flatMap((sc) => {
-          const to = [sc.to, sc.alt].find((p) => p && canOpen(me.role, p) && moduleOn(p));
-          return to
-            ? [{ key: sc.id, to, label: sc.label, section: sc.section, icon: ASSIGNED_ICONS[sc.module] ?? Building2 }]
-            : [];
+      ? [...new Set(assignedScreens.map((sc) => sc.module))].flatMap((moduleKey) => {
+          const screens = assignedScreens.filter((sc) => sc.module === moduleKey)
+            .map((sc) => ({ ...sc, to: sc.to ?? sc.alt }))
+            .filter((sc) => sc.to);
+          if (!screens.length) return [];
+          const icon = ASSIGNED_ICONS[moduleKey] ?? Building2;
+          const moduleLabel = screens[0].moduleLabel ?? screens[0].label;
+          // Employees: one entry only. Its screens (Promotions, Resignations, Complaints, Insurance ...) are the tabs
+          // of the Employees page itself, so they are not repeated here.
+          if (moduleKey === "employee") {
+            const main = screens.find((sc) => sc.to.split(/[?#]/)[0] === "/org/employees") ?? screens[0];
+            return [{ key: moduleKey, to: main.to, label: moduleLabel, section: main.section, icon }];
+          }
+          if (new Set(screens.map((sc) => sc.to.split(/[?#]/)[0])).size === 1)
+            return [{ key: moduleKey, to: screens[0].to, label: moduleLabel, section: screens[0].section, icon }];
+          // A module whose screens live on several pages (Employees: /org/employees, /org/exits, /org/grievances,
+          // /org/claims): the module entry opens its first page and the other pages follow as indented links.
+          // Every entry must carry `to` — this list is rendered as plain links, and an entry without one became a
+          // link to "/", which redirects to /login.
+          return [
+            { key: moduleKey, to: screens[0].to, label: moduleLabel, section: screens[0].section, icon },
+            ...screens.slice(1).map((sc) => ({
+              key: sc.id,
+              to: sc.to,
+              label: sc.label,
+              section: screens[0].section,
+              icon,
+              sub: true,
+            })),
+          ];
         })
       : // older backend without `assigned_modules`: the org menu entries of the modules the roles grant
         ORG_NAV_GROUPS.flatMap((g) => g.items).filter((i) => {
@@ -179,12 +205,20 @@ export function EmpSidebar({ collapsed: collapsedPref, onToggle, mobileOpen = fa
             permittedModules.includes(key)
           );
         });
+  // Drop an own-data link only when "Assigned modules" opens that very page; "My Attendance", "My Leave" … stay even
+  // when the role also manages the module's organisation page.
+  const assignedPages = new Set(assigned.map((item) => String(item.to).split(/[?#]/)[0]));
+  const employeeNav = EMP_NAV_ITEMS.map((item) => {
+    if (!("children" in item)) return item;
+    const children = item.children.filter((child) => !assignedPages.has(String(child.to).split(/[?#]/)[0]));
+    return { ...item, children };
+  });
   const navItems = assigned.length
-    ? [...EMP_NAV_ITEMS, { label: "Assigned modules", icon: Building2, children: assigned }]
-    : EMP_NAV_ITEMS;
+    ? [...employeeNav, { key: "assigned-modules", assignedModuleGroup: true, label: "Assigned modules", icon: Building2, children: assigned }]
+    : employeeNav;
   const visible = navItems.map((i) =>
     "children" in i
-      ? { ...i, children: i.children.filter((c) => canOpen(me.role, c.to) && moduleOn(c.to)) }
+      ? { ...i, children: i.children.filter((c) => i.assignedModuleGroup || (canOpen(me.role, c.to) && moduleOn(c.to))) }
       : i,
   ).filter((i) => ("children" in i ? i.children.length > 0 : canOpen(me.role, i.to) && moduleOn(i.to)));
 
@@ -320,7 +354,7 @@ export function EmpSidebar({ collapsed: collapsedPref, onToggle, mobileOpen = fa
                             {c.section}
                           </div>
                         )}
-                        <Link href={c.to} className={linkClass(isActive(c.to), true)}>
+                        <Link href={c.to} className={cn(linkClass(isActive(c.to), true), c.sub && "pl-14")}>
                           <c.icon
                             className={cn("h-4 w-4 shrink-0", isActive(c.to) && "text-gold")}
                           />

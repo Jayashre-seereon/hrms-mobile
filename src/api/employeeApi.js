@@ -60,7 +60,7 @@ export async function getEmployees({
   company_id = "",
   branch_id = "",
   designation_type = "",
-} = {}) {
+} = {}, requestOptions = {}) {
   const params = {
     page: Math.max(1, Number(page) || 1),
     limit: Math.min(100, Math.max(1, Number(limit) || 20)),
@@ -86,7 +86,7 @@ export async function getEmployees({
     params.designation_type = designation_type;
   }
 
-  const response = await SuperAdmin_axios.get("/employees", { params });
+  const response = await SuperAdmin_axios.get("/employees", { ...requestOptions, params });
   return response.data;
 }
 
@@ -172,6 +172,20 @@ export async function patchEmployeeForm(id, formData) {
   const response = await SuperAdmin_axios.patch(
     `/employees/${encodeURIComponent(id)}/form`,
     formData,
+  );
+  return response.data;
+}
+
+/**
+ * DELETE: Permanently delete an employee and their sign-in account
+ * Endpoint: /employees/{id}
+ * Admin accounts only (403 for an employee). 404 outside your scope, 400 for your own record, 409 for an admin account.
+ * Returns { message, id, employee_code }.
+ */
+export async function deleteEmployee(id) {
+  if (!id) throw new Error("Employee profile ID is required.");
+  const response = await SuperAdmin_axios.delete(
+    `/employees/${encodeURIComponent(id)}`,
   );
   return response.data;
 }
