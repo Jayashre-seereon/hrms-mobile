@@ -1,10 +1,8 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Text } from 'react-native';
-import { getMaster, masterModules } from '@/features/masters/registry';
 import { useMastersAccess } from '@/features/masters-web/access';
-import { MASTER_SECTIONS } from '@/features/masters-web/sections';
-import { useAccess } from '@/lib/access';
+import { useMasterGroups } from '@/features/masters-web/useMasterGroups';
 import { CompanyScopeNotice } from '@/lib/CompanyScopeNotice';
 import { Card, Field, Muted } from '@/ui/components';
 import { Header, MenuRow, Page } from '@/ui/kit';
@@ -14,42 +12,10 @@ import { useColors } from '@/ui/theme';
 export default function MastersMenu() {
   const c = useColors();
   const router = useRouter();
-  const { hasModule } = useAccess();
-  const { user, allowed } = useMastersAccess();
+  const { user } = useMastersAccess();
   const [search, setSearch] = useState('');
-  const term = search.trim().toLowerCase();
-
-  const moduleOn = (m) => {
-    const mods = masterModules(m);
-    return !mods || hasModule(...mods);
-  };
-  const masterRow = (m, label, icon, href) => ({
-    key: m.key,
-    label,
-    icon,
-    hint: m.readOnly ? 'View only' : undefined,
-    href: href ?? m.href ?? `/admin/masters/${m.key}`,
-  });
-  // Server masters keep their module gate; the other screens follow the web menu's role gate.
-  const rowOf = (item, link) => {
-    const single = item.links.length === 1;
-    if (link.master) {
-      const m = getMaster(link.master);
-      return m && moduleOn(m) ? masterRow(m, single ? item.label : m.title, item.icon, link.href) : null;
-    }
-    if (!allowed(item) || (link.module && !hasModule(link.module))) return null;
-    return { key: link.href, label: link.label ?? item.label, icon: item.icon, href: link.href };
-  };
-
-  const groups = MASTER_SECTIONS.map(({ group, items }) => ({
-    group,
-    items: items
-      .filter((i) => !term || `${group} ${i.label}`.toLowerCase().includes(term))
-      .map((i) => ({ ...i, rows: i.links.map((l) => rowOf(i, l)).filter(Boolean) }))
-      .filter((i) => i.rows.length),
-  }));
-  // Only the web menu's entries: what it hides (performance masters, complaint types, about company) is not listed.
-  const shown = groups.filter((g) => g.items.length);
+  // The same masters as the side menu's Master Data heading; the others are under their own menu headings.
+  const shown = useMasterGroups(search).filter((g) => g.nav === 'masters');
 
   return (
     <Page>

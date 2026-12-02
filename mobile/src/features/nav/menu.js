@@ -1,3 +1,4 @@
+import { useMasterGroups } from '@/features/masters-web/useMasterGroups';
 import { hrefForWeb } from '@/features/nav/web-links';
 import { isAdminRole, permissionsOf, roleOf, useAccess } from '@/lib/access';
 import { canOpen, ROLE_NAV, useCurrentUser } from '@/web/features/auth/data/auth-session';
@@ -42,14 +43,19 @@ const ORG_NAV = [
       entry('/org/recruitment', 'funnel-outline', 'Recruitment', '/admin/recruitment'),
     ],
   },
+  // The web's "Time & Leave" group, split on request into Attendance & time and Leave (each with its masters).
   {
     key: 'time-admin',
-    label: 'Time & Leave',
+    label: 'Attendance & time',
     items: [
       entry('/org/attendance', 'time-outline', 'Attendance & Shifts', '/admin/attendance'),
-      entry('/org/leave', 'airplane-outline', 'Leave & Comp-off', '/leave/approvals'),
       entry('/org/tours', 'map-outline', 'Tours & Travel', '/admin/tours'),
     ],
+  },
+  {
+    key: 'leave-admin',
+    label: 'Leave',
+    items: [entry('/org/leave', 'airplane-outline', 'Leave & Comp-off', '/leave/approvals')],
   },
   {
     key: 'payroll-admin',
@@ -97,12 +103,44 @@ const ORG_MODE = [
   },
 ];
 
-const orgGroups = (shown) =>
-  ORG_NAV.map((g) => ({
-    key: g.key,
-    label: g.label,
-    items: g.items.filter(shown).map(({ icon, label, href }) => ({ icon, label, href })),
-  })).filter((g) => g.items.length);
+/**
+ * The web's single Master Data entry is spread over the side menu (sections.js `nav`): a Master Data heading after
+ * Overview, the attendance masters under Attendance & time, the leave masters under Leave, payroll & statutory under
+ * Payroll & Finance, an Assets heading after Payroll & Finance, and an
+ * Exit, cases & grievance heading after People. Shown only to people who may open Master Data.
+ */
+const MASTERS_WEB = '/org/masters';
+const MASTER_HEADINGS = [
+  { nav: 'masters', label: 'Master Data', after: 'overview' },
+  { nav: 'exit', label: 'Exit, cases & grievance', after: 'people' },
+  { nav: 'assets', label: 'Assets', after: 'payroll-admin' },
+];
+const masterItems = (masterGroups, nav) =>
+  masterGroups
+    .filter((g) => g.nav === nav)
+    .flatMap(({ group, items }) =>
+      items.flatMap((i) => i.rows.map((r) => ({ id: `${group}|${r.key}`, icon: r.icon, label: r.label, href: r.href }))),
+    );
+
+const orgGroups = (shown, masterGroups = []) => {
+  const mastersEntry = ORG_NAV.flatMap((g) => g.items).find((i) => i.web === MASTERS_WEB);
+  const masters = mastersEntry && shown(mastersEntry) ? masterGroups : [];
+  return ORG_NAV.flatMap((g) => [
+    {
+      key: g.key,
+      label: g.label,
+      items: [
+        ...g.items.filter((i) => i.web !== MASTERS_WEB && shown(i)).map(({ icon, label, href }) => ({ icon, label, href })),
+        ...masterItems(masters, g.key),
+      ],
+    },
+    ...MASTER_HEADINGS.filter((h) => h.after === g.key).map((h) => ({
+      key: `masters-${h.nav}`,
+      label: h.label,
+      items: masterItems(masters, h.nav),
+    })),
+  ]).filter((g) => g.items.length);
+};
 
 /** Web useModuleAccess: a screen of a module the company has not enabled is left out. */
 function moduleOn(me, webPath) {
@@ -164,12 +202,13 @@ function assignedGroup(me, webRole) {
 export function useMenuGroups({ path } = {}) {
   const { me, isOrgUser, isSuperAdmin, isOrgMode, hasModule } = useAccess();
   const webRole = useCurrentUser().role;
+  const masterGroups = useMasterGroups();
   const att = hasModule('attendance');
   if (isSuperAdmin && isOrgMode) return ORG_MODE;
   const adminMenu = isOrgUser && webRole !== 'Employee';
   const portal = adminMenu && Boolean(path) && PORTAL.test(path);
-  if (isSuperAdmin && !portal) return orgGroups(() => true);
-  if (adminMenu && !portal) return orgGroups((i) => orgNavVisible(webRole, i) && moduleOn(me, i.web));
+  if (isSuperAdmin && !portal) return orgGroups(() => true, masterGroups);
+  if (adminMenu && !portal) return orgGroups((i) => orgNavVisible(webRole, i) && moduleOn(me, i.web), masterGroups);
 
   return visible([
     {

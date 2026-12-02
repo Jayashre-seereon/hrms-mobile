@@ -168,7 +168,7 @@ export function SideMenu() {
                                 style={{ opacity: active ? 1 : 0.85 }}
                               />
                               <Text
-                                numberOfLines={1}
+                                numberOfLines={2}
                                 style={{
                                   color: active ? '#FFFFFF' : c.sidebarText,
                                   fontWeight: active ? '700' : '500',

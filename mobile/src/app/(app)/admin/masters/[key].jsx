@@ -5,7 +5,7 @@ import { Alert, Switch, View } from 'react-native';
 import { deleteMasterItem, listMaster, patchMasterItem, patchMasterSub } from '@/api/admin/masters';
 import { masterExport } from '@/features/masters/exports';
 import { MasterView } from '@/features/masters/MasterView';
-import { getMaster, masterRows, pluralOf, rowId } from '@/features/masters/registry';
+import { getMaster, masterModules, masterRows, pluralOf, rowId } from '@/features/masters/registry';
 import { errorMessage } from '@/lib/api';
 import { useAccess } from '@/lib/access';
 import { CompanyScopeNotice } from '@/lib/CompanyScopeNotice';
@@ -20,13 +20,16 @@ export default function MasterListScreen() {
   const qc = useQueryClient();
   const { key } = useLocalSearchParams();
   const m = getMaster(String(key));
-  const { can } = useAccess();
+  const { can, hasModule } = useAccess();
   const [search, setSearch] = useState('');
   const [viewed, setViewed] = useState(null);
+  // Listed in the menu like the web even when its module is off; the backend would answer "Module not enabled".
+  const mods = m ? masterModules(m) : null;
+  const moduleOff = !!mods && !hasModule(...mods);
   const q = useQuery({
     queryKey: ['admin', 'master', key],
     queryFn: () => listMaster(m.endpoint, m.listParams, m.listKeys, m.allPages),
-    enabled: !!m && !m.href,
+    enabled: !!m && !m.href && !moduleOff,
   });
   const refresh = () => qc.invalidateQueries({ queryKey: ['admin', 'master', key] });
   const deactivate = useMutation({
@@ -65,6 +68,18 @@ export default function MasterListScreen() {
       <View style={{ padding: 16 }}>
         <Header title="Masters" />
         <Muted>Unknown master.</Muted>
+      </View>
+    );
+  }
+  if (moduleOff) {
+    const name = mods.map((k) => k.charAt(0).toUpperCase() + k.slice(1)).join(' or ');
+    return (
+      <View style={{ padding: 16, gap: 12 }}>
+        <Header title={m.title} />
+        <CompanyScopeNotice />
+        <Muted>
+          The {name} module is not enabled for this company. A Super Admin can turn it on in Company Modules.
+        </Muted>
       </View>
     );
   }
