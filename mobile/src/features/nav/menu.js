@@ -107,13 +107,13 @@ const ORG_MODE = [
  * The web's single Master Data entry is spread over the side menu (sections.js `nav`): a Master Data heading after
  * Overview, the attendance masters under Attendance & time, the leave masters under Leave, payroll & statutory under
  * Payroll & Finance, an Assets heading after Payroll & Finance, and an
- * Exit, cases & grievance heading after People. Shown only to people who may open Master Data.
+ * Exit, cases & grievance heading after Projects & Tasks. Shown only to people who may open Master Data.
  */
 const MASTERS_WEB = '/org/masters';
 const MASTER_HEADINGS = [
   { nav: 'masters', label: 'Master Data', after: 'overview' },
-  { nav: 'exit', label: 'Exit, cases & grievance', after: 'people' },
   { nav: 'assets', label: 'Assets', after: 'payroll-admin' },
+  { nav: 'exit', label: 'Exit, cases & grievance', after: 'projects' },
 ];
 const masterItems = (masterGroups, nav) =>
   masterGroups
