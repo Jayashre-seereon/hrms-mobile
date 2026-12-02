@@ -10,7 +10,7 @@ import { useAccess } from '@/lib/access';
 import { CompanyScopeNotice } from '@/lib/CompanyScopeNotice';
 import { Card } from '@/ui/components';
 import { RowActions } from '@/ui/RowActions';
-import { SectionLinks } from '@/ui/SectionLinks';
+// import { SectionLinks } from '@/ui/SectionLinks'; // used only by the hidden Role delegation link
 import { Badge, Fab, Header, ItemCard, MenuRow, QueryList } from '@/ui/kit';
 /** Roles & permissions hub (web RolesHubWorkspace). Only Super / Company Admins may change roles (backend rule). */
 export default function RolesScreen() {
@@ -39,14 +39,14 @@ export default function RolesScreen() {
     mutationFn: (r) => deleteAndArchiveRole(r, actorName(me)),
     onSuccess: (_, r) => {
       refresh();
-      Alert.alert('Role', `Role "${r.name}" deleted. It is kept in Archived roles.`);
+      Alert.alert('Role', `Role "${r.name}" deleted successfully`);
     },
     onError: (err) => Alert.alert('Role', errorMessage(err, 'Could not delete the role.')),
   });
   const confirmDelete = (r) => {
     const holders = roleHolders(r);
     if (holders > 0) return Alert.alert('Role', `Cannot delete role: granted to ${holders} user(s). Reassign them first.`);
-    Alert.alert('Delete role', `Delete "${r.name}"? It moves to Archived roles, where it can be restored.`, [
+    Alert.alert('Delete role', `Are you sure you want to delete role "${r.name}"?`, [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Delete', style: 'destructive', onPress: () => remove.mutate(r) },
     ]);
@@ -71,9 +71,11 @@ export default function RolesScreen() {
         header={
           <View style={{ gap: 12 }}>
             <CompanyScopeNotice />
+            {/* HIDDEN on request (2026-12-02): the web does not link Role delegation (its sidebar entry is commented
+                out and Roles & Permissions has no link to it). The /admin/delegations screens are kept.
             <SectionLinks
               links={[{ icon: 'swap-horizontal-outline', label: 'Role delegation', href: '/admin/delegations' }]}
-            />
+            /> */}
             <Card style={{ gap: 0, paddingVertical: 0 }}>
               <MenuRow
                 icon="grid-outline"
@@ -111,6 +113,8 @@ export default function RolesScreen() {
                   />
                 </>
               ) : null}
+              {/* HIDDEN on request (2026-12-02): the web keeps deleted roles in its archive, but its Archive page is not
+                  linked (sidebar entry commented out). The /admin/roles/archive screen is kept.
               {canManage ? (
                 <MenuRow
                   icon="archive-outline"
@@ -118,7 +122,7 @@ export default function RolesScreen() {
                   hint="Deleted roles: restore them"
                   onPress={() => router.push('/admin/roles/archive')}
                 />
-              ) : null}
+              ) : null} */}
             </Card>
           </View>
         }
