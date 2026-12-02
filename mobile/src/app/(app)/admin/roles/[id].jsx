@@ -42,7 +42,7 @@ export default function RoleDetailScreen() {
     mutationFn: () => deleteAndArchiveRole(r, actorName(me)),
     onSuccess: () => {
       refresh();
-      Alert.alert('Role', `Role "${r.name}" deleted. It is kept in Archived roles.`);
+      Alert.alert('Role', `Role "${r.name}" deleted successfully`);
       router.back();
     },
     onError: (err) => Alert.alert('Role', errorMessage(err, 'Could not delete the role.')),
@@ -50,7 +50,7 @@ export default function RoleDetailScreen() {
   const confirmDelete = () => {
     if (users.length)
       return Alert.alert('Role', `This role is held by ${users.length} user(s). Reassign them first.`);
-    Alert.alert('Delete role', `Delete "${r.name}"? It moves to Archived roles, where it can be restored.`, [
+    Alert.alert('Delete role', `Are you sure you want to delete role "${r.name}"?`, [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Delete', style: 'destructive', onPress: () => remove.mutate() },
     ]);
