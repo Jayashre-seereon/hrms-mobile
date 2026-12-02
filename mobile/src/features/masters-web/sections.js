@@ -5,6 +5,8 @@
  * - `href`: another mobile screen (`module` = backend module it needs, as in the existing menus).
  * - `anyModule`: listed even when the master's module is off (as on the web); its screen then says the module is off.
  * Entries commented out in the web are not listed.
+ * An entry's `key` is its web tab key: a non-admin login sees it only with View on one of its Master Data screens
+ * (web rbac.js MASTER_DATA_TAB_BY_SCREEN, see access.js); `perm` is then checked only for admins and the Branch Admin.
  * `nav`: where the group shows in the side menu (features/nav/menu.js): 'masters' = the Master Data heading,
  * 'exit' / 'assets' = their own Exit, cases & grievance / Assets headings, otherwise the key of the side menu group it joins
  * ('time-admin' = Attendance & time, 'leave-admin' = Leave, 'payroll-admin' = Payroll & Finance).

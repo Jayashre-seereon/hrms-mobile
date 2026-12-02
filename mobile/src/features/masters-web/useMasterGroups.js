@@ -23,14 +23,16 @@ export function useMasterGroups(search = '') {
     hint: m.readOnly ? 'View only' : undefined,
     href: href ?? m.href ?? `/admin/masters/${m.key}`,
   });
-  // Server masters keep their module gate; the other screens follow the web menu's role gate.
+  // Every entry follows the web menu's gate (MastersView `allowed`: a non-admin login sees only the entries whose
+  // screen it may view); server masters also keep their module gate.
   const rowOf = (item, link) => {
+    if (!allowed(item)) return null;
     const single = item.links.length === 1;
     if (link.master) {
       const m = getMaster(link.master);
       return m && (link.anyModule || moduleOn(m)) ? masterRow(m, single ? item.label : m.title, item.icon, link.href) : null;
     }
-    if (!allowed(item) || (link.module && !hasModule(link.module))) return null;
+    if (link.module && !hasModule(link.module)) return null;
     return { key: link.href, label: link.label ?? item.label, icon: item.icon, href: link.href };
   };
 

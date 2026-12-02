@@ -6,6 +6,7 @@ import { deleteMasterItem, listMaster, patchMasterItem, patchMasterSub } from '@
 import { masterExport } from '@/features/masters/exports';
 import { MasterView } from '@/features/masters/MasterView';
 import { getMaster, masterModules, masterRows, pluralOf, rowId } from '@/features/masters/registry';
+import { MasterScreenGate, useMasterActions } from '@/features/masters-web/access';
 import { errorMessage } from '@/lib/api';
 import { useAccess } from '@/lib/access';
 import { CompanyScopeNotice } from '@/lib/CompanyScopeNotice';
@@ -16,11 +17,21 @@ import { ListToolbar } from '@/ui/ListToolbar';
 import { RowActions } from '@/ui/RowActions';
 /** Generic master list (web master pages): totals, search, import / export, and View / Edit / Delete on each row. */
 export default function MasterListScreen() {
-  const router = useRouter();
-  const qc = useQueryClient();
   const { key } = useLocalSearchParams();
   const m = getMaster(String(key));
-  const { can, hasModule } = useAccess();
+  if (m?.href) return <Redirect href={m.href} />;
+  return (
+    <MasterScreenGate screen={m?.screen} title={m?.title ?? 'Masters'}>
+      <MasterList m={m} masterKey={key} />
+    </MasterScreenGate>
+  );
+}
+
+function MasterList({ m, masterKey: key }) {
+  const router = useRouter();
+  const qc = useQueryClient();
+  const { hasModule } = useAccess();
+  const actions = useMasterActions(m);
   const [search, setSearch] = useState('');
   const [viewed, setViewed] = useState(null);
   // Listed in the menu like the web even when its module is off; the backend would answer "Module not enabled".
@@ -62,7 +73,6 @@ export default function MasterListScreen() {
     onSuccess: refresh,
     onError: (err) => Alert.alert('Status', errorMessage(err, 'Unable to update the status.')),
   });
-  if (m?.href) return <Redirect href={m.href} />;
   if (!m) {
     return (
       <View style={{ padding: 16 }}>
@@ -83,8 +93,6 @@ export default function MasterListScreen() {
       </View>
     );
   }
-  const canEdit = !m.readOnly && can(`${m.module}.edit`);
-  const canDelete = !m.readOnly && m.canDelete && can(`${m.module}.delete`);
   const term = search.trim().toLowerCase();
   const rows = masterRows(m, q.data ?? []);
   const plural = pluralOf(m);
@@ -99,6 +107,7 @@ export default function MasterListScreen() {
     ),
   };
   const exporter = masterExport(m);
+  const formats = exporter ? actions.formats(exporter.formats) : [];
   const confirmDelete = (row) =>
     Alert.alert(
       `Delete ${m.singular.toLowerCase()}?`,
@@ -114,18 +123,18 @@ export default function MasterListScreen() {
         ? `/admin/masters/form?key=${m.key}&id=${encodeURIComponent(rowId(m, row))}`
         : `/admin/masters/form?key=${m.key}`,
     );
-  const importable = m.canImport && canEdit;
+  const importable = m.canImport && actions.upload;
   return (
     <View style={{ flex: 1 }}>
       <Header title={m.title} />
       <QueryList
-        fab={canEdit}
+        fab={actions.create}
         query={filtered}
         keyOf={(row, i) => rowId(m, row) || String(i)}
         empty={
           term
             ? `No matching ${plural} found.`
-            : `No ${plural} found.${canEdit ? ' Tap + to create one.' : ''}`
+            : `No ${plural} found.${actions.create ? ' Tap + to create one.' : ''}`
         }
         header={
           <View style={{ marginBottom: 4, gap: 10 }}>
@@ -139,7 +148,7 @@ export default function MasterListScreen() {
               search={search}
               onSearch={setSearch}
               placeholder={m.search ?? `Search ${plural}`}>
-              {importable || exporter ? (
+              {importable || formats.length ? (
                 <>
                   {importable ? (
                     <Button
@@ -150,10 +159,10 @@ export default function MasterListScreen() {
                       onPress={() => router.push(`/admin/masters/import?key=${m.key}`)}
                     />
                   ) : null}
-                  {exporter ? (
+                  {formats.length ? (
                     <ExportBar
                       compact
-                      formats={exporter.formats}
+                      formats={formats}
                       disabled={!filtered.data.length}
                       getData={() => exporter.build(filtered.data)}
                     />
@@ -169,20 +178,21 @@ export default function MasterListScreen() {
             title={m.titleOf(row) || '—'}
             badge={<Badge label={m.statusOf?.(row) ?? m.badgeOf?.(row)} />}
             lines={m.subtitleOf?.(row) ?? []}
-            onPress={() => setViewed(row)}>
+            onPress={actions.view ? () => setViewed(row) : undefined}>
             <RowActions
               name={m.titleOf(row)}
-              onView={() => setViewed(row)}
-              onEdit={canEdit ? () => openForm(row) : undefined}
-              onDelete={canDelete ? () => confirmDelete(row) : undefined}
+              onView={actions.view ? () => setViewed(row) : undefined}
+              onEdit={actions.edit ? () => openForm(row) : undefined}
+              onDelete={actions.remove ? () => confirmDelete(row) : undefined}
               deleting={remove.isPending && remove.variables === row}
               left={
-                m.statusToggle && canEdit ? (
+                // Web: the Active switch stays visible, disabled without Edit.
+                m.statusToggle ? (
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                     <Switch
                       value={m.statusToggle.isActive(row)}
                       onValueChange={(active) => toggle.mutate({ row, active })}
-                      disabled={toggle.isPending}
+                      disabled={toggle.isPending || !actions.edit}
                     />
                     <Muted>Active</Muted>
                   </View>
@@ -192,7 +202,7 @@ export default function MasterListScreen() {
           </ItemCard>
         )}
       />
-      {canEdit ? <Fab label={`Add ${m.singular}`} onPress={() => openForm()} /> : null}
+      {actions.create ? <Fab label={`Add ${m.singular}`} onPress={() => openForm()} /> : null}
       {viewed ? (
         <MasterView
           m={m}
@@ -200,7 +210,7 @@ export default function MasterListScreen() {
           serial={m.serial ? filtered.data.findIndex((r) => rowId(m, r) === rowId(m, viewed)) + 1 : 0}
           onClose={() => setViewed(null)}
           onEdit={
-            canEdit
+            actions.edit
               ? () => {
                   setViewed(null);
                   openForm(viewed);

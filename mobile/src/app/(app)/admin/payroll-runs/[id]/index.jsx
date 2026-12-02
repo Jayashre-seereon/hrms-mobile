@@ -22,7 +22,7 @@ import {
   uploadPaymentAdvice,
 } from '@/api/admin/payroll';
 import { errorMessage } from '@/lib/api';
-import { useAccess } from '@/lib/access';
+import { useScreenAccess } from '@/lib/access';
 import { Button, Card, ErrorText, Field, Loading, Muted, Row } from '@/ui/components';
 import { Badge, Header, Page, Segments } from '@/ui/kit';
 import { useColors } from '@/ui/theme';
@@ -53,10 +53,8 @@ const PICK_TYPES = [
   'text/csv',
   'text/comma-separated-values',
 ];
-const roleNames = (me) =>
-  [me?.role, me?.role_name, me?.user?.role, ...(me?.roles ?? me?.user?.roles ?? [])]
-    .map((r) => String(typeof r === 'string' ? r : (r?.name ?? '')).trim())
-    .filter(Boolean);
+/** Every button below is an action on the Payroll Run screen of the role permission screen (web RunDetail). */
+const PAYROLL_RUN_SCREEN = 'payroll.finance.payroll-run';
 
 /** Text prompt (Alert.prompt is iOS-only): remarks, a note, a payment reference. */
 function PromptModal({ prompt, busy, onCancel, onConfirm }) {
@@ -135,7 +133,7 @@ export default function PayrollRunDetailScreen() {
   const router = useRouter();
   const { id } = useLocalSearchParams();
   const runId = String(id ?? '');
-  const { can, me } = useAccess();
+  const access = useScreenAccess(PAYROLL_RUN_SCREEN);
   const [view, setView] = useState('register');
   const [text, setText] = useState('');
   const [search, setSearch] = useState('');
@@ -157,7 +155,8 @@ export default function PayrollRunDetailScreen() {
   });
   const run = q.data ?? {};
   const s = run.status;
-  const canUploadPayments = can('payroll.process') || can('finance.manage');
+  // Web: the payment Excel upload (and the Paid / Unpaid lists) need Bulk Upload on the Payroll Run screen.
+  const canUploadPayments = access.can('Bulk Upload');
   const showPayments = canUploadPayments && ['Processed', 'Paid'].includes(s);
 
   const pay = useQuery({
@@ -266,12 +265,15 @@ export default function PayrollRunDetailScreen() {
   const checks = Array.isArray(run.checks) ? run.checks : [];
   const openChecks = checks.filter((x) => x.status === 'open').length;
   const openWarnings = checks.filter((x) => x.severity === 'warning' && x.status === 'open').length;
-  const canRun = can('payroll.run');
-  const canApprove = can('payroll.approve');
-  const canProcess = can('payroll.process');
-  // Web rule: only an "HR Manager" with payroll.view may generate salary slips.
-  const isHrManager = roleNames(me).some((r) => r.toLowerCase().replace(/_/g, ' ') === 'hr manager');
-  const canPublish = isHrManager && can('payroll.view');
+  // Web RunDetail: checks / submit / adjustments / reopen / resolving checks = Edit; Approve and Reject are separate
+  // grants (Send back goes with Approve); Process covers processing and Mark paid; Publish = salary slips;
+  // Export = register CSV.
+  const canRun = access.can('Edit');
+  const canApprove = access.can('Approve');
+  const canReject = access.can('Reject');
+  const canProcess = access.can('Process');
+  const canPublish = access.can('Publish');
+  const canExport = access.can('Export');
   const slipsPublished = Boolean(run.payslips_published_at || run.payslips_published || published);
   const editable = canRun && EDITABLE.includes(s);
   const working = !!busy;
@@ -349,52 +351,58 @@ export default function PayrollRunDetailScreen() {
             onPress={() => router.push(`/admin/payroll/adjustments?runId=${encodeURIComponent(run.id)}`)}
           />
         ) : null}
-        {s === 'Pending Approval' && canApprove && next.can_act ? (
+        {s === 'Pending Approval' && next.can_act && (canApprove || canReject) ? (
           <>
-            <Button
-              title="Approve"
-              disabled={working}
-              onPress={() =>
-                ask({
-                  title: 'Approve payroll run',
-                  label: 'Reason for approval',
-                  required: true,
-                  confirmLabel: 'Approve',
-                  ok: 'Payroll approved.',
-                  run: (v) => decidePayrollRun(run.id, 'approve', v),
-                })
-              }
-            />
-            <Button
-              title="Reject"
-              variant="danger"
-              disabled={working}
-              onPress={() =>
-                ask({
-                  title: 'Reject payroll run',
-                  label: 'Reason for rejection',
-                  required: true,
-                  confirmLabel: 'Reject',
-                  ok: 'Run rejected.',
-                  run: (v) => decidePayrollRun(run.id, 'reject', v),
-                })
-              }
-            />
-            <Button
-              title="Send back to draft"
-              variant="outline"
-              disabled={working}
-              onPress={() =>
-                ask({
-                  title: 'Send back to draft',
-                  label: 'Remark',
-                  required: true,
-                  confirmLabel: 'Send back',
-                  ok: 'Sent back to draft.',
-                  run: (v) => sendBackPayrollRun(run.id, v),
-                })
-              }
-            />
+            {canApprove ? (
+              <Button
+                title="Approve"
+                disabled={working}
+                onPress={() =>
+                  ask({
+                    title: 'Approve payroll run',
+                    label: 'Reason for approval',
+                    required: true,
+                    confirmLabel: 'Approve',
+                    ok: 'Payroll approved.',
+                    run: (v) => decidePayrollRun(run.id, 'approve', v),
+                  })
+                }
+              />
+            ) : null}
+            {canReject ? (
+              <Button
+                title="Reject"
+                variant="danger"
+                disabled={working}
+                onPress={() =>
+                  ask({
+                    title: 'Reject payroll run',
+                    label: 'Reason for rejection',
+                    required: true,
+                    confirmLabel: 'Reject',
+                    ok: 'Run rejected.',
+                    run: (v) => decidePayrollRun(run.id, 'reject', v),
+                  })
+                }
+              />
+            ) : null}
+            {canApprove ? (
+              <Button
+                title="Send back to draft"
+                variant="outline"
+                disabled={working}
+                onPress={() =>
+                  ask({
+                    title: 'Send back to draft',
+                    label: 'Remark',
+                    required: true,
+                    confirmLabel: 'Send back',
+                    ok: 'Sent back to draft.',
+                    run: (v) => sendBackPayrollRun(run.id, v),
+                  })
+                }
+              />
+            ) : null}
           </>
         ) : null}
         {canProcess && s === 'Approved' ? (
@@ -462,7 +470,7 @@ export default function PayrollRunDetailScreen() {
             onPress={generateSlips}
           />
         ) : null}
-        {['Processed', 'Paid'].includes(s) ? (
+        {canExport && ['Processed', 'Paid'].includes(s) ? (
           <Button
             title="Payroll register CSV"
             variant="outline"

@@ -4,6 +4,7 @@
  */
 import { Alert, Linking } from 'react-native';
 import { useMemo } from 'react';
+import { useScreenAccess } from '@/lib/access';
 import { canOpenPath, useCurrentUser, userById } from '@/web/features/auth/data/auth-session';
 import { useCurrentEmployee } from '@/web/features/auth/data/emp-session';
 import { pushAlert } from '@/web/features/communications/data/employee-alerts';
@@ -57,9 +58,17 @@ export function useScopedEmployees() {
 }
 
 /* ---------------- Who sees what ---------------- */
-const MANAGE_ROLES = new Set(['SuperAdmin', 'Admin', 'CEO', 'COO', 'CFO', 'CTO', 'CHRO', 'HR', 'HOD', 'Manager']);
+/** Role permission screens of Projects & Assignments and Tasks (web RBAC_MODULES "workplace"). */
+export const PROJECTS_SCREEN = 'workplace.projects.projects';
+export const TASKS_SCREEN = 'workplace.work.tasks';
 
-/** The Projects & Assignments workspace: 'org' = web ProjectsView, 'emp' = web MyProjectsView. */
+/**
+ * The Projects & Assignments workspace: 'org' = web ProjectsView, 'emp' = web MyProjectsView.
+ * Like the web ProjectsWorkspace every control follows its own action: the Projects tab needs View on the projects
+ * screen, Tasks / Updates need View on the tasks screen, exports need Export; Create / Edit / Delete on projects and
+ * Create / Approve / Reject on tasks show on both portals when the role grants them (the web's My Projects passes
+ * canManage={false}, which ProjectsWorkspace now ignores). Task details stay in "self" mode on My Projects.
+ */
 export function useWorkspace(portal) {
   const me = useCurrentUser();
   const employee = useCurrentEmployee();
@@ -68,7 +77,9 @@ export function useWorkspace(portal) {
   const allTasks = useProjectTasks();
   const org = portal !== 'emp';
   const scopeEmployeeId = org ? undefined : employee.id;
-  const canManage = org && MANAGE_ROLES.has(me.role);
+  const projectAccess = useScreenAccess(PROJECTS_SCREEN);
+  const taskAccess = useScreenAccess(TASKS_SCREEN);
+  const canEditProject = projectAccess.can('Edit');
   // A line manager sees the projects they run / belong to and their reporting line's tasks.
   const isLineManager = org && me.role === 'Manager';
   const scopeManagerId = isLineManager ? me.id : undefined;
@@ -98,9 +109,19 @@ export function useWorkspace(portal) {
     tasks,
     scopeEmployeeId,
     scopeManagerId,
-    canManage,
+    canViewProjects: projectAccess.can('View'),
+    canViewTasks: taskAccess.can('View'),
+    canCreateProject: projectAccess.can('Create'),
+    canDeleteProject: projectAccess.can('Delete'),
+    canExportProjects: projectAccess.can('Export'),
+    canCreateTask: taskAccess.can('Create'),
+    // Task details open in manage mode / with "Edit task" only off My Projects (routes check scopeEmployeeId).
+    canEditTask: taskAccess.can('Edit'),
+    canApproveTask: taskAccess.can('Approve'),
+    canRejectTask: taskAccess.can('Reject'),
+    canExportTasks: taskAccess.can('Export'),
     // A line manager runs only the projects they manage — being a member does not let them edit or delete it.
-    canManageProject: (p) => canManage && !!p && (me.role !== 'Manager' || p.managerId === me.id),
+    canManageProject: (p) => canEditProject && !!p && (me.role !== 'Manager' || p.managerId === me.id),
     // Line managers assign within their own reporting line (same rule as the Tasks module).
     assignable: scopeManagerId ? [scopeManagerId, ...(team ?? [])] : undefined,
   };
@@ -129,7 +150,18 @@ export function useBoard(portal) {
         t.concernedManagerId === scopeManagerId ||
         t.assignees.some((a) => a === scopeManagerId || restrictAssignees?.includes(a)),
     );
-  return { me, all, tasks, scopeEmployeeId, restrictAssignees, canCreate: org };
+  // Web TaskBoard: New task needs Create, exports need Export, the detail manages the task only with Edit.
+  const taskAccess = useScreenAccess(TASKS_SCREEN);
+  return {
+    me,
+    all,
+    tasks,
+    scopeEmployeeId,
+    restrictAssignees,
+    canCreate: org && taskAccess.can('Create'),
+    canEdit: taskAccess.can('Edit'),
+    canExport: taskAccess.can('Export'),
+  };
 }
 
 /* ---------------- Task drafts ---------------- */

@@ -1,9 +1,9 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Text, View } from 'react-native';
 import { Gate, Notice } from '@/features/ops/Gate';
-import { useOrgPage, WORK_ORDER_ROLES } from '@/features/ops/access';
+import { useOrgPage } from '@/features/ops/access';
 import { Actions, FileChips, Heading, Wrap } from '@/features/ops/parts';
-import { fmtMoney, woStatusTone } from '@/features/ops/work-orders';
+import { fmtMoney, useWorkOrderAccess, woStatusTone } from '@/features/ops/work-orders';
 import { Card, Muted } from '@/ui/components';
 import { Badge, Header, Page } from '@/ui/kit';
 import { useColors } from '@/ui/theme';
@@ -34,6 +34,7 @@ function Detail({ id }) {
   const wageWorkers = useWageWorkers();
   const dir = useDirectory();
   const SHIFTS = useShifts();
+  const { canExport } = useWorkOrderAccess();
   if (!live) return <Notice title="Work order" text="This work order is not in the current scope." />;
 
   const shiftText = (live.shifts ?? [])
@@ -57,9 +58,7 @@ function Detail({ id }) {
     ['Billing', live.payment ? `${live.payment.billingType} · ${live.payment.rateBasis}` : '—'],
     [
       'PO / budget',
-      live.payment
-        ? `${live.payment.poNumber || '—'} · ${fmtMoney(live.payment.budget, live.payment.currency)}`
-        : '—',
+      live.payment ? `${live.payment.poNumber || '—'} · ${fmtMoney(live.payment.budget, live.payment.currency)}` : '—',
     ],
     [
       'Payment terms',
@@ -110,11 +109,7 @@ function Detail({ id }) {
           <Item key={label} label={label} value={value} />
         ))}
         <Item label="Attachments">
-          {attachments.length ? (
-            <FileChips names={attachments} context={`Work order ${live.id}`} />
-          ) : (
-            <Muted>—</Muted>
-          )}
+          {attachments.length ? <FileChips names={attachments} context={`Work order ${live.id}`} /> : <Muted>—</Muted>}
         </Item>
         <Item label="Notes" value={live.notes} />
       </Card>
@@ -132,7 +127,7 @@ function Detail({ id }) {
       </Muted>
       <Actions
         actions={[
-          { title: 'Work order PDF', onPress: pdf },
+          canExport && { title: 'Work order PDF', onPress: pdf },
           { title: 'Close', variant: 'primary', onPress: () => router.back() },
         ]}
       />
@@ -143,8 +138,9 @@ function Detail({ id }) {
 export default function WorkOrderScreen() {
   const { id } = useLocalSearchParams();
   const page = useOrgPage('/org/attendance', 'attendance');
+  const { canView } = useWorkOrderAccess();
   return (
-    <Gate page={page} title="Work order" allow={WORK_ORDER_ROLES.includes(page.user.role)}>
+    <Gate page={page} title="Work order" allow={canView}>
       <Detail id={String(id)} />
     </Gate>
   );

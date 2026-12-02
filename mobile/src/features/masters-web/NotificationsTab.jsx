@@ -1,7 +1,7 @@
 /** Web OrgSettingsWorkspace → "Notifications": the channels switched on for a company. */
+import { useWorkspaceEdit } from './BrandingTab';
 import { Panel, SwitchRow } from './parts';
 import { createPersistentStore } from '@/web/lib/persist';
-import { useCurrentUser } from '@/web/features/auth/data/auth-session';
 
 const DEFAULT_TOGGLES = {
   mfa: true,
@@ -23,8 +23,8 @@ const CHANNELS = [
 ];
 
 export function NotificationsTab({ orgId }) {
-  const me = useCurrentUser();
-  const canEdit = me.role === 'SuperAdmin' || me.role === 'Admin';
+  // Web OrgSettings in Master Data: Edit on Workspace Settings.
+  const canEdit = useWorkspaceEdit();
   const toggles = { ...DEFAULT_TOGGLES, ...(togglesStore.use()[orgId] ?? {}) };
   const setToggle = (patch) => togglesStore.set((p) => ({ ...p, [orgId]: { ...(p[orgId] ?? {}), ...patch } }));
   return (

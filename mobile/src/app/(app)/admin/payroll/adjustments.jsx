@@ -83,7 +83,7 @@ export default function PayrollAdjustmentsScreen() {
   const c = useColors();
   const qc = useQueryClient();
   const { runId } = useLocalSearchParams();
-  const { can } = useAccess();
+  const { canScreen } = useAccess();
   const [period, setPeriod] = useState(periodOf(new Date()));
   const [picker, setPicker] = useState(false);
   const [employee, setEmployee] = useState(null);
@@ -113,7 +113,8 @@ export default function PayrollAdjustmentsScreen() {
     const l = (run?.lines ?? []).find((x) => String(x.employee_id) === String(empId));
     return l ? `${l.employee_name} (${l.employee_code})` : employee?.id === String(empId) ? employee.name : empId;
   };
-  const editable = can('payroll.run') && (!run || EDITABLE.includes(run.status));
+  // Web RunDetail: Adjustments are an Edit grant on the Payroll Run screen.
+  const editable = canScreen('payroll.finance.payroll-run', 'Edit') && (!run || EDITABLE.includes(run.status));
   const months = useMemo(() => {
     const now = new Date();
     return Array.from({ length: 15 }, (_, i) => {

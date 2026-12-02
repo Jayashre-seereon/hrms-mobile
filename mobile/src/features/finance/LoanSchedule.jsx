@@ -36,7 +36,7 @@ function printForm(view) {
 
 /** Recovery schedule of one loan (web LoansTab "Schedule" dialog). */
 export function LoanSchedule({ id, mode }) {
-  const { me, rows, canApprove } = useLoanRows(mode);
+  const { me, rows, canProcess, canExport } = useLoanRows(mode);
   // How a manual recovery was received — only an actual payroll deduction may be recorded as "Payroll".
   const [recVia, setRecVia] = useState('Cash');
   const view = rows.find((l) => l.id === id);
@@ -47,7 +47,8 @@ export function LoanSchedule({ id, mode }) {
         <Muted>Loan {id} not found.</Muted>
       </Page>
     );
-  const recording = canApprove && view.status === 'Disbursed';
+  // Web LoansTab: manual recovery needs Process on loan-requests.
+  const recording = canProcess && view.status === 'Disbursed';
 
   return (
     <Page>
@@ -64,7 +65,9 @@ export function LoanSchedule({ id, mode }) {
         <Wrap>
           <Badge label={view.status} tone={loanBadge(view.status)} />
         </Wrap>
-        <Button title="Loan form / sanction letter (Doc Master)" variant="outline" onPress={() => printForm(view)} />
+        {canExport ? (
+          <Button title="Loan form / sanction letter (Doc Master)" variant="outline" onPress={() => printForm(view)} />
+        ) : null}
       </Card>
       {recording ? (
         <Card style={{ gap: 8 }}>

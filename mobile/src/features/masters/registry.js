@@ -83,6 +83,8 @@ const BASE_MASTERS = [
   // ---------- Organisation ----------
   page({
     key: 'department-grades',
+    screen: 'master-data.company-configuration.department-grade',
+    gateView: true, // web: the row's View needs the screen's View
     title: 'Department Grade Management',
     desc: 'Create and manage grades (GRD01, GRD02, …) across your organization.',
     singular: 'Grade',
@@ -107,6 +109,8 @@ const BASE_MASTERS = [
   }),
   page({
     key: 'department-categories',
+    screen: 'master-data.company-configuration.category',
+    gateView: true, // web: the row's View needs the screen's View
     title: 'Category Management',
     desc: 'Create and manage category types (Managerial, Skilled, Semi-skilled, …).',
     singular: 'Category',
@@ -130,6 +134,7 @@ const BASE_MASTERS = [
   }),
   page({
     key: 'department-sections',
+    screen: 'master-data.company-configuration.department-section',
     title: 'Department Section Management',
     desc: 'Create and manage sections within your departments.',
     singular: 'Section',
@@ -172,6 +177,8 @@ const BASE_MASTERS = [
   }),
   page({
     key: 'departments',
+    screen: 'master-data.company-configuration.department',
+    gateView: true, // web: the row's View needs the screen's View
     title: 'Department Management',
     desc: 'Create and manage departments across your organization.',
     singular: 'Department',
@@ -269,6 +276,8 @@ const BASE_MASTERS = [
   }),
   page({
     key: 'designations',
+    screen: 'master-data.company-configuration.designation',
+    gateView: true, // web: the row's View needs the screen's View
     title: 'Designation Management',
     desc: 'Create and manage designations within your departments.',
     singular: 'Designation',
@@ -377,6 +386,7 @@ const BASE_MASTERS = [
   // ---------- Attendance ----------
   {
     key: 'shifts',
+    screen: 'master-data.attendance-time.shift-management',
     form: 'page',
     title: 'Shift management',
     singular: 'Shift',
@@ -486,6 +496,7 @@ const BASE_MASTERS = [
   // ---------- Recruitment ----------
   nameDescStatus({
     key: 'job-types',
+    screen: 'master-data.recruitment.job-types',
     title: 'Job Type',
     desc: 'Employment types used across job postings.',
     singular: 'Job Type',
@@ -496,6 +507,7 @@ const BASE_MASTERS = [
   }),
   nameDescStatus({
     key: 'candidate-sources',
+    screen: 'master-data.recruitment.job-sources',
     title: 'Candidate Sources',
     desc: 'Where your applicants come from.',
     singular: 'Source',
@@ -506,6 +518,7 @@ const BASE_MASTERS = [
   }),
   nameDescStatus({
     key: 'interview-types',
+    screen: 'master-data.recruitment.interview-types',
     title: 'Interview Types',
     desc: 'Modes in which interviews are conducted.',
     singular: 'Interview Type',
@@ -516,6 +529,7 @@ const BASE_MASTERS = [
   }),
   nameDescStatus({
     key: 'interview-rounds',
+    screen: 'master-data.recruitment.interview-rounds-stages',
     title: 'Interview Rounds',
     desc: 'Rounds mapped to a specific job opening.',
     singular: 'Round',
@@ -538,6 +552,7 @@ const BASE_MASTERS = [
   }),
   nameDescStatus({
     key: 'job-locations',
+    screen: 'master-data.recruitment.job-locations',
     title: 'Job Locations',
     desc: 'Used when publishing job postings.',
     singular: 'Location',
@@ -573,6 +588,7 @@ const BASE_MASTERS = [
   }),
   nameDescStatus({
     key: 'onboarding-checklists',
+    screen: 'master-data.recruitment.onboarding-checklists',
     title: 'Onboarding Checklists',
     desc: 'Tasks completed before a candidate becomes an employee.',
     singular: 'Checklist',
@@ -614,6 +630,7 @@ const BASE_MASTERS = [
   // ---------- Exit & cases ----------
   nameDesc({
     key: 'termination-types',
+    screen: 'master-data.exit-cases-grievance.termination-types',
     title: 'Termination Types',
     desc: 'Categories used in the employee termination form',
     singular: 'Termination Type',
@@ -623,6 +640,7 @@ const BASE_MASTERS = [
   }),
   nameDesc({
     key: 'warning-types',
+    screen: 'master-data.exit-cases-grievance.warning-types',
     title: 'Warning Types',
     desc: 'Categories used when issuing warnings',
     singular: 'Warning Type',
@@ -642,6 +660,7 @@ const BASE_MASTERS = [
   // ---------- Assets ----------
   {
     key: 'asset-types',
+    screen: 'master-data.assets.asset-master',
     title: 'Asset types',
     singular: 'Asset type',
     group: 'Assets',

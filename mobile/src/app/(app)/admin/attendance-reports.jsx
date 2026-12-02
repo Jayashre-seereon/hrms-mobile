@@ -1,12 +1,14 @@
 import { useQuery } from '@tanstack/react-query';
+import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import { getAttendanceReport, getWorkHours, periodOf, recentPeriods } from '@/api/admin/attendance';
 import { listBranches } from '@/api/admin/masters-extra';
-import { errorMessage } from '@/lib/api';
-import { useScope } from '@/lib/access';
+import { errorDetail, errorMessage } from '@/lib/api';
+import { useAccess, useScope } from '@/lib/access';
 import { CompanyScopeNotice } from '@/lib/CompanyScopeNotice';
 import { Card, ErrorText, Field, Loading, Muted } from '@/ui/components';
+import { ExportBar } from '@/ui/ExportBar';
 import { Badge, Header, ItemCard, Page, Segments, Select } from '@/ui/kit';
 import { useColors } from '@/ui/theme';
 
@@ -28,10 +30,24 @@ const SORTS = [
   { value: '-late_marks', label: 'Most late marks' },
   { value: '-overtime_hours', label: 'Most overtime' },
 ];
+/** Each segment is one screen of the role permission screen (web AttendanceView tabs); View shows it, Export its CSV. */
 const TABS = [
-  { value: 'report', label: 'Attendance report' },
-  { value: 'hours', label: 'Work hours & OT' },
+  { value: 'report', label: 'Attendance report', screen: 'attendance.daily.attendance-report', name: 'Attendance Report' },
+  { value: 'hours', label: 'Work hours & OT', screen: 'attendance.daily.work-hours-overtime', name: 'Work Hours & Overtime' },
 ];
+/** The web's CSV columns (AttendanceReportApiTab / WorkHoursApiTab). */
+const reportCsv = (data, month) => ({
+  name: `attendance-report-${data?.month ?? month}`,
+  title: 'Attendance Report',
+  columns: ['Employee', 'Code', 'Dept', 'Office', 'Shift', 'Working', 'Present', 'Absent', 'Leave', 'WO', 'Holidays', 'Half', 'Late', 'OT h', 'Short h', 'Attendance %'],
+  rows: (data?.employees ?? []).map((r) => [r.name, r.employee_code, r.department, r.office, r.shift, r.working_days, r.present, r.absent, r.leave, r.weekly_offs, r.holidays, r.half_days, r.late_marks, r.overtime_hours, r.short_hours, r.attendance_pct]),
+});
+const hoursCsv = (data, month) => ({
+  name: `work-hours-${data?.month ?? month}`,
+  title: 'Work Hours & Overtime',
+  columns: ['Employee', 'Code', 'Shift', 'Days worked', 'Worked h', 'Overtime h', 'Short h', 'Late days', 'Half days'],
+  rows: (data?.employees ?? []).map((r) => [r.name, r.employee_code, r.shift, r.totals?.days_worked, r.totals?.worked_hours, r.totals?.overtime_hours, r.totals?.short_hours, r.totals?.late_days, r.totals?.half_days]),
+});
 const EMPTY = { month: periodOf(), office: '', dept: '', shift: '', empId: '', band: '', sort: '' };
 
 /** Value that settles `ms` after the last change (web: 250 ms debounced report calls). */
@@ -44,12 +60,14 @@ function useDebounced(value, ms = 300) {
   return v;
 }
 
-/** Shown instead of the list on 403 (web: Blocked). */
-function blockedText(error) {
+/** Shown instead of the list on 403 (web: Blocked). `name` = the screen the user was granted. */
+function blockedText(error, name) {
   const status = error?.response?.status;
   const msg = errorMessage(error, 'Could not load the report.');
-  if (status === 403 && /module not enabled/i.test(msg)) return 'Attendance is not enabled for this company.';
-  if (status === 403) return 'No access. You need the attendance.view permission.';
+  const detail = errorDetail(error);
+  if (status === 403 && /module not enabled/i.test(`${detail} ${msg}`)) return 'Attendance is not enabled for this company.';
+  if (status === 403)
+    return `The server refused ${name} (403${detail ? `: ${detail}` : ''}). The screen is granted to your role, but the attendance API did not allow this request — the backend permission check for this endpoint needs to accept the role's screen grant.`;
   return msg;
 }
 
@@ -60,7 +78,13 @@ function blockedText(error) {
 export default function AttendanceReportsScreen() {
   const c = useColors();
   const { companyId } = useScope();
-  const [tab, setTab] = useState('report');
+  const { canScreen } = useAccess();
+  const tabs = TABS.filter((t) => canScreen(t.screen, 'View'));
+  const params = useLocalSearchParams();
+  const [picked, setTab] = useState(params.tab === 'hours' ? 'hours' : 'report');
+  const tab = tabs.some((t) => t.value === picked) ? picked : (tabs[0]?.value ?? null);
+  const current = TABS.find((t) => t.value === tab);
+  const canExport = current ? canScreen(current.screen, 'Export') : false;
   const [f, setF] = useState(EMPTY);
   const [open, setOpen] = useState(null);
   const set = (patch) => setF((prev) => ({ ...prev, ...patch }));
@@ -68,6 +92,7 @@ export default function AttendanceReportsScreen() {
   const branches = useQuery({
     queryKey: ['admin', 'attendance', 'branches', companyId ?? ''],
     queryFn: () => listBranches(companyId || null),
+    enabled: tabs.length > 0,
   });
   const d = useDebounced(f);
   const base = { month: d.month, dept: d.dept.trim(), office: d.office, shift: d.shift.trim(), empId: d.empId.trim() };
@@ -88,11 +113,21 @@ export default function AttendanceReportsScreen() {
     ...(branches.data ?? []).filter((b) => b.name).map((b) => ({ value: b.name, label: b.name })),
   ];
 
+  if (!tabs.length)
+    return (
+      <Page>
+        <Header title="Attendance reports" />
+        <Card>
+          <Muted>You do not have access to any Attendance report. Ask your administrator for permission.</Muted>
+        </Card>
+      </Page>
+    );
+
   return (
     <Page onRefresh={() => q.refetch()} refreshing={q.isRefetching}>
       <Header title="Attendance reports" />
       <CompanyScopeNotice />
-      <Segments value={tab} options={TABS} onChange={setTab} />
+      {tabs.length > 1 ? <Segments value={tab} options={tabs} onChange={setTab} /> : null}
 
       <View style={{ flexDirection: 'row', gap: 12 }}>
         <View style={{ flex: 1 }}>
@@ -132,13 +167,23 @@ export default function AttendanceReportsScreen() {
         <Loading />
       ) : q.error ? (
         <Card>
-          <ErrorText>{blockedText(q.error)}</ErrorText>
+          <ErrorText>{blockedText(q.error, current?.name)}</ErrorText>
         </Card>
       ) : (
         <>
-          <Muted>
-            {q.data?.total_employees ?? rows.length} employees · {q.data?.month ?? f.month}
-          </Muted>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+            <Muted style={{ flexShrink: 1 }}>
+              {q.data?.total_employees ?? rows.length} employees · {q.data?.month ?? f.month}
+            </Muted>
+            {canExport ? (
+              <ExportBar
+                compact
+                formats={['csv']}
+                disabled={!rows.length}
+                getData={() => (tab === 'report' ? reportCsv(q.data, f.month) : hoursCsv(q.data, f.month))}
+              />
+            ) : null}
+          </View>
           {rows.length === 0 ? <Muted>No employees in this scope.</Muted> : null}
           {tab === 'report'
             ? rows.map((r) => (

@@ -14,6 +14,7 @@ import {
   updateTimesheetFormat,
 } from '@/api/admin/compliance';
 import { Required } from '@/features/companies/form-parts';
+import { MasterScreenGate, masterScreen, useScreenGate } from '@/features/masters-web/access';
 import { errorMessage } from '@/lib/api';
 import { Button, Card, ErrorText, Field, Loading, Muted } from '@/ui/components';
 import { Header, Page, Select } from '@/ui/kit';
@@ -27,6 +28,7 @@ const EMPTY = {
   active: true,
 };
 const opts = (list) => list.map((x) => ({ label: x, value: x }));
+const SCREEN = masterScreen('timesheet-formats');
 /** Create (POST) / edit (PUT full body) a timesheet format — web TimesheetFormatsTab dialog. */
 export default function TimesheetFormScreen() {
   const c = useColors();
@@ -34,10 +36,12 @@ export default function TimesheetFormScreen() {
   const qc = useQueryClient();
   const { id } = useLocalSearchParams();
   const editing = !!id;
+  // Web: Add Format needs Create, Edit needs Edit on the Timesheet Formats screen.
+  const allowed = useScreenGate(SCREEN).can(editing ? 'Edit' : 'Create');
   const item = useQuery({
     queryKey: ['admin', 'compliance', 'timesheet-format', id],
     queryFn: () => getTimesheetFormat(String(id)),
-    enabled: editing,
+    enabled: editing && allowed,
     refetchOnMount: 'always',
   });
   const [v, setV] = useState(editing ? null : EMPTY);
@@ -68,6 +72,18 @@ export default function TimesheetFormScreen() {
       ),
   });
   const title = editing ? 'Edit Timesheet Format' : 'Add Timesheet Format';
+  if (!allowed) {
+    return (
+      <MasterScreenGate screen={SCREEN} title={title}>
+        <Page>
+          <Header title={title} />
+          <Card>
+            <Muted>Your role does not have permission to {editing ? 'edit' : 'add'} timesheet formats.</Muted>
+          </Card>
+        </Page>
+      </MasterScreenGate>
+    );
+  }
   if (editing && !v) {
     return (
       <Page>

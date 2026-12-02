@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { getGrievanceStats, GRIEVANCE_STATUSES, listGrievances } from '@/api/admin/grievances';
 import { CompanyScopeNotice } from '@/lib/CompanyScopeNotice';
+import { COMPLAINTS } from '@/features/employees/screens';
 import { useAccess } from '@/lib/access';
 import { Button, Card, Field, Muted } from '@/ui/components';
 import { fmtDate } from '@/ui/format';
@@ -37,15 +38,18 @@ function registerExport(rows) {
 export default function GrievancesScreen() {
   const c = useColors();
   const router = useRouter();
-  const { isAdmin, isOrgMode, can } = useAccess();
-  const canLog = !isOrgMode && (isAdmin || can('exit.edit') || can('grievance.edit') || can('grievances.edit'));
+  const { isOrgMode, canScreen } = useAccess();
+  // Web Complaints tab: View to open it, "Raise" (log on behalf) needs Create.
+  const canView = canScreen(COMPLAINTS, 'View');
+  const canLog = !isOrgMode && canScreen(COMPLAINTS, 'Create');
   const [status, setStatus] = useState('all');
   const [search, setSearch] = useState('');
   const [overdue, setOverdue] = useState(false);
-  const stats = useQuery({ queryKey: ['admin', 'grievances', 'stats'], queryFn: getGrievanceStats });
+  const stats = useQuery({ queryKey: ['admin', 'grievances', 'stats'], queryFn: getGrievanceStats, enabled: canView });
   const list = useQuery({
     queryKey: ['admin', 'grievances', status, overdue],
     queryFn: () => listGrievances({ status, overdue }),
+    enabled: canView,
   });
   const term = search.trim().toLowerCase();
   const filtered = {
@@ -61,6 +65,13 @@ export default function GrievancesScreen() {
     ),
   };
   const s = stats.data ?? {};
+  if (!canView)
+    return (
+      <View style={{ flex: 1 }}>
+        <Header title="Grievances" />
+        <Muted style={{ padding: 16 }}>You do not have access to complaints.</Muted>
+      </View>
+    );
   return (
     <View style={{ flex: 1 }}>
       <Header title="Grievances" />

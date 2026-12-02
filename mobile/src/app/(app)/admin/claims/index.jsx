@@ -14,6 +14,7 @@ import {
 } from '@/features/finance/claims';
 import { InsuranceTab } from '@/features/finance/InsuranceTab';
 import { Buttons, Heading, NoAccess, opt, Tiles, Wrap } from '@/features/finance/parts';
+import { useScreenAccess, useVisibleTabs } from '@/lib/access';
 import { Button, Card, Field, Muted } from '@/ui/components';
 import { StatTile } from '@/ui/dashboard';
 import { Badge, Header, ItemCard, Page, Segments, Select } from '@/ui/kit';
@@ -25,9 +26,19 @@ function OrgClaims() {
   const router = useRouter();
   const me = useCurrentUser();
   const scopedIds = useScopedIds();
+  // Web ClaimsView: each tab follows its own screen; approve / reject / export are separate grants.
+  const claimAccess = useScreenAccess('payroll.claims.reimbursements');
+  const canApproveClaim = claimAccess.can('Approve');
+  const canRejectClaim = claimAccess.can('Reject');
+  const canExportClaims = claimAccess.can('Export');
+  const tabs = useVisibleTabs([
+    { value: 'claims', screen: 'payroll.claims.reimbursements' },
+    { value: 'insurance', screen: 'employee.employee-management.employee-insurance' },
+  ]);
   // Tenant scope — claims raised by employees of the active company.
   const rows = reimbursementStore.use().filter((r) => scopedIds.has(r.empId));
-  const [tab, setTab] = useState('claims');
+  const [picked, setTab] = useState('claims');
+  const tab = tabs.pick(picked);
   const [status, setStatus] = useState('all');
   const [category, setCategory] = useState('all');
   const [q, setQ] = useState('');
@@ -38,9 +49,7 @@ function OrgClaims() {
       (status === 'all' || r.status === status) &&
       (category === 'all' || r.category === category) &&
       (!q ||
-        `${r.name} ${r.employee} ${r.id} ${r.purpose ?? ''} ${r.client ?? ''}`
-          .toLowerCase()
-          .includes(q.toLowerCase())),
+        `${r.name} ${r.employee} ${r.id} ${r.purpose ?? ''} ${r.client ?? ''}`.toLowerCase().includes(q.toLowerCase())),
   );
   const pending = rows.filter((r) => r.status === 'Submitted');
   const totalPending = pending.reduce((s, r) => s + r.amount, 0);
@@ -62,16 +71,22 @@ function OrgClaims() {
         <StatTile icon="eye-outline" label="In my queue" value={myQueue.length} tone="info" />
         <StatTile icon="checkmark-outline" label="Settled this year" value={inr(settled)} />
       </Tiles>
-      <Segments
-        value={tab}
-        onChange={setTab}
-        options={[
-          { value: 'claims', label: 'Reimbursement Claims' },
-          { value: 'insurance', label: 'Employee Insurance' },
-        ]}
-      />
+      {tabs.list.length ? (
+        <Segments
+          value={tab}
+          onChange={setTab}
+          options={[
+            { value: 'claims', label: 'Reimbursement Claims' },
+            { value: 'insurance', label: 'Employee Insurance' },
+          ].filter((o) => tabs.has(o.value))}
+        />
+      ) : null}
       {tab === 'insurance' ? (
         <InsuranceTab />
+      ) : tab !== 'claims' ? (
+        <Card>
+          <Muted>You do not have access to reimbursement claims or employee insurance.</Muted>
+        </Card>
       ) : (
         <>
           <Field label="Search" value={q} onChangeText={setQ} placeholder="Claim, employee, purpose, client…" />
@@ -87,14 +102,16 @@ function OrgClaims() {
             onChange={setCategory}
             options={[{ value: 'all', label: 'All categories' }, ...opt(categories)]}
           />
-          <Buttons>
-            <Button title="CSV" variant="outline" onPress={() => exportClaimsCsv(filtered)} />
-            <Button
-              title="Export PDF"
-              variant="outline"
-              onPress={() => exportClaimsPdf(filtered, { status, category, totalPending, settled })}
-            />
-          </Buttons>
+          {canExportClaims ? (
+            <Buttons>
+              <Button title="CSV" variant="outline" onPress={() => exportClaimsCsv(filtered)} />
+              <Button
+                title="Export PDF"
+                variant="outline"
+                onPress={() => exportClaimsPdf(filtered, { status, category, totalPending, settled })}
+              />
+            </Buttons>
+          ) : null}
           {filtered.map((r) => (
             <ItemCard
               key={r.id}
@@ -113,14 +130,16 @@ function OrgClaims() {
                   <Badge label={r.category} tone="primary" />
                   <Badge label={r.currentStage} tone={stageTone(r.currentStage, r.status)} />
                 </Wrap>
-                {canActionClaim(me, r) ? (
+                {canActionClaim(me, r) && (canApproveClaim || canRejectClaim) ? (
                   <Buttons>
                     <Button title="View" variant="outline" onPress={() => open(r.id)} />
-                    <Button title="Reject" variant="outline" onPress={() => open(r.id)} />
-                    <Button
-                      title={r.currentStage === 'Accounts' ? 'Process Payment' : 'Approve'}
-                      onPress={() => approve(me, r, '')}
-                    />
+                    {canRejectClaim ? <Button title="Reject" variant="outline" onPress={() => open(r.id)} /> : null}
+                    {canApproveClaim ? (
+                      <Button
+                        title={r.currentStage === 'Accounts' ? 'Process Payment' : 'Approve'}
+                        onPress={() => approve(me, r, '')}
+                      />
+                    ) : null}
                   </Buttons>
                 ) : (
                   <Muted style={{ fontSize: 12 }}>{claimNote(r, me)}</Muted>

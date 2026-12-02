@@ -44,20 +44,24 @@ function Stat({ label, value }) {
 export default function AttendanceLocksScreen() {
   const c = useColors();
   const qc = useQueryClient();
-  const { can, role } = useAccess();
-  const canLock = can('attendance.lock') || role.includes('HR');
+  // Web AttendancePayrollLockTab: the tab needs View, Lock / Unlock the "Lock" action on the Payroll Attendance Lock screen.
+  const { canScreen } = useAccess();
+  const canView = canScreen('attendance.daily.attendance-payroll-lock', 'View');
+  const canLock = canScreen('attendance.daily.attendance-payroll-lock', 'Lock');
   const [period, setPeriod] = useState(periodOf());
   const [search, setSearch] = useState('');
 
   const report = useQuery({
     queryKey: ['admin', 'attendance', 'lock-report', period],
     queryFn: () => getAttendanceReport({ month: period }),
+    enabled: canView,
   });
   const hours = useQuery({
     queryKey: ['admin', 'attendance', 'lock-hours', period],
     queryFn: () => getWorkHours({ month: period }),
+    enabled: canView,
   });
-  const locks = useQuery({ queryKey: ['admin', 'attendance', 'locks'], queryFn: getLocks });
+  const locks = useQuery({ queryKey: ['admin', 'attendance', 'locks'], queryFn: getLocks, enabled: canView });
 
   const refresh = () => qc.invalidateQueries({ queryKey: ['admin', 'attendance'] });
   const lock = useMutation({
@@ -135,6 +139,16 @@ export default function AttendanceLocksScreen() {
     ({ report: r }) =>
       !term || [r.name, r.employee_code, r.department].some((v) => String(v ?? '').toLowerCase().includes(term)),
   );
+
+  if (!canView)
+    return (
+      <Page>
+        <Header title="Payroll attendance lock" />
+        <Card>
+          <Muted>You do not have access to the Payroll Attendance Lock. Ask your administrator for permission.</Muted>
+        </Card>
+      </Page>
+    );
 
   return (
     <Page

@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Pressable, View } from 'react-native';
-import { MastersGate } from '@/features/masters-web/access';
+import { MastersGate, masterScreen, useScreenGate } from '@/features/masters-web/access';
 import { DesignStyleDialog } from '@/features/masters-web/DesignStyleDialog';
 import { newStyle, previewTemplate } from '@/features/masters-web/doc-master';
 import { Body, Panel } from '@/features/masters-web/parts';
@@ -21,6 +21,8 @@ import {
 export default function DocMasterScreen() {
   const router = useRouter();
   const me = useCurrentUser();
+  // Web DocMasterTab in Master Data: New template / Copy / + Style = Create, Edit, Delete.
+  const gate = useScreenGate(masterScreen('doc-master'));
   const templates = useDocTemplates();
   const styles = useDesignStyles();
   const [type, setType] = useState('all');
@@ -55,10 +57,12 @@ export default function DocMasterScreen() {
           onChange={setType}
           options={[{ value: 'all', label: 'All document types' }, ...DOC_TYPES.map((d) => ({ value: d, label: d }))]}
         />
-        <Button
-          title="New template"
-          onPress={() => router.push(`/admin/masters/doc-master/template?type=${encodeURIComponent(type)}`)}
-        />
+        {gate.can('Create') ? (
+          <Button
+            title="New template"
+            onPress={() => router.push(`/admin/masters/doc-master/template?type=${encodeURIComponent(type)}`)}
+          />
+        ) : null}
         <Muted>
           {rows.length} template{rows.length === 1 ? '' : 's'}
         </Muted>
@@ -77,29 +81,35 @@ export default function DocMasterScreen() {
                   ? `${t.sections.length} sections`
                   : 'letter',
             ]}
-            onPress={() => edit(t.id)}>
+            onPress={() => (gate.can('Edit') ? edit(t.id) : previewTemplate(t))}>
             <RowActions
               name={t.name}
               onView={() => previewTemplate(t)}
-              onEdit={() => edit(t.id)}
-              extra={[
-                {
-                  icon: 'copy-outline',
-                  label: `Copy ${t.name}`,
-                  onPress: () => {
-                    cloneTemplate(t.id, me.name);
-                    Alert.alert('Doc Master', 'Template copied as draft');
-                  },
-                },
-              ]}
-              onDelete={() => remove(t)}
+              onEdit={gate.can('Edit') ? () => edit(t.id) : undefined}
+              extra={
+                gate.can('Create')
+                  ? [
+                      {
+                        icon: 'copy-outline',
+                        label: `Copy ${t.name}`,
+                        onPress: () => {
+                          cloneTemplate(t.id, me.name);
+                          Alert.alert('Doc Master', 'Template copied as draft');
+                        },
+                      },
+                    ]
+                  : []
+              }
+              onDelete={gate.can('Delete') ? () => remove(t) : undefined}
             />
           </ItemCard>
         ))}
         {rows.length ? null : <Muted>No templates of this type yet.</Muted>}
 
         <Panel title="Design styles (header · footer · watermark)">
-          <Button title="+ Style" variant="outline" onPress={() => setStyleEdit(newStyle())} />
+          {gate.can('Create') ? (
+            <Button title="+ Style" variant="outline" onPress={() => setStyleEdit(newStyle())} />
+          ) : null}
           {styles.map((s) => (
             <Pressable key={s.id} onPress={() => setStyleEdit(s)} accessibilityRole="button">
               <Card style={{ gap: 6 }}>

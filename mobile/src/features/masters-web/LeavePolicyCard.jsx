@@ -5,6 +5,7 @@ import { Button, Field, Muted } from '@/ui/components';
 import { Select } from '@/ui/kit';
 import { useCurrentUser } from '@/web/features/auth/data/auth-session';
 import { saveLeavePolicy, useLeavePolicy } from '@/web/features/organization/data/hr-masters';
+import { masterScreen, useScreenGate } from './access';
 import { NumberField, optionsOf, Panel, SwitchRow } from './parts';
 
 const MONTHS = [
@@ -29,6 +30,8 @@ const SWITCHES = [
 
 export function LeavePolicyCard() {
   const me = useCurrentUser();
+  // Web: Save policy needs Edit on the Leave Master & Leave Policy screen.
+  const gate = useScreenGate(masterScreen('leave-master-policy'));
   const cur = useLeavePolicy();
   const [p, setP] = useState(cur);
   // Follow the saved policy, so Save never writes an old draft back.
@@ -75,13 +78,15 @@ export function LeavePolicyCard() {
       <Muted style={{ fontSize: 12 }}>
         Updated {cur.updatedOn} by {cur.updatedBy}. The policy is kept on this phone; leave types are on the server.
       </Muted>
-      <Button
-        title="Save policy"
-        onPress={() => {
-          saveLeavePolicy(p, me.name);
-          Alert.alert('Leave policy', 'Leave policy saved — applies to new applications and the year-end payroll run');
-        }}
-      />
+      {gate.can('Edit') ? (
+        <Button
+          title="Save policy"
+          onPress={() => {
+            saveLeavePolicy(p, me.name);
+            Alert.alert('Leave policy', 'Leave policy saved — applies to new applications and the year-end payroll run');
+          }}
+        />
+      ) : null}
     </Panel>
   );
 }

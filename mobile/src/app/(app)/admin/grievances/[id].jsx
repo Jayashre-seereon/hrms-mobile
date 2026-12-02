@@ -11,6 +11,7 @@ import {
   resolveGrievance,
 } from '@/api/admin/grievances';
 import { errorMessage } from '@/lib/api';
+import { COMPLAINTS } from '@/features/employees/screens';
 import { useAccess } from '@/lib/access';
 import { Button, Card, ErrorText, Field, Loading, Muted, Row } from '@/ui/components';
 import { fmtDate } from '@/ui/format';
@@ -21,9 +22,18 @@ export default function GrievanceDetailScreen() {
   const c = useColors();
   const qc = useQueryClient();
   const { id } = useLocalSearchParams();
-  const { can, isAdmin } = useAccess();
-  const canAct = isAdmin || can('exit.edit') || can('grievance.edit') || can('grievances.edit');
-  const q = useQuery({ queryKey: ['admin', 'grievance', id], queryFn: () => getGrievance(String(id)), enabled: !!id });
+  const { canScreen } = useAccess();
+  // Web GrievanceDetail on the Complaints screen: acknowledge, investigation notes and close need Edit; recording the
+  // resolution needs Approve.
+  const canView = canScreen(COMPLAINTS, 'View');
+  const canEdit = canScreen(COMPLAINTS, 'Edit');
+  const canApprove = canScreen(COMPLAINTS, 'Approve');
+  const canAct = canEdit || canApprove;
+  const q = useQuery({
+    queryKey: ['admin', 'grievance', id],
+    queryFn: () => getGrievance(String(id)),
+    enabled: !!id && canView,
+  });
   const meta = useQuery({ queryKey: ['admin', 'grievance-meta'], queryFn: getGrievanceMeta });
   const g = q.data ?? {};
   const gid = String(g.id ?? g.code ?? id);
@@ -67,6 +77,13 @@ export default function GrievanceDetailScreen() {
     visibleToEmployee: n.visible_to_employee ?? n.visibleToEmployee,
   }));
   const open = !['Closed', 'Withdrawn'].includes(status);
+  if (!canView)
+    return (
+      <Page>
+        <Header title="Grievance" />
+        <Muted>You do not have access to complaints.</Muted>
+      </Page>
+    );
   return (
     <Page onRefresh={() => q.refetch()} refreshing={q.isRefetching}>
       <Header title={g.code ? String(g.code) : 'Grievance'} />
@@ -122,7 +139,7 @@ export default function GrievanceDetailScreen() {
 
           {canAct && open ? (
             <>
-              {status === 'Submitted' ? (
+              {canEdit && status === 'Submitted' ? (
                 <Card style={{ gap: 12 }}>
                   <Text style={{ color: c.text, fontWeight: '600' }}>Acknowledge</Text>
                   <Field label="Reassign owner (optional)" value={owner} onChangeText={setOwner} />
@@ -145,39 +162,43 @@ export default function GrievanceDetailScreen() {
 
               {['Acknowledged', 'Under investigation', 'Appealed'].includes(status) ? (
                 <>
-                  <Card style={{ gap: 12 }}>
-                    <Text style={{ color: c.text, fontWeight: '600' }}>Add investigation note</Text>
-                    <Field label="Note" value={note} onChangeText={setNote} multiline style={{ minHeight: 80 }} />
-                    <Pressable onPress={() => setVisible((v) => !v)}>
-                      <Text style={{ color: c.text }}>{visible ? '☑' : '☐'} Visible to employee</Text>
-                    </Pressable>
-                    <Button
-                      title="Add note"
-                      onPress={() => addNote.mutate()}
-                      loading={addNote.isPending}
-                      disabled={!note.trim()}
-                    />
-                  </Card>
-                  <Card style={{ gap: 12 }}>
-                    <Text style={{ color: c.text, fontWeight: '600' }}>Resolve</Text>
-                    <Field label="Resolution" value={resolution} onChangeText={setResolution} multiline />
-                    <Field
-                      label="Action taken (optional)"
-                      value={actionTaken}
-                      onChangeText={setActionTaken}
-                      multiline
-                    />
-                    <Button
-                      title="Mark resolved"
-                      onPress={() => resolve.mutate()}
-                      loading={resolve.isPending}
-                      disabled={!resolution.trim()}
-                    />
-                  </Card>
+                  {canEdit ? (
+                    <Card style={{ gap: 12 }}>
+                      <Text style={{ color: c.text, fontWeight: '600' }}>Add investigation note</Text>
+                      <Field label="Note" value={note} onChangeText={setNote} multiline style={{ minHeight: 80 }} />
+                      <Pressable onPress={() => setVisible((v) => !v)}>
+                        <Text style={{ color: c.text }}>{visible ? '☑' : '☐'} Visible to employee</Text>
+                      </Pressable>
+                      <Button
+                        title="Add note"
+                        onPress={() => addNote.mutate()}
+                        loading={addNote.isPending}
+                        disabled={!note.trim()}
+                      />
+                    </Card>
+                  ) : null}
+                  {canApprove ? (
+                    <Card style={{ gap: 12 }}>
+                      <Text style={{ color: c.text, fontWeight: '600' }}>Resolve</Text>
+                      <Field label="Resolution" value={resolution} onChangeText={setResolution} multiline />
+                      <Field
+                        label="Action taken (optional)"
+                        value={actionTaken}
+                        onChangeText={setActionTaken}
+                        multiline
+                      />
+                      <Button
+                        title="Mark resolved"
+                        onPress={() => resolve.mutate()}
+                        loading={resolve.isPending}
+                        disabled={!resolution.trim()}
+                      />
+                    </Card>
+                  ) : null}
                 </>
               ) : null}
 
-              {status === 'Resolved' ? (
+              {canEdit && status === 'Resolved' ? (
                 <Card style={{ gap: 8 }}>
                   <Muted>Waiting for the employee to confirm. HR can close after the 7-day window.</Muted>
                   <Button

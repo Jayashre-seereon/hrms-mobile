@@ -24,7 +24,7 @@ export const isOrgLevelUrl = (url) => ORG_LEVEL_URL.test(stripHost(url ?? ''));
  * employee / department / branch fields on other endpoints are real data and stay.
  */
 const MASTER_DATA_URL =
-  /^\/?(?:warning-types|complaint-types|leave-types|termination-types|performance-indicators|performance\/|attendance\/(?:shifts|patterns|holiday-calendars|workday-configurations)|attendance-and-time\/timesheet-formats|recruitment\/|assets\/asset-types|onboarding\/documents|documents\/policies-circulars)/;
+  /^\/?(?:masters\/|departments(?:\/|$)|department-grades(?:\/|$)|department-categories(?:\/|$)|department-sections(?:\/|$)|designations(?:\/|$)|warning-types|complaint-types|leave-types|termination-types|performance-indicators|performance\/|attendance\/(?:shifts|patterns|holiday-calendars|workday-configurations)|attendance-and-time\/timesheet-formats|recruitment\/|assets\/asset-types|onboarding\/documents|documents\/policies-circulars)/;
 export const isMasterDataUrl = (url) => MASTER_DATA_URL.test(stripHost(url ?? ''));
 const COMPANY_KEYS = ['company_id', 'companyId', 'organization_id', 'organizationId'];
 const BRANCH_KEYS = ['branch_id', 'branchId'];

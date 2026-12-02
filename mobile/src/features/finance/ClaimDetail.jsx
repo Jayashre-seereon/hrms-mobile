@@ -46,9 +46,9 @@ export function ClaimStepper({ claim }) {
 
 /**
  * What the employee submitted plus the approval pipeline (web ClaimDetailDialog). Approve / reject show only when
- * `canAction` and both handlers are given.
+ * `canAction` is set; each button also needs its own grant (`canApprove` / `canReject`) and handler.
  */
-export function ClaimDetail({ claim, canAction, onApprove, onReject }) {
+export function ClaimDetail({ claim, canAction, canApprove = true, canReject = true, onApprove, onReject }) {
   const c = useColors();
   const [remarks, setRemarks] = useState('');
   const [rejecting, setRejecting] = useState(false);
@@ -58,14 +58,15 @@ export function ClaimDetail({ claim, canAction, onApprove, onReject }) {
   const attachments = claim.attachments ?? (claim.document ? [claim.document] : []);
   const actionable = canAction && claim.currentStage !== 'Settled' && claim.status !== 'Rejected';
   const isAccounts = claim.currentStage === 'Accounts';
+  const showApprove = canApprove && !!onApprove;
+  const showReject = canReject && !!onReject;
 
   return (
     <>
       <Card style={{ gap: 6 }}>
         <Strong style={{ fontSize: 17 }}>{claim.name}</Strong>
         <Muted style={{ fontSize: 12 }}>
-          {claim.id} · {claim.employee} ({claim.empId})
-          {claim.department ? ` · ${claim.department}` : ''}
+          {claim.id} · {claim.employee} ({claim.empId}){claim.department ? ` · ${claim.department}` : ''}
           {claim.designation ? ` · ${claim.designation}` : ''}
           {claim.branch ? ` · ${claim.branch}` : ''}
         </Muted>
@@ -151,7 +152,7 @@ export function ClaimDetail({ claim, canAction, onApprove, onReject }) {
         ))}
       </Panel>
 
-      {actionable && onApprove && onReject ? (
+      {actionable && (showApprove || showReject) ? (
         <Panel title={`Your action · ${claim.currentStage} stage`} style={{ borderColor: c.primary }}>
           <Field
             label="Remarks"
@@ -167,17 +168,21 @@ export function ClaimDetail({ claim, canAction, onApprove, onReject }) {
           {rejecting ? (
             <Buttons>
               <Button title="Back" variant="outline" onPress={() => setRejecting(false)} />
-              <Button
-                title="Confirm rejection"
-                variant="danger"
-                disabled={!remarks.trim()}
-                onPress={() => onReject(remarks.trim())}
-              />
+              {showReject ? (
+                <Button
+                  title="Confirm rejection"
+                  variant="danger"
+                  disabled={!remarks.trim()}
+                  onPress={() => onReject(remarks.trim())}
+                />
+              ) : null}
             </Buttons>
           ) : (
             <Buttons>
-              <Button title="Reject" variant="outline" onPress={() => setRejecting(true)} />
-              <Button title={isAccounts ? 'Process payment' : 'Approve'} onPress={() => onApprove(remarks.trim())} />
+              {showReject ? <Button title="Reject" variant="outline" onPress={() => setRejecting(true)} /> : null}
+              {showApprove ? (
+                <Button title={isAccounts ? 'Process payment' : 'Approve'} onPress={() => onApprove(remarks.trim())} />
+              ) : null}
             </Buttons>
           )}
         </Panel>

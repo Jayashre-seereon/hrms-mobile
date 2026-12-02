@@ -15,8 +15,8 @@ import {
 } from '@/api/admin/masters-extra';
 import { Required } from '@/features/companies/form-parts';
 import { nameError } from '@/features/masters/validation';
+import { MasterScreenGate, masterScreen, useScreenGate } from '@/features/masters-web/access';
 import { errorMessage } from '@/lib/api';
-import { useAccess } from '@/lib/access';
 import { EXCEL_MIMES } from '@/lib/files';
 import { Button, Card, ErrorText, Field, Loading, Muted } from '@/ui/components';
 import { fmtDate } from '@/ui/format';
@@ -29,15 +29,25 @@ const NEW_CALENDAR = () => ({
   payType: 'Paid',
   holidays: [],
 });
+const SCREEN = masterScreen('holiday-calendars');
 /** Create / edit / view one holiday calendar: /admin/masters/holiday-calendars/form[?id=…] */
-export default function HolidayCalendarForm() {
+export default function HolidayCalendarFormScreen() {
+  return (
+    <MasterScreenGate screen={SCREEN} title="Holiday calendar">
+      <HolidayCalendarForm />
+    </MasterScreenGate>
+  );
+}
+
+function HolidayCalendarForm() {
   const c = useColors();
   const router = useRouter();
   const qc = useQueryClient();
   const { id } = useLocalSearchParams();
   const editing = !!id;
-  const { can } = useAccess();
-  const canEdit = can('attendance.edit');
+  const gate = useScreenGate(SCREEN);
+  // Web: a new calendar needs Create, changing one needs Edit; without it the calendar is shown read-only.
+  const canEdit = gate.can(editing ? 'Edit' : 'Create');
   // GET /{id}: the latest copy before edit (web openCalendar).
   const item = useQuery({
     queryKey: ['admin', 'masters', 'holiday-calendar', id],

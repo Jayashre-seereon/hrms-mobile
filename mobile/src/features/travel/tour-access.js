@@ -1,18 +1,27 @@
-import { can, useCurrentUser } from '@/web/features/auth/data/auth-session';
+import { useScreenAccess } from '@/lib/access';
+import { useCurrentUser } from '@/web/features/auth/data/auth-session';
 import { useSessionStore } from '@/web/features/auth/data/session-store';
 import { useScopeMatch } from '@/web/features/organization/data/tenancy';
 import { canDecideTour, useTours } from '@/web/features/travel/data/tour-data';
 
 const NO_ROLES = [];
 
-/** Who sees what on the organisation tours screens (web ToursView + TourWorkspace). */
+/** The Tours & Travel screen of the role permission catalog (web TourWorkspace). */
+export const TOURS_SCREEN = 'tours.tours.all-tours';
+
+/**
+ * Who sees what on the organisation tours screens (web ToursView + TourWorkspace). The desk (`audience`) still follows
+ * the role name like ToursView; every action follows its own grant on the all-tours screen: View (every tour in scope),
+ * Create, Approve, Reject, Dispatch ("Send to employee"), Settle, Close and Export (audit and Tours PDF).
+ */
 export function useTourAccess() {
   const me = useCurrentUser();
+  const tourAccess = useScreenAccess(TOURS_SCREEN);
   const sessionRoles = useSessionStore((state) => (state.userId === me.id ? state.roles : NO_ROLES));
   const inScope = useScopeMatch();
   const allTours = useTours();
-  // Roles without `tour.viewAll` (Managers) only see their own tours and the ones routed to them.
-  const viewAll = can(me.role, 'tour.viewAll');
+  // Without View on the screen a person only sees their own tours and the ones routed to them.
+  const viewAll = tourAccess.can('View');
   const tours = allTours.filter(
     (t) =>
       inScope(t.orgId, t.employeeId) &&
@@ -27,14 +36,16 @@ export function useTourAccess() {
     : /hr|human resource|chro/.test(joined)
       ? 'hr'
       : 'admin';
-  const isAdminRole = roleNames.some((role) => /admin|superadmin/.test(role));
-  const isFinanceRole = roleNames.some((role) => /finance|cfo|accountant|payroll admin/.test(role));
   return {
     me,
     tours,
     audience,
-    canManage: roleNames.some((role) => /\bhr\b|hr manager|chro|admin|superadmin|finance|cfo|ceo|coo/.test(role)),
-    canCreateTour: roleNames.some((role) => /\bhr\b|chro|admin|superadmin/.test(role)),
-    canSettle: isAdminRole || isFinanceRole,
+    canCreateTour: tourAccess.can('Create'),
+    canApproveTour: tourAccess.can('Approve'),
+    canRejectTour: tourAccess.can('Reject'),
+    canDispatchTour: tourAccess.can('Dispatch'),
+    canSettle: tourAccess.can('Settle'),
+    canCloseTour: tourAccess.can('Close'),
+    canExportTours: tourAccess.can('Export'),
   };
 }

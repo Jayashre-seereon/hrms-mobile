@@ -10,6 +10,7 @@ import {
   updateReferralStatus,
 } from '@/api/referrals';
 import { errorMessage } from '@/lib/api';
+import { REFERRALS } from '@/features/employees/screens';
 import { useAccess } from '@/lib/access';
 import { Button, Card, ErrorText, Field, Loading, Muted, Row } from '@/ui/components';
 import { fmtDate } from '@/ui/format';
@@ -24,12 +25,14 @@ export default function AdminReferralDetailScreen() {
   const c = useColors();
   const qc = useQueryClient();
   const { id } = useLocalSearchParams();
-  const { isAdmin, can } = useAccess();
-  const canEdit = isAdmin || can('employee.edit') || can('recruitment.edit');
+  const { canScreen } = useAccess();
+  // Web ReferralsTab: status changes and the bonus payout update the referral → Edit (the status box stays, disabled).
+  const canView = canScreen(REFERRALS, 'View');
+  const canEdit = canScreen(REFERRALS, 'Edit');
   const q = useQuery({
     queryKey: ['admin', 'referral', id],
     queryFn: () => getAdminReferralDetail(String(id)),
-    enabled: !!id,
+    enabled: !!id && canView,
   });
   const r = q.data ?? {};
   const rid = String(r.id ?? id);
@@ -55,6 +58,13 @@ export default function AdminReferralDetailScreen() {
     },
     onError,
   });
+  if (!canView)
+    return (
+      <View style={{ flex: 1 }}>
+        <Header title="Referral" />
+        <Muted style={{ padding: 16 }}>You do not have access to referrals.</Muted>
+      </View>
+    );
   if (q.isLoading)
     return (
       <View style={{ flex: 1 }}>
@@ -101,16 +111,21 @@ export default function AdminReferralDetailScreen() {
             }
           />
         </Card>
-        {canEdit && r.status && r.status !== 'Bonus paid' ? (
+        {r.status && r.status !== 'Bonus paid' ? (
           <Card style={{ gap: 12 }}>
-            <Select
-              label="Update status"
-              value={r.status}
-              options={statusOptions}
-              onChange={(v) => {
-                if (v !== r.status) setStatus.mutate(v);
-              }}
-            />
+            <View
+              pointerEvents={canEdit ? 'auto' : 'none'}
+              accessibilityState={{ disabled: !canEdit }}
+              style={canEdit ? undefined : { opacity: 0.5 }}>
+              <Select
+                label="Update status"
+                value={r.status}
+                options={statusOptions}
+                onChange={(v) => {
+                  if (canEdit && v !== r.status) setStatus.mutate(v);
+                }}
+              />
+            </View>
             {setStatus.isPending ? <Muted>Updating…</Muted> : null}
           </Card>
         ) : null}

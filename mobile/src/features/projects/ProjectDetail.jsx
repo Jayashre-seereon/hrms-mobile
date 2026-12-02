@@ -64,7 +64,11 @@ function projectPdf(project, tasks, live, done, hours) {
   });
 }
 
-export function ProjectDetailScreen({ portal, project, canManage }) {
+/**
+ * `canManage` = may edit this project (Edit, and a line manager only their own); `canAddTask` = Create on tasks;
+ * `canDelete` = Delete on projects; `canExport` = Export on projects (web ProjectDetail props).
+ */
+export function ProjectDetailScreen({ portal, project, canManage, canAddTask = false, canDelete = false, canExport }) {
   const org = portal !== 'emp';
   const path = org ? '/org/projects' : '/emp/projects';
   const base = org ? '/admin/projects' : '/my-projects';
@@ -133,7 +137,7 @@ export function ProjectDetailScreen({ portal, project, canManage }) {
         {project.description ? <Muted>{project.description}</Muted> : null}
       </Card>
       <Buttons>
-        {canManage ? (
+        {canAddTask ? (
           <Button
             key="task"
             title="Add task"
@@ -148,12 +152,14 @@ export function ProjectDetailScreen({ portal, project, canManage }) {
             onPress={() => router.push(`/admin/projects/${project.id}/edit`)}
           />
         ) : null}
-        <Button
-          key="pdf"
-          title="PDF"
-          variant="outline"
-          onPress={() => projectPdf(project, tasks, live, done, hours)}
-        />
+        {canExport ? (
+          <Button
+            key="pdf"
+            title="PDF"
+            variant="outline"
+            onPress={() => projectPdf(project, tasks, live, done, hours)}
+          />
+        ) : null}
       </Buttons>
       <Facts
         items={[
@@ -192,10 +198,7 @@ export function ProjectDetailScreen({ portal, project, canManage }) {
                     ? `${project.clientContact}${project.clientEmail ? ` · ${project.clientEmail}` : ''}`
                     : '—',
                 ],
-                [
-                  'Created',
-                  project.createdOn ? `${project.createdOn} by ${project.createdBy ?? '—'}` : '—',
-                ],
+                ['Created', project.createdOn ? `${project.createdOn} by ${project.createdBy ?? '—'}` : '—'],
               ]}
             />
           </Card>
@@ -347,7 +350,7 @@ export function ProjectDetailScreen({ portal, project, canManage }) {
         </Card>
       ) : null}
 
-      {canManage ? <Button title="Delete project" variant="danger" onPress={remove} /> : null}
+      {canManage && canDelete ? <Button title="Delete project" variant="danger" onPress={remove} /> : null}
     </Page>
   );
 }

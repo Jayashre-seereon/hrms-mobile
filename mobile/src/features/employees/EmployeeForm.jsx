@@ -34,6 +34,9 @@ import {
   NOTICE_PERIODS,
   PASSBOOK_DOC,
   PAY_MODES,
+  PHOTO_FIELD,
+  PHOTO_FILE_TYPES,
+  PHOTO_MAX_SIZE,
   PENSION_SCHEMES,
   PREV_DOCUMENTS,
   PROBATION_PERIODS,
@@ -44,6 +47,7 @@ import {
   WAGE_TYPES,
   WORK_MODES,
 } from './constants';
+import { ALL_EMPLOYEES } from './screens';
 import { useEmployeeFormOptions } from './useEmployeeFormOptions';
 import { generateWorkEmail, isDuplicateWorkEmail, normalizeWorkEmailPrefix } from './validation';
 
@@ -80,29 +84,39 @@ function Toggle({ label, value, onChange }) {
   );
 }
 
-/** Pick one PDF / JPG / PNG (max 5 MB) — the web form's FileUpload. */
-function FileRow({ label, file, existing, onPick, onRemove }) {
+/** Pick one PDF / JPG / PNG (max 5 MB) — the web form's FileUpload. The passport photo passes its own rule. */
+function FileRow({
+  label,
+  file,
+  existing,
+  onPick,
+  onRemove,
+  types = ALLOWED_FILE_TYPES,
+  maxSize = MAX_FILE_SIZE,
+  hint = 'PDF, JPG, PNG · max 5 MB',
+}) {
   const c = useColors();
   const pick = async () => {
-    const res = await DocumentPicker.getDocumentAsync({ type: ALLOWED_FILE_TYPES, copyToCacheDirectory: true });
+    const res = await DocumentPicker.getDocumentAsync({ type: types, copyToCacheDirectory: true });
     if (res.canceled) return;
     const a = res.assets?.[0];
     if (!a) return;
-    if (a.mimeType && !ALLOWED_FILE_TYPES.includes(a.mimeType)) {
-      Alert.alert(label, 'Only PDF, JPG and PNG files are allowed.');
+    if (a.mimeType && !types.includes(a.mimeType)) {
+      Alert.alert(label, `Only ${hint.split(' · ')[0]} files are allowed.`);
       return;
     }
-    if (a.size && a.size > MAX_FILE_SIZE) {
-      Alert.alert(label, 'The file is larger than 5 MB.');
+    if (a.size && a.size > maxSize) {
+      Alert.alert(label, `The file is larger than ${Math.round(maxSize / (1024 * 1024))} MB.`);
       return;
     }
-    onPick({ uri: a.uri, name: a.name, mimeType: a.mimeType, size: a.size });
+    // In a browser the picker also returns the File itself, which is what FormData must carry there.
+    onPick({ uri: a.uri, name: a.name, mimeType: a.mimeType, size: a.size, file: a.file });
   };
   const status = file
     ? `${file.name}${file.size ? ` · ${(file.size / (1024 * 1024)).toFixed(2)} MB` : ''} · Selected`
     : existing
       ? `${existing.file_name || 'Uploaded'} · on file (pick to replace)`
-      : 'PDF, JPG, PNG · max 5 MB';
+      : hint;
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6 }}>
       <Ionicons name={file || existing ? 'document-attach' : 'document-outline'} size={22} color={file ? c.primary : c.muted} />
@@ -128,13 +142,14 @@ export default function EmployeeForm({ employee, existingDocs = {} }) {
   const qc = useQueryClient();
   const isEdit = !!employee;
   const me = useSession((s) => s.me);
-  const { role } = useAccess();
+  const { role, canScreen } = useAccess();
   const scope = useScope();
+  // Web AddEmployeeDialog: saving needs Create (new) or Edit (edit) on All Employees.
+  const canSaveEmployee = canScreen(ALL_EMPLOYEES, isEdit ? 'Edit' : 'Create');
 
   const isSuperAdmin = role === 'SUPER_ADMIN' || role === 'SUPERADMIN';
   const isCompanyAdmin = role === 'COMPANY_ADMIN';
   const isBranchAdmin = role === 'BRANCH_ADMIN' || role === 'BRANCHADMIN';
-  const isEmployee = role === 'EMPLOYEE';
   const ids = sessionIds(me);
   // Super Admin works inside the company picked in the app (X-Company-Id) — that is the session company.
   const sessionCompanyId = isSuperAdmin ? scope.companyId || '' : ids.sessionCompanyId;
@@ -146,6 +161,10 @@ export default function EmployeeForm({ employee, existingDocs = {} }) {
   const [errors, setErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
   const [emailAttempt, setEmailAttempt] = useState(0);
+  // Account holder name follows First + Last name until the user types their own (e.g. a different bank spelling).
+  // A saved name counts as typed, so editing an employee never overwrites it; clearing the box resumes auto-fill.
+  const [bankHolderTyped, setBankHolderTyped] = useState(() => !!String(v.bankHolder ?? '').trim());
+  const bankHolderShown = bankHolderTyped ? v.bankHolder : `${v.firstName ?? ''} ${v.lastName ?? ''}`.trim();
   const scrollRef = useRef(null);
 
   const set = (key) => (value) => setV((p) => ({ ...p, [key]: value }));
@@ -207,12 +226,12 @@ export default function EmployeeForm({ employee, existingDocs = {} }) {
 
   async function save() {
     if (submitting) return;
-    if (isEmployee) {
-      Alert.alert('Employees', 'Employees are not authorized to create or onboard employees.');
+    if (!canSaveEmployee) {
+      Alert.alert('Employees', `You do not have permission to ${isEdit ? 'edit' : 'create'} employees.`);
       return;
     }
     const built = buildEmployeeForm(
-      { ...v, roleName },
+      { ...v, roleName, bankHolder: bankHolderShown },
       {
         employee,
         roles: options.roles,
@@ -459,16 +478,25 @@ export default function EmployeeForm({ employee, existingDocs = {} }) {
               {f('serviceBook', 'Service Book No. (Optional)', { maxLength: 30, placeholder: 'Optional' })}
               {f('familyDetails', 'Family Details (Optional)', { maxLength: 500, multiline: true })}
 
-              <SectionTitle title="Documents" desc="PDF, JPG, PNG · max 5 MB each" />
+              <SectionTitle title="Documents" desc="PDF, JPG, PNG · max 5 MB each; the photo JPG, PNG or WEBP · max 2 MB" />
               <Card style={{ gap: 0, paddingVertical: 8 }}>
                 {DOCUMENTS.map(([name, label]) => (
                   <View key={name}>
                     <FileRow
                       label={label}
                       file={v.docFiles[name]}
-                      existing={existingDocs[name]}
+                      existing={
+                        name === PHOTO_FIELD
+                          ? // The photo is not in the documents list; the employee record carries its image link.
+                            (existingDocs[name] ??
+                            (employee?.profile_photo_url ? { file_name: 'Passport photo' } : undefined))
+                          : existingDocs[name]
+                      }
                       onPick={(file) => setDoc(name, file)}
                       onRemove={() => setDoc(name, null)}
+                      {...(name === PHOTO_FIELD
+                        ? { types: PHOTO_FILE_TYPES, maxSize: PHOTO_MAX_SIZE, hint: 'JPG, PNG or WEBP · max 2 MB' }
+                        : {})}
                     />
                     {errors[name] ? <ErrorText>{errors[name]}</ErrorText> : null}
                   </View>
@@ -480,7 +508,16 @@ export default function EmployeeForm({ employee, existingDocs = {} }) {
           {tab === 'bank' ? (
             <>
               <SectionTitle title="Bank Details" desc="Salary account" />
-              {f('bankHolder', 'Account Holder Name', { placeholder: 'As per bank records' })}
+              <Field
+                label="Account Holder Name"
+                value={bankHolderShown}
+                onChangeText={(t) => {
+                  set('bankHolder')(t);
+                  setBankHolderTyped(t.trim() !== '');
+                }}
+                error={err('bankHolder')}
+                placeholder="Filled from First + Last name"
+              />
               {f('bankName', 'Bank Name', { placeholder: 'HDFC Bank' })}
               {f('accountNo', 'Account Number', { keyboardType: 'number-pad', placeholder: '50100XXXXXXXX' })}
               {f('accountNo2', 'Re-enter Account Number', { keyboardType: 'number-pad', placeholder: 'Confirm' })}
@@ -618,7 +655,12 @@ export default function EmployeeForm({ employee, existingDocs = {} }) {
             <Button title="Cancel" variant="outline" onPress={() => confirmLeave(router, initialRef.current !== JSON.stringify(v))} disabled={submitting} />
           </View>
           <View style={{ flex: 2 }}>
-            <Button title={isEdit ? 'Save changes' : 'Create employee'} onPress={save} loading={submitting} disabled={isEmployee} />
+            <Button
+              title={isEdit ? 'Save changes' : 'Create employee'}
+              onPress={save}
+              loading={submitting}
+              disabled={!canSaveEmployee}
+            />
           </View>
         </View>
       </KeyboardAvoidingView>

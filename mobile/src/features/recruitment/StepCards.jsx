@@ -12,7 +12,12 @@ import {
 } from '@/web/features/recruitment/data/recruitment-engine';
 
 /** The four step pages of the web flow. Give a step its mobile route and its card opens it. */
-const ROUTES = { postings: null, candidates: null, interviews: null, offers: null };
+const ROUTES = {
+  postings: '/admin/recruitment/postings',
+  candidates: '/admin/recruitment/candidates',
+  interviews: null,
+  offers: null,
+};
 
 function Step({ n, icon, label, text, href }) {
   const c = useColors();

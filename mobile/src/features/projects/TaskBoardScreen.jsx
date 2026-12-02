@@ -4,7 +4,6 @@ import { useState } from 'react';
 import { Button, Field, Muted } from '@/ui/components';
 import { ChipRow } from '@/ui/ChipRow';
 import { Header, Page, Select } from '@/ui/kit';
-import { can } from '@/web/features/auth/data/auth-session';
 import { useProjects } from '@/web/features/projects/data/project-data';
 import {
   dueDateClass,
@@ -40,14 +39,14 @@ export function TaskBoardScreen({ portal }) {
   const router = useRouter();
   const org = portal !== 'emp';
   const title = org ? 'Task Management' : 'My Tasks';
-  const { me, tasks, scopeEmployeeId, canCreate } = useBoard(portal);
+  const { tasks, scopeEmployeeId, canCreate, canExport } = useBoard(portal);
   const projects = useProjects();
   const [status, setStatus] = useState('all');
   const [priority, setPriority] = useState('all');
   const [project, setProject] = useState('all');
   const [q, setQ] = useState('');
-  // Creating / assigning tasks is a manager-level action (same gate the Projects workspace applies).
-  const mayCreate = canCreate && can(me.role, 'task.assign');
+  // Web TaskBoard: New task needs Create on the tasks screen (organisation portal only).
+  const mayCreate = canCreate;
   const base = org ? '/admin/tasks' : '/my-tasks';
 
   const rows = tasks.filter(
@@ -162,18 +161,17 @@ export function TaskBoardScreen({ portal }) {
         label="Priority"
         value={priority}
         onChange={setPriority}
-        options={[
-          { value: 'all', label: 'All priorities' },
-          ...TASK_PRIORITIES.map((s) => ({ value: s, label: s })),
-        ]}
+        options={[{ value: 'all', label: 'All priorities' }, ...TASK_PRIORITIES.map((s) => ({ value: s, label: s }))]}
       />
       <Muted>
         {rows.length} of {tasks.length}
       </Muted>
-      <Buttons>
-        <Button key="csv" title="CSV" variant="outline" onPress={() => exportCsv('tasks', COLUMNS, reportRows())} />
-        <Button key="pdf" title="PDF" variant="outline" onPress={downloadPdf} />
-      </Buttons>
+      {canExport ? (
+        <Buttons>
+          <Button key="csv" title="CSV" variant="outline" onPress={() => exportCsv('tasks', COLUMNS, reportRows())} />
+          <Button key="pdf" title="PDF" variant="outline" onPress={downloadPdf} />
+        </Buttons>
+      ) : null}
 
       {rows.map((t) => (
         <TaskCard

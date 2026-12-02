@@ -84,7 +84,7 @@ function PayModes({ tours, onCreate, onOpen }) {
 }
 
 /** HR / Finance: the requests waiting for this desk. */
-function RequestQueue({ finance, tours, me }) {
+function RequestQueue({ finance, tours, me, canApprove, canReject }) {
   const [rejecting, setRejecting] = useState(null);
   const decide = (id, decision, reason) => toast(decideTour(id, me.id, decision, reason).message);
   return (
@@ -115,11 +115,11 @@ function RequestQueue({ finance, tours, me }) {
           {finance ? null : <AttachedBills tour={t} />}
           <Actions
             items={[
-              {
+              canApprove && {
                 title: finance ? 'Approve request' : 'Approve & send to Finance',
                 onPress: () => decide(t.id, 'Approved'),
               },
-              { title: 'Reject', variant: 'outline', onPress: () => setRejecting(t.id) },
+              canReject && { title: 'Reject', variant: 'outline', onPress: () => setRejecting(t.id) },
             ]}
           />
         </Box>
@@ -184,9 +184,7 @@ function Overview({ audience, tours, onOpen }) {
         }
       : {
           label: 'Settlement due',
-          value: inr(
-            sum(pendingSettlement, (t) => tourExpenseTotals(t).encashable + tourExpenseTotals(t).refundable),
-          ),
+          value: inr(sum(pendingSettlement, (t) => tourExpenseTotals(t).encashable + tourExpenseTotals(t).refundable)),
           hint: `${pendingSettlement.length} tour(s) with balance due`,
         },
     { label: 'Company paid', value: inr(sum(tours, companyPaid)), hint: 'Company card and vendor paid' },
@@ -252,9 +250,7 @@ function Overview({ audience, tours, onOpen }) {
           );
         })}
         {tours.length > 8 ? (
-          <Small>
-            Showing 8 of {tours.length}. Use the tour register below to search and filter the full list.
-          </Small>
+          <Small>Showing 8 of {tours.length}. Use the tour register below to search and filter the full list.</Small>
         ) : null}
       </Card>
     </>
@@ -355,7 +351,7 @@ function TourAuditButtons({ tours }) {
 
 export function TourWorkspace({ access }) {
   const router = useRouter();
-  const { me, tours, audience, canCreateTour } = access;
+  const { me, tours, audience, canCreateTour, canApproveTour, canRejectTour, canExportTours } = access;
   const [q, setQ] = useState('');
   const [stageFilter, setStageFilter] = useState('all');
   const [create, setCreate] = useState(false);
@@ -386,8 +382,23 @@ export function TourWorkspace({ access }) {
           }}
         />
       ) : null}
-      {audience === 'hr' ? <RequestQueue tours={queueFor(['HR', 'HR Manager'])} me={me} /> : null}
-      {audience === 'finance' ? <RequestQueue finance tours={queueFor(['CFO', 'Finance Manager'])} me={me} /> : null}
+      {audience === 'hr' ? (
+        <RequestQueue
+          tours={queueFor(['HR', 'HR Manager'])}
+          me={me}
+          canApprove={canApproveTour}
+          canReject={canRejectTour}
+        />
+      ) : null}
+      {audience === 'finance' ? (
+        <RequestQueue
+          finance
+          tours={queueFor(['CFO', 'Finance Manager'])}
+          me={me}
+          canApprove={canApproveTour}
+          canReject={canRejectTour}
+        />
+      ) : null}
       {audience !== 'admin' ? <Overview audience={audience} tours={tours} onOpen={openTour} /> : null}
       {audience !== 'admin' ? (
         <TileGrid
@@ -412,28 +423,30 @@ export function TourWorkspace({ access }) {
       {canCreateTour && audience !== 'admin' ? (
         <Button title="Create & assign tour" onPress={() => setCreate(true)} />
       ) : null}
-      <TourAuditButtons tours={tours} />
-      <Button
-        title="Tours PDF"
-        variant="outline"
-        onPress={() =>
-          exportReportPdf({
-            title: 'Tour Requests',
-            subtitle: 'All tours and current approval stage',
-            columns: ['Tour', 'Employee', 'Destination', 'Dates', 'Estimated', 'Expenses', 'Stage', 'Status'],
-            rows: tours.map((t) => [
-              t.id,
-              t.employeeName,
-              t.destination,
-              `${t.startDate} to ${t.endDate}`,
-              inr(t.estimatedCost),
-              inr((t.expenses ?? []).reduce((s, x) => s + x.amount, 0)),
-              chainSummary(t.chain),
-              t.status,
-            ]),
-          })
-        }
-      />
+      {canExportTours ? <TourAuditButtons tours={tours} /> : null}
+      {canExportTours ? (
+        <Button
+          title="Tours PDF"
+          variant="outline"
+          onPress={() =>
+            exportReportPdf({
+              title: 'Tour Requests',
+              subtitle: 'All tours and current approval stage',
+              columns: ['Tour', 'Employee', 'Destination', 'Dates', 'Estimated', 'Expenses', 'Stage', 'Status'],
+              rows: tours.map((t) => [
+                t.id,
+                t.employeeName,
+                t.destination,
+                `${t.startDate} to ${t.endDate}`,
+                inr(t.estimatedCost),
+                inr((t.expenses ?? []).reduce((s, x) => s + x.amount, 0)),
+                chainSummary(t.chain),
+                t.status,
+              ]),
+            })
+          }
+        />
+      ) : null}
       <Field label="Search" value={q} onChangeText={setQ} placeholder="Search employee, destination, purpose…" />
       <Select
         label="Status"

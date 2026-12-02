@@ -7,6 +7,9 @@ import { useScopeMatch } from '@/web/features/organization/data/tenancy';
 
 export const BALANCE_TYPES = ['Casual Leave', 'Sick Leave', 'Earned Leave'];
 
+/** Role permission screen of the Balance Leave tab (web LeaveView / LeaveBalanceTab): View opens it, Export the report. */
+export const LEAVE_BALANCE_SCREEN = 'leave.leave.leave-balances';
+
 /** Employees the signed-in person may see (current scope; a Manager / HOD only their team). */
 export function useVisibleEmployees() {
   const inScope = useScopeMatch();

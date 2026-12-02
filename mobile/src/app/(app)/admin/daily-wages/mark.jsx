@@ -4,7 +4,7 @@ import { Alert, View } from 'react-native';
 import { Gate } from '@/features/ops/Gate';
 import { useOrgPage } from '@/features/ops/access';
 import { Actions, ChoiceChip, Heading, NumberField, ReadOnly, Wrap } from '@/features/ops/parts';
-import { daysIn, markColor, WAGE_PERIOD } from '@/features/ops/wages';
+import { daysIn, markColor, useWageAccess, WAGE_PERIOD } from '@/features/ops/wages';
 import { Card, Field, Muted } from '@/ui/components';
 import { DateField, Header, Page, toISODate } from '@/ui/kit';
 import { useColors } from '@/ui/theme';
@@ -83,7 +83,13 @@ function Muster({ period }) {
       />
       <Wrap>
         {WAGE_MARKS.map((m) => (
-          <ChoiceChip key={m.key} label={`All ${m.key}`} on color={markColor(c, m.key)} onPress={() => markAll(m.key)} />
+          <ChoiceChip
+            key={m.key}
+            label={`All ${m.key}`}
+            on
+            color={markColor(c, m.key)}
+            onPress={() => markAll(m.key)}
+          />
         ))}
       </Wrap>
 
@@ -135,7 +141,12 @@ function Muster({ period }) {
             ) : (
               <ReadOnly label="OT (h)" value={String(v.otHours)} />
             )}
-            <Field label="Note" value={v.note} onChangeText={(t) => set(w.id, { note: t })} placeholder="Site / remark" />
+            <Field
+              label="Note"
+              value={v.note}
+              onChangeText={(t) => set(w.id, { note: t })}
+              placeholder="Site / remark"
+            />
           </Card>
         );
       })}
@@ -152,9 +163,10 @@ function Muster({ period }) {
 export default function MarkWageAttendanceScreen() {
   const { period } = useLocalSearchParams();
   const page = useOrgPage('/org/attendance', 'attendance');
+  const { canView, canEdit } = useWageAccess();
   const month = /^\d{4}-\d{2}$/.test(String(period)) ? String(period) : WAGE_PERIOD;
   return (
-    <Gate page={page} title="Mark attendance">
+    <Gate page={page} title="Mark attendance" allow={canView && canEdit}>
       <Muster key={month} period={month} />
     </Gate>
   );

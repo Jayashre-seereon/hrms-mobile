@@ -64,7 +64,9 @@ export const DOCUMENTS = [
   ['appointment_letter', 'Appointment Letter'],
   ['educational_certificate', 'Educational Certificates'],
   ['address_proof', 'Address Proof'],
-  ['passport_photo', 'Passport Photo'],
+  // Sent as "photo": the backend saves it as the employee photo (profile_photo_url), which Form XIII prints. It ignored
+  // the old "passport_photo" name, so no photo was ever saved (web EmployeesView).
+  ['photo', 'Passport Photo'],
   ['e_signature', 'E-Signature'],
   ['employer_signature', 'Signature of the Employer'],
 ];
@@ -82,6 +84,10 @@ export const PREV_DOCUMENTS = [
 
 export const ALLOWED_FILE_TYPES = ['application/pdf', 'image/jpeg', 'image/jpg', 'image/png'];
 export const MAX_FILE_SIZE = 5 * 1024 * 1024;
+/** The passport photo: JPG, PNG or WEBP, max 2 MB (backend rule; web hint). */
+export const PHOTO_FIELD = 'photo';
+export const PHOTO_FILE_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
+export const PHOTO_MAX_SIZE = 2 * 1024 * 1024;
 
 // Form field name -> API field name, so a server error can be shown under the right input.
 export const FORM_TO_API = {
@@ -162,7 +168,7 @@ const LEGAL_KEYS = new Set([
   'pan_number', 'aadhaar_number', 'uan_number', 'esic_number', 'pf_member_id', 'driving_license_number',
   'passport_number', 'nominee_name', 'pension_scheme', 'family_details', 'service_book_number',
   'aadhaar_card', 'pan_card', 'driving_license', 'passport', 'resume', 'offer_letter', 'appointment_letter',
-  'educational_certificate', 'address_proof', 'passport_photo', 'e_signature', 'employer_signature',
+  'educational_certificate', 'address_proof', 'photo', 'e_signature', 'employer_signature',
 ]);
 const EDUCATION_KEYS = new Set(['qualification', 'institution', 'year_of_passing', 'education_score']);
 

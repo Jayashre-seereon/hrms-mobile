@@ -3,7 +3,6 @@
  * route guard, then the same "who sees this record / who may act" rule as the web dialog it replaces.
  */
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { can } from '@/web/features/auth/data/auth-session';
 import { goBack, useBoard, useWorkspace } from './logic';
 import { Guard, Missing } from './parts';
 import { ProjectDetailScreen } from './ProjectDetail';
@@ -39,7 +38,15 @@ function ProjectDetail({ portal }) {
   const project = (portal === 'emp' ? ws.projects : ws.allProjects).find((p) => p.id === String(id));
   if (!project) return <Missing title="Project" text={`Project ${id} not found.`} />;
   return (
-    <ProjectDetailScreen key={project.id} portal={portal} project={project} canManage={ws.canManageProject(project)} />
+    <ProjectDetailScreen
+      key={project.id}
+      portal={portal}
+      project={project}
+      canManage={ws.canManageProject(project)}
+      canAddTask={ws.canCreateTask}
+      canDelete={ws.canDeleteProject}
+      canExport={ws.canExportProjects}
+    />
   );
 }
 
@@ -53,8 +60,8 @@ export function ProjectDetailRoute({ portal }) {
 
 function NewProject() {
   const router = useRouter();
-  const { canManage } = useWorkspace('org');
-  if (!canManage) return <Missing title="Create project" text="Your role cannot create projects." />;
+  const { canCreateProject } = useWorkspace('org');
+  if (!canCreateProject) return <Missing title="Create project" text="Your role cannot create projects." />;
   return (
     <ProjectCreateScreen
       onDone={(id) => (id ? router.replace(`/admin/projects/${id}`) : goBack(router, '/admin/projects'))}
@@ -93,7 +100,7 @@ function NewProjectTask() {
   const router = useRouter();
   const ws = useWorkspace('org');
   const id = projectId ? String(projectId) : null;
-  if (!ws.canManage) return <Missing title="Create task" text="Your role cannot create tasks here." />;
+  if (!ws.canCreateTask) return <Missing title="Create task" text="Your role cannot create tasks here." />;
   if (id && !ws.allProjects.some((p) => p.id === id))
     return <Missing title="Create task" text={`Project ${id} not found.`} />;
   // Opened from a project (or with one filtered) the task is locked to that project.
@@ -133,11 +140,9 @@ function ProjectTask({ portal }) {
     <TaskDetailScreen
       key={task.id}
       task={task}
-      mode={ws.scopeEmployeeId || !ws.canManage ? 'self' : 'manage'}
+      mode={ws.scopeEmployeeId || !ws.canEditTask ? 'self' : 'manage'}
       onEdit={
-        ws.canManage && !ws.scopeEmployeeId
-          ? () => router.push(`/admin/projects/task/${task.id}/edit`)
-          : undefined
+        ws.canEditTask && !ws.scopeEmployeeId ? () => router.push(`/admin/projects/task/${task.id}/edit`) : undefined
       }
     />
   );
@@ -157,7 +162,7 @@ function EditProjectTask() {
   const ws = useWorkspace('org');
   const task = ws.allTasks.find((t) => t.id === String(id));
   if (!task) return <Missing title="Edit task" text={`Task ${id} not found.`} />;
-  if (!ws.canManage) return <Missing title="Edit task" text="You cannot edit this task." />;
+  if (!ws.canEditTask) return <Missing title="Edit task" text="You cannot edit this task." />;
   return <TaskEditScreen key={task.id} task={task} onDone={() => goBack(router, '/admin/projects')} />;
 }
 
@@ -180,14 +185,8 @@ export function TaskBoardRoute({ portal }) {
 function NewTask() {
   const router = useRouter();
   const board = useBoard('org');
-  if (!board.canCreate || !can(board.me.role, 'task.assign'))
-    return <Missing title="Create task" text="Your role cannot create tasks." />;
-  return (
-    <TaskCreateScreen
-      restrictAssignees={board.restrictAssignees}
-      onDone={() => goBack(router, '/admin/tasks')}
-    />
-  );
+  if (!board.canCreate) return <Missing title="Create task" text="Your role cannot create tasks." />;
+  return <TaskCreateScreen restrictAssignees={board.restrictAssignees} onDone={() => goBack(router, '/admin/tasks')} />;
 }
 
 export function NewTaskRoute() {
@@ -203,7 +202,10 @@ function BoardTask({ portal }) {
   const board = useBoard(portal);
   const task = board.tasks.find((t) => t.id === String(id));
   if (!task) return <Missing title="Task" text={`Task ${id} not found.`} />;
-  return <TaskDetailScreen key={task.id} task={task} mode={board.scopeEmployeeId ? 'self' : 'manage'} />;
+  // Web TaskBoard: the detail opens in manage mode only with Edit on the tasks screen.
+  return (
+    <TaskDetailScreen key={task.id} task={task} mode={board.scopeEmployeeId || !board.canEdit ? 'self' : 'manage'} />
+  );
 }
 
 export function BoardTaskRoute({ portal }) {

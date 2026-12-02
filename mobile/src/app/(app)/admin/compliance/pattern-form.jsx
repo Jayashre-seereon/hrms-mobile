@@ -4,10 +4,12 @@ import { useEffect, useRef, useState } from 'react';
 import { Switch, Text, View } from 'react-native';
 import { createPattern, getPattern, patchPattern } from '@/api/admin/compliance';
 import { Required } from '@/features/companies/form-parts';
+import { MasterScreenGate, masterScreen, useScreenGate } from '@/features/masters-web/access';
 import { errorMessage } from '@/lib/api';
 import { Button, Card, ErrorText, Field, Loading, Muted } from '@/ui/components';
 import { Header, Page } from '@/ui/kit';
 import { useColors } from '@/ui/theme';
+const SCREEN = masterScreen('attendance-patterns-overrides');
 // Web "New pattern" defaults.
 const EMPTY = { name: '', workingDays: '26', paidLeaveDays: '2', weeklyOffs: '4', lopEnabled: true, description: '' };
 const toForm = (p) => ({
@@ -25,10 +27,12 @@ export default function PatternFormScreen() {
   const qc = useQueryClient();
   const { id } = useLocalSearchParams();
   const editing = !!id;
+  // Web: New pattern needs Create, Edit needs Edit on Attendance Patterns & Overrides.
+  const allowed = useScreenGate(SCREEN).can(editing ? 'Edit' : 'Create');
   const item = useQuery({
     queryKey: ['admin', 'compliance', 'pattern', id],
     queryFn: () => getPattern(String(id)),
-    enabled: editing,
+    enabled: editing && allowed,
     refetchOnMount: 'always',
   });
   const [v, setV] = useState(editing ? null : EMPTY);
@@ -50,6 +54,18 @@ export default function PatternFormScreen() {
     onError: (err) => setError(errorMessage(err, 'Unable to save the attendance pattern.')),
   });
   const title = editing ? 'Edit attendance pattern' : 'New attendance pattern';
+  if (!allowed) {
+    return (
+      <MasterScreenGate screen={SCREEN} title={title}>
+        <Page>
+          <Header title={title} />
+          <Card>
+            <Muted>Your role does not have permission to {editing ? 'edit' : 'add'} attendance patterns.</Muted>
+          </Card>
+        </Page>
+      </MasterScreenGate>
+    );
+  }
   if (editing && !v) {
     return (
       <Page>

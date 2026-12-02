@@ -108,8 +108,14 @@ export function initialValues(employee, { sessionCompanyId, sessionBranchId } = 
 
 export const emptyPrevJob = () => ({ company: '', role: '', from: '', to: '', ctc: '', reason: '', documents: [], files: {} });
 
-/** RN FormData file part. */
-const filePart = (f) => ({ uri: f.uri, name: f.name || 'document', type: f.mimeType || f.type || 'application/octet-stream' });
+/**
+ * FormData file part: the File itself in a browser (the picker returns it; an object there would be sent as the text
+ * "[object Object]"), else the React Native { uri, name, type } part.
+ */
+const filePart = (f) =>
+  typeof Blob !== 'undefined' && f.file instanceof Blob
+    ? f.file
+    : { uri: f.uri, name: f.name || 'document', type: f.mimeType || f.type || 'application/octet-stream' };
 
 /**
  * Validates and builds the request. Returns { error, tab } on a validation problem, or
@@ -436,6 +442,9 @@ export function withWorkEmail(formData, workEmail) {
     const p = parts.find(([k]) => k === 'work_email');
     if (p) p[1] = workEmail;
     else formData.append('work_email', workEmail);
+  } else if (typeof formData?.set === 'function') {
+    // A browser FormData has no _parts.
+    formData.set('work_email', workEmail);
   }
   return formData;
 }

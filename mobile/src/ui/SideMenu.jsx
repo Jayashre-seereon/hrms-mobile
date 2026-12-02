@@ -156,6 +156,8 @@ export function SideMenu() {
                               }
                               style={({ pressed }) => [
                                 styles.item,
+                                // `sub`: another page of the module above (web "Assigned modules" indented link)
+                                i.sub ? { paddingLeft: 36 } : null,
                                 {
                                   backgroundColor: active || pressed ? c.sidebarAccent : 'transparent',
                                   borderLeftColor: active ? c.sidebarActive : 'transparent',

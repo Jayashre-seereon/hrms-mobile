@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { AttachmentChips } from '@/features/finance/Attachments';
-import { MastersGate } from '@/features/masters-web/access';
+import { MastersGate, masterScreen, useScreenGate } from '@/features/masters-web/access';
 import { HandbookPublishForm } from '@/features/masters-web/HandbookPublishForm';
 import { Panel, RecordSheet } from '@/features/masters-web/parts';
 import { BarList } from '@/ui/charts';
@@ -19,6 +19,7 @@ const statusBadge = (ack) => (
 /** Master Data → Employee Handbook: publish a version and track acknowledgements (web HandbookTab). */
 export default function HandbookPublishingScreen() {
   const orgId = useActiveOrgId();
+  const gate = useScreenGate(masterScreen('employee-handbook'));
   useDirectory();
   const employees = directoryEmployees().filter((e) => e.orgId === orgId && e.status === 'Active');
   const { versions, acks } = useHandbook();
@@ -48,7 +49,8 @@ export default function HandbookPublishingScreen() {
     <MastersGate section="handbook" title="Employee Handbook">
       <Page>
         <Header title="Employee Handbook" />
-        <HandbookPublishForm versions={versions} employees={employees} />
+        {/* Web HandbookTab in Master Data: publishing = Create, the register report = Export (no Print). */}
+        {gate.can('Create') ? <HandbookPublishForm versions={versions} employees={employees} /> : null}
         <Panel
           title="Acknowledgement"
           subtitle={current ? `v${current.version} · ${done} of ${employees.length} signed` : 'No version'}>
@@ -60,7 +62,7 @@ export default function HandbookPublishingScreen() {
           />
         </Panel>
         <Panel title="Acknowledgement register">
-          <Button title="Report" variant="outline" onPress={report} />
+          {gate.canPrint() ? <Button title="Report" variant="outline" onPress={report} /> : null}
         </Panel>
         <View style={{ gap: 12 }}>
           {status.map(({ e, a }) => (

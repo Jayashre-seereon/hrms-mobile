@@ -8,6 +8,7 @@ import {
   listAssetTypes,
   setAssetTypeActive,
 } from '@/features/masters-web/asset-types';
+import { MasterScreenGate, masterScreen, useScreenGate } from '@/features/masters-web/access';
 import { RecordSheet } from '@/features/masters-web/parts';
 import { errorMessage } from '@/lib/api';
 import { useAccess } from '@/lib/access';
@@ -55,9 +56,11 @@ const exportPdf = (rows) =>
 function AssetMaster() {
   const c = useColors();
   const qc = useQueryClient();
-  const { can } = useAccess();
-  const canEdit = can('assets.edit');
-  const canDelete = can('assets.delete');
+  // Web AssetMasterTab in Master Data: PDF = Print, Add = Create, Edit and the Active switch = Edit, Delete.
+  const gate = useScreenGate(masterScreen('asset-master'));
+  const canCreate = gate.can('Create');
+  const canEdit = gate.can('Edit');
+  const canDelete = gate.can('Delete');
   const assets = useAssets();
   const q = useQuery({ queryKey: KEY, queryFn: listAssetTypes });
   // Falls back to the built-in list.
@@ -97,7 +100,7 @@ function AssetMaster() {
 
   return (
     <View style={{ flex: 1 }}>
-      <Page fab={canEdit} onRefresh={() => q.refetch()} refreshing={q.isRefetching}>
+      <Page fab={canCreate} onRefresh={() => q.refetch()} refreshing={q.isRefetching}>
         <Header title="Asset Master" />
         <ListToolbar
           icon="cube-outline"
@@ -108,14 +111,16 @@ function AssetMaster() {
           search={search}
           onSearch={setSearch}
           placeholder="Search asset types">
-          <Button
-            size="sm"
-            icon="download-outline"
-            title="Export PDF"
-            variant="outline"
-            disabled={!rows.length}
-            onPress={() => exportPdf(rows)}
-          />
+          {gate.canPrint() ? (
+            <Button
+              size="sm"
+              icon="download-outline"
+              title="Export PDF"
+              variant="outline"
+              disabled={!rows.length}
+              onPress={() => exportPdf(rows)}
+            />
+          ) : null}
         </ListToolbar>
         {q.isLoading ? <Loading /> : null}
         {q.error ? <ErrorText>{errorMessage(q.error, 'Unable to load asset types.')}</ErrorText> : null}
@@ -148,19 +153,16 @@ function AssetMaster() {
                 deleting={remove.isPending && remove.variables === r.id}
                 deleteDisabled={inUse}
                 left={
-                  canEdit ? (
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                      <Switch
-                        value={r.active}
-                        disabled={toggle.isPending}
-                        onValueChange={(active) => toggle.mutate({ id: r.id, active })}
-                        accessibilityLabel={`Active ${r.name}`}
-                      />
-                      <Muted>Active</Muted>
-                    </View>
-                  ) : (
-                    <Muted>{r.active ? 'Active' : 'Inactive'}</Muted>
-                  )
+                  // Web: the switch stays visible, disabled without Edit.
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    <Switch
+                      value={r.active}
+                      disabled={toggle.isPending || !canEdit}
+                      onValueChange={(active) => toggle.mutate({ id: r.id, active })}
+                      accessibilityLabel={`Active ${r.name}`}
+                    />
+                    <Muted>Active</Muted>
+                  </View>
                 }
               />
               {canDelete && inUse ? (
@@ -226,7 +228,7 @@ function AssetMaster() {
           />
         ) : null}
       </Page>
-      {canEdit ? <Fab label="Add asset type" onPress={() => setEdit('new')} /> : null}
+      {canCreate ? <Fab label="Add asset type" onPress={() => setEdit('new')} /> : null}
     </View>
   );
 }
@@ -234,12 +236,17 @@ function AssetMaster() {
 /** Master Data → Asset master (web AssetMasterTab); takes over from the generic master list for asset types. */
 export default function AssetMasterScreen() {
   const { hasModule, isOrgMode } = useAccess();
-  if (!isOrgMode && hasModule('assets')) return <AssetMaster />;
   return (
-    <Page>
-      <Header title="Asset Master" />
-      <CompanyScopeNotice />
-      {isOrgMode ? null : <Muted>The assets module is not enabled for this company.</Muted>}
-    </Page>
+    <MasterScreenGate screen={masterScreen('asset-master')} title="Asset Master">
+      {!isOrgMode && hasModule('assets') ? (
+        <AssetMaster />
+      ) : (
+        <Page>
+          <Header title="Asset Master" />
+          <CompanyScopeNotice />
+          {isOrgMode ? null : <Muted>The assets module is not enabled for this company.</Muted>}
+        </Page>
+      )}
+    </MasterScreenGate>
   );
 }

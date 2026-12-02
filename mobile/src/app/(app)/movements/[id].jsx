@@ -20,6 +20,7 @@ import {
 import { promotionLetterHtml } from '@/features/movements/promotion-letter';
 import { errorMessage } from '@/lib/api';
 import { printDocument } from '@/lib/export';
+import { PROMOTIONS } from '@/features/employees/screens';
 import { useAccess } from '@/lib/access';
 import { Button, Card, ErrorText, Field, Loading, Muted, Row } from '@/ui/components';
 import { fmtDate } from '@/ui/format';
@@ -46,9 +47,11 @@ export default function PromotionDetailScreen() {
   const router = useRouter();
   const qc = useQueryClient();
   const { id } = useLocalSearchParams();
-  const { isAdmin, can } = useAccess();
-  const canEdit = isAdmin || can('employee.edit');
-  const list = useQuery({ queryKey: ['promotions', 'org'], queryFn: () => listPromotions() });
+  const { canScreen } = useAccess();
+  // Web PromotionDetails: edit / reissue, cancel, resend letter and reply-and-resolve need Edit on Promotions.
+  const canView = canScreen(PROMOTIONS, 'View');
+  const canEdit = canScreen(PROMOTIONS, 'Edit');
+  const list = useQuery({ queryKey: ['promotions', 'org'], queryFn: () => listPromotions(), enabled: canView });
   const p = (list.data ?? []).find((r) => String(r.id) === String(id));
   const employee = useQuery({
     queryKey: ['employee', 'promotion-detail', p?.employee_id],
@@ -142,6 +145,13 @@ export default function PromotionDetailScreen() {
       <Text style={{ color: c.primary }}>📎 {file.name}</Text>
     </Pressable>
   );
+  if (!canView)
+    return (
+      <View style={{ flex: 1 }}>
+        <Header title="Promotion" />
+        <Muted style={{ padding: 16 }}>You do not have access to promotions.</Muted>
+      </View>
+    );
   if (list.isLoading)
     return (
       <View style={{ flex: 1 }}>

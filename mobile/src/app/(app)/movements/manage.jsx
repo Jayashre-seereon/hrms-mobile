@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
 import { getEmployees } from '@/api/admin/employees';
 import { employeeName, listPromotions, money, PROMOTION_STATUSES } from '@/api/movements';
+import { PROMOTIONS } from '@/features/employees/screens';
 import { useAccess } from '@/lib/access';
 import { CompanyScopeNotice } from '@/lib/CompanyScopeNotice';
 import { Card, Field, Muted } from '@/ui/components';
@@ -15,14 +16,17 @@ const pretty = (s) => String(s ?? '').replace(/_/g, ' ');
 export default function ManagePromotionsScreen() {
   const c = useColors();
   const router = useRouter();
-  const { isAdmin, can } = useAccess();
-  const canEdit = isAdmin || can('employee.edit');
+  const { canScreen } = useAccess();
+  // Web PromotionsTab: the tab needs View, "New promotion" needs Create.
+  const canView = canScreen(PROMOTIONS, 'View');
+  const canCreate = canScreen(PROMOTIONS, 'Create');
   const [status, setStatus] = useState('all');
   const [search, setSearch] = useState('');
-  const promotions = useQuery({ queryKey: ['promotions', 'org'], queryFn: () => listPromotions() });
+  const promotions = useQuery({ queryKey: ['promotions', 'org'], queryFn: () => listPromotions(), enabled: canView });
   const employees = useQuery({
     queryKey: ['admin', 'employees', 'promotion-picker'],
     queryFn: () => getEmployees({ limit: 100 }),
+    enabled: canView,
   });
   const byId = useMemo(
     () => new Map((employees.data?.items ?? []).map((e) => [String(e.id), e])),
@@ -44,6 +48,13 @@ export default function ManagePromotionsScreen() {
     ['Queries', rows.filter((r) => r.status === 'QUERY_RAISED').length],
     ['Effective', rows.filter((r) => r.status === 'EFFECTIVE').length],
   ];
+  if (!canView)
+    return (
+      <View style={{ flex: 1 }}>
+        <Header title="Promotions" />
+        <Muted style={{ padding: 16 }}>You do not have access to promotions.</Muted>
+      </View>
+    );
   return (
     <View style={{ flex: 1 }}>
       <Header title="Promotions" />
@@ -90,7 +101,7 @@ export default function ManagePromotionsScreen() {
           );
         }}
       />
-      {canEdit ? <Fab onPress={() => router.push('/movements/issue')} /> : null}
+      {canCreate ? <Fab onPress={() => router.push('/movements/issue')} /> : null}
     </View>
   );
 }

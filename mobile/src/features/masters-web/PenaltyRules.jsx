@@ -6,12 +6,15 @@ import { Badge, ItemCard, Select } from '@/ui/kit';
 import { Sheet } from '@/ui/Sheet';
 import { overtimeRuleStore, penaltyRuleStore } from '@/web/features/attendance/data/attendance-data';
 import { OFFICES } from '@/web/features/employees/data/hr-data';
+import { masterScreen, useScreenGate } from './access';
 import { optionsOf, Panel, RecordSheet, SwitchRow } from './parts';
 
 const TRIGGERS = ['Short Hours', 'Late Arrival', 'Half Day', 'Absent', 'Early Exit'];
 const DEDUCTIONS = ['Fixed Amount', '% of Daily Wage', 'Leave Deduction'];
 const REWARDS = ['Multiplier of Hourly Rate', 'Fixed Amount / hr', 'Comp Off'];
 
+/** Web PenaltyConfigTab: new rules = Create; Save Policy and the Active switches = Edit (disabled, not hidden). */
+export const usePenaltyGate = () => useScreenGate(masterScreen('penalty-overtime-rules'));
 const nextSerial = (ids) => ids.reduce((m, id) => Math.max(m, Number(id.replace(/\D/g, '')) || 0), 0) + 1;
 const activeBadge = (active) => <Badge label={active ? 'Active' : 'Inactive'} tone={active ? 'success' : 'muted'} />;
 const setActive = (store, id, active) => store.set((p) => p.map((x) => (x.id === id ? { ...x, active } : x)));
@@ -172,6 +175,7 @@ function NewOvertimeRule({ onClose }) {
 }
 
 export function PenaltyRules() {
+  const gate = usePenaltyGate();
   const rules = penaltyRuleStore.use();
   const [adding, setAdding] = useState(false);
   const [detailId, setDetailId] = useState(null);
@@ -179,7 +183,7 @@ export function PenaltyRules() {
   return (
     <>
       <Panel title="Penalty Configuration" subtitle="Deductions applied when work hours or timings are not met.">
-        <Button title="New Penalty Rule" onPress={() => setAdding(true)} />
+        {gate.can('Create') ? <Button title="New Penalty Rule" onPress={() => setAdding(true)} /> : null}
       </Panel>
       {rules.map((r) => (
         <ItemCard
@@ -193,7 +197,12 @@ export function PenaltyRules() {
             `Grace: ${r.graceCount} · Applies to: ${r.appliesTo}`,
           ]}
           onPress={() => setDetailId(r.id)}>
-          <SwitchRow label="Active" value={r.active} onChange={(v) => setActive(penaltyRuleStore, r.id, v)} />
+          <SwitchRow
+            label="Active"
+            value={r.active}
+            disabled={!gate.can('Edit')}
+            onChange={(v) => setActive(penaltyRuleStore, r.id, v)}
+          />
         </ItemCard>
       ))}
       {adding ? <NewPenaltyRule onClose={() => setAdding(false)} /> : null}
@@ -237,6 +246,7 @@ export function PenaltyRules() {
 }
 
 export function OvertimeRules() {
+  const gate = usePenaltyGate();
   const rules = overtimeRuleStore.use();
   const [adding, setAdding] = useState(false);
   const [detailId, setDetailId] = useState(null);
@@ -244,7 +254,7 @@ export function OvertimeRules() {
   return (
     <>
       <Panel title="Overtime Rewards" subtitle="How extra hours are compensated back to employees.">
-        <Button title="New Overtime Rule" onPress={() => setAdding(true)} />
+        {gate.can('Create') ? <Button title="New Overtime Rule" onPress={() => setAdding(true)} /> : null}
       </Panel>
       {rules.map((r) => (
         <ItemCard
@@ -258,7 +268,12 @@ export function OvertimeRules() {
             `Approval: ${r.requiresApproval ? 'Required' : 'Automatic'} · Monthly cap: ${r.monthlyCap}`,
           ]}
           onPress={() => setDetailId(r.id)}>
-          <SwitchRow label="Active" value={r.active} onChange={(v) => setActive(overtimeRuleStore, r.id, v)} />
+          <SwitchRow
+            label="Active"
+            value={r.active}
+            disabled={!gate.can('Edit')}
+            onChange={(v) => setActive(overtimeRuleStore, r.id, v)}
+          />
         </ItemCard>
       ))}
       {adding ? <NewOvertimeRule onClose={() => setAdding(false)} /> : null}

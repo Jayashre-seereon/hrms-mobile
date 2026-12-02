@@ -1,7 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Alert, Text, View } from 'react-native';
-import { deleteRole, getRole, listRoleAssignments, setRoleStatus } from '@/api/admin/roles';
+import { getRole, listRoleAssignments, setRoleStatus } from '@/api/admin/roles';
+import { actorName, deleteAndArchiveRole } from '@/features/roles/archive';
+import { grantedActions, screenInfo } from '@/features/roles/rbac-modules';
 import { errorMessage } from '@/lib/api';
 import { useAccess } from '@/lib/access';
 import { Button, Card, ErrorText, Loading, Muted } from '@/ui/components';
@@ -14,7 +16,7 @@ export default function RoleDetailScreen() {
   const { id } = useLocalSearchParams();
   const router = useRouter();
   const qc = useQueryClient();
-  const { isAdmin } = useAccess();
+  const { isAdmin, me } = useAccess();
   const role = useQuery({ queryKey: ['admin', 'role', id], queryFn: () => getRole(String(id)), enabled: !!id });
   const assignments = useQuery({ queryKey: ['admin', 'role-assignments'], queryFn: () => listRoleAssignments() });
   const r = role.data ?? {};
@@ -35,10 +37,12 @@ export default function RoleDetailScreen() {
     },
     onError: (err) => Alert.alert('Role', errorMessage(err, 'Could not change the status.')),
   });
+  // Deleting archives the role (Roles & permissions → Archived roles can restore it), as on the web.
   const remove = useMutation({
-    mutationFn: () => deleteRole(String(id)),
+    mutationFn: () => deleteAndArchiveRole(r, actorName(me)),
     onSuccess: () => {
       refresh();
+      Alert.alert('Role', `Role "${r.name}" deleted. It is kept in Archived roles.`);
       router.back();
     },
     onError: (err) => Alert.alert('Role', errorMessage(err, 'Could not delete the role.')),
@@ -46,7 +50,7 @@ export default function RoleDetailScreen() {
   const confirmDelete = () => {
     if (users.length)
       return Alert.alert('Role', `This role is held by ${users.length} user(s). Reassign them first.`);
-    Alert.alert('Delete role', `Delete "${r.name}"? This cannot be undone.`, [
+    Alert.alert('Delete role', `Delete "${r.name}"? It moves to Archived roles, where it can be restored.`, [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Delete', style: 'destructive', onPress: () => remove.mutate() },
     ]);
@@ -109,25 +113,27 @@ export default function RoleDetailScreen() {
               <Muted style={{ paddingVertical: 10 }}>No permissions mapped.</Muted>
             ) : (
               Object.entries(perms).map(([screen, p]) => {
-                const actions = ['View', 'Edit', 'Delete'].filter((a) => p?.[a] || p?.[a.toLowerCase()]);
+                // Every granted action, whatever it is called (Create, Export, Approve, Bulk Upload…).
+                const actions = grantedActions(p);
+                const info = screenInfo(screen);
                 return (
                   <View
                     key={screen}
                     style={{
-                      flexDirection: 'row',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      gap: 8,
+                      gap: 6,
                       paddingVertical: 10,
                       borderBottomWidth: 0.5,
                       borderBottomColor: c.border,
                     }}>
-                    <Text style={{ color: c.text, flexShrink: 1 }}>{screen}</Text>
-                    <View style={{ flexDirection: 'row', gap: 4 }}>
+                    <View style={{ gap: 2 }}>
+                      <Text style={{ color: c.text }}>{info ? info.name : screen}</Text>
+                      <Muted style={{ fontSize: 12 }}>{info ? `${info.module} · ${screen}` : screen}</Muted>
+                    </View>
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4 }}>
                       {actions.length ? (
                         actions.map((a) => <Badge key={a} label={a} tone="primary" />)
                       ) : (
-                        <Muted>None</Muted>
+                        <Muted>No access</Muted>
                       )}
                     </View>
                   </View>

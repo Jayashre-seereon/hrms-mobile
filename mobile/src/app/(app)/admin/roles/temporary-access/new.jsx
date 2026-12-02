@@ -11,7 +11,7 @@ import { Pill } from '@/ui/dashboard';
 import { Badge, DateField, Header, ItemCard, Page, Select } from '@/ui/kit';
 import { useColors } from '@/ui/theme';
 import { can } from '@/web/features/auth/data/auth-session';
-import { PERMISSION_ACTIONS, RBAC_MODULES, screenId } from '@/web/features/auth/data/rbac';
+import { RBAC_MODULES, actionsForScreen, screenId } from '@/web/features/auth/data/rbac';
 import { tempGrantStore } from '@/web/features/auth/data/rbac-store';
 import { useOrgUsers } from '@/web/features/auth/data/user-store';
 import { ALL_MANAGED_BRANCHES } from '@/web/features/organization/data/branch-session';
@@ -46,7 +46,8 @@ function ModulePicker({ module: m, perms, onToggle }) {
                   <View key={id} style={{ gap: 6 }}>
                     <Muted>{sc.name}</Muted>
                     <Wrap gap={6}>
-                      {PERMISSION_ACTIONS.map((a) => {
+                      {/* each screen offers its own actions (web TemporaryAccessTab: actionsForScreen) */}
+                      {actionsForScreen(sc).map((a) => {
                         const on = (perms[id] ?? []).includes(a);
                         return <ChoiceChip key={a} label={a} on={on} onPress={() => onToggle(id, a, !on)} />;
                       })}
@@ -160,7 +161,8 @@ function Grant() {
         <>
           <Muted>{selected.length} screen(s) selected</Muted>
           {RBAC_MODULES.map((m) => (
-            <ModulePicker key={m.key} module={m} perms={perms} onToggle={togglePerm} />
+            // Two cards can share a module key (Payroll + Claims), so the name is part of the React key.
+            <ModulePicker key={`${m.key}::${m.name}`} module={m} perms={perms} onToggle={togglePerm} />
           ))}
         </>
       ) : null}

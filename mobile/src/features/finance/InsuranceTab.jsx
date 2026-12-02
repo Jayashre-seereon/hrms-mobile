@@ -4,7 +4,9 @@ import { Alert, View } from 'react-native';
 import { Button, Card, Field, Muted, Row } from '@/ui/components';
 import { Badge, ItemCard } from '@/ui/kit';
 import { Sheet } from '@/ui/Sheet';
-import { can, useCurrentUser } from '@/web/features/auth/data/auth-session';
+import { INSURANCE } from '@/features/employees/screens';
+import { useScreenAccess } from '@/lib/access';
+import { useCurrentUser } from '@/web/features/auth/data/auth-session';
 import { actInsuranceClaim, insuranceStore, useInsuranceClaims } from '@/web/features/finance/data/claims-data';
 import { exportReportPdf } from '@/web/lib/export-utils';
 import { inr } from '@/web/lib/store';
@@ -51,6 +53,10 @@ function exportPolicies(rows) {
 /** Employee insurance register + insurance claims (web employees/components/InsuranceTab.jsx). */
 export function InsuranceTab() {
   const router = useRouter();
+  // Web: Export PDF needs Export, Assign Insurance needs Create on the Insurance screen.
+  const access = useScreenAccess(INSURANCE);
+  const canExport = access.can('Export');
+  const canCreate = access.can('Create');
   const scopedIds = useScopedIds();
   const rows = insuranceStore.use().filter((r) => scopedIds.has(r.empId));
   return (
@@ -58,10 +64,14 @@ export function InsuranceTab() {
       <Panel
         title="Employee Insurance"
         subtitle="Employee, insurer and cover details — the monthly premium flows into payroll deductions">
-        <Buttons>
-          <Button title="Export PDF" variant="outline" onPress={() => exportPolicies(rows)} />
-          <Button title="Assign Insurance" onPress={() => router.push('/admin/claims/assign-insurance')} />
-        </Buttons>
+        {canExport || canCreate ? (
+          <Buttons>
+            {canExport ? <Button title="Export PDF" variant="outline" onPress={() => exportPolicies(rows)} /> : null}
+            {canCreate ? (
+              <Button title="Assign Insurance" onPress={() => router.push('/admin/claims/assign-insurance')} />
+            ) : null}
+          </Buttons>
+        ) : null}
       </Panel>
       {rows.map((r) => (
         <ItemCard
@@ -105,7 +115,11 @@ const PROMPTS = {
 function InsuranceClaims({ scopedIds }) {
   const me = useCurrentUser();
   const claims = useInsuranceClaims().filter((c) => scopedIds.has(c.empId));
-  const canAct = ['CFO', 'Admin', 'CHRO', 'SuperAdmin'].includes(me.role) || can(me.role, 'finance.manage');
+  const access = useScreenAccess(INSURANCE);
+  // Taking a claim up for review edits it; approve / reject / settle are decisions → Approve.
+  const canReview = access.can('Edit');
+  const canDecide = access.can('Approve');
+  const canAct = canReview || canDecide;
   const [prompt, setPrompt] = useState(null); // { action, claim }
   const [text, setText] = useState('');
   const act = (r) => Alert.alert('Insurance claim', r.message);
@@ -162,7 +176,7 @@ function InsuranceClaims({ scopedIds }) {
               ) : null
             ) : (
               <Buttons>
-                {c.status === 'Pending' ? (
+                {canReview && c.status === 'Pending' ? (
                   <Button
                     key="review"
                     title="Take up for review"
@@ -170,13 +184,13 @@ function InsuranceClaims({ scopedIds }) {
                     onPress={() => act(actInsuranceClaim(c.id, me.name, 'review', { byId: me.id }))}
                   />
                 ) : null}
-                {c.status === 'Pending' || c.status === 'Under Review' ? (
+                {canDecide && (c.status === 'Pending' || c.status === 'Under Review') ? (
                   <Button key="approve" title="Approve" onPress={() => ask('approve', c)} />
                 ) : null}
-                {c.status === 'Pending' || c.status === 'Under Review' ? (
+                {canDecide && (c.status === 'Pending' || c.status === 'Under Review') ? (
                   <Button key="reject" title="Reject" variant="outline" onPress={() => ask('reject', c)} />
                 ) : null}
-                {c.status === 'Approved' ? (
+                {canDecide && c.status === 'Approved' ? (
                   <Button key="settle" title="Settle" onPress={() => ask('settle', c)} />
                 ) : null}
               </Buttons>

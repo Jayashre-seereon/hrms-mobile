@@ -16,7 +16,12 @@ export const api = axios.create({
   timeout: API_TIMEOUT_MS,
   headers: { Accept: 'application/json' },
 });
-let handlers = { onSignedOut: () => {}, onPasswordChangeRequired: () => {}, onNeedCompany: () => {} };
+let handlers = {
+  onSignedOut: () => {},
+  onPasswordChangeRequired: () => {},
+  onNeedCompany: () => {},
+  onAccessChanged: () => {},
+};
 export function setApiHandlers(h) {
   handlers = h;
 }
@@ -41,8 +46,11 @@ async function refreshAccessToken() {
   );
   if (!data?.access_token) throw new Error('Refresh response has no access token');
   await tokens.set(data);
+  // Like the web: roles may have changed since sign-in, so GET /me is read again.
+  handlers.onAccessChanged?.();
   return data.access_token;
 }
+const bearer = (header) => String(header ?? '').replace(/^Bearer\s+/i, '');
 export function errorDetail(error) {
   const detail = error?.response?.data?.detail;
   if (typeof detail === 'string') return detail;
@@ -80,6 +88,16 @@ api.interceptors.response.use(
       handlers.onPasswordChangeRequired();
       return Promise.reject(error);
     }
+    if (status === 403 && /module not enabled/i.test(detail)) {
+      error.userMessage = 'This module is not enabled for this company';
+      return Promise.reject(error);
+    }
+    // Web: role changes reach the user through /me, so a refused call re-reads it (not for /me itself).
+    if (status === 403 && /permission denied/i.test(detail)) {
+      error.userMessage = 'You do not have access to this';
+      if (!/\/me(?:\?|$)/.test(request?.url ?? '')) handlers.onAccessChanged?.();
+      return Promise.reject(error);
+    }
     // Super Admin acted on a company screen without a company: open the picker.
     if (status === 400 && /select a company/i.test(detail)) {
       error.userMessage = 'Select a company first';
@@ -90,6 +108,12 @@ api.interceptors.response.use(
       return Promise.reject(error);
     }
     request._retry = true;
+    // Another call already refreshed while this one was out: retry with the new token (web refreshSession).
+    const current = tokens.getAccess();
+    if (current && bearer(request.headers?.Authorization) && bearer(request.headers.Authorization) !== current) {
+      request.headers.Authorization = `Bearer ${current}`;
+      return api(request);
+    }
     try {
       refreshing ??= refreshAccessToken().finally(() => {
         refreshing = null;
@@ -98,8 +122,10 @@ api.interceptors.response.use(
       request.headers.Authorization = `Bearer ${newToken}`;
       return api(request);
     } catch (refreshError) {
-      handlers.onSignedOut();
-      return Promise.reject(refreshError);
+      // No answer (offline, server down): keep the session, as the web does; the screen shows its error.
+      // The server refusing the refresh token means the session has ended: sign in again.
+      if (refreshError?.response) handlers.onSignedOut();
+      return Promise.reject(refreshError?.response ? refreshError : error);
     }
   },
 );

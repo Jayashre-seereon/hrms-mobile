@@ -3,6 +3,7 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Alert, View } from 'react-native';
 import { deletePattern, getPattern, listPatterns } from '@/api/admin/compliance';
+import { MasterScreenGate, masterScreen, useScreenGate } from '@/features/masters-web/access';
 import { RecordSheet } from '@/features/masters-web/parts';
 import { usePatternUsage, useStoredPatterns } from '@/features/masters-web/patterns';
 import { errorMessage } from '@/lib/api';
@@ -11,8 +12,8 @@ import { ErrorText } from '@/ui/components';
 import { Badge, Fab, Header, ItemCard, QueryList } from '@/ui/kit';
 import { ListToolbar } from '@/ui/ListToolbar';
 import { RowActions } from '@/ui/RowActions';
-import { can, useCurrentUser } from '@/web/features/auth/data/auth-session';
 const KEY = ['admin', 'compliance', 'patterns'];
+const SCREEN = masterScreen('attendance-patterns-overrides');
 function PatternView({ pattern, editable, onClose, onEdit }) {
   // GET /{id}; the row is shown until (or unless) the server answers.
   const q = useQuery({
@@ -47,10 +48,21 @@ function PatternView({ pattern, editable, onClose, onEdit }) {
 }
 /** Attendance patterns (web PatternsTab): View / Edit / Delete on each row, + to create. */
 export default function PatternsScreen() {
+  return (
+    <MasterScreenGate screen={SCREEN} title="Attendance patterns">
+      <Patterns />
+    </MasterScreenGate>
+  );
+}
+
+function Patterns() {
   const router = useRouter();
   const qc = useQueryClient();
-  const me = useCurrentUser();
-  const editable = can(me.role, 'employee.manage');
+  // Web PatternsTab in Master Data: New pattern = Create, Edit, Delete on Attendance Patterns & Overrides.
+  const gate = useScreenGate(SCREEN);
+  const canCreate = gate.can('Create');
+  const editable = gate.can('Edit');
+  const canDelete = gate.can('Delete');
   const [view, setView] = useState(null);
   const [search, setSearch] = useState('');
   const q = useQuery({ queryKey: KEY, queryFn: listPatterns });
@@ -87,7 +99,7 @@ export default function PatternsScreen() {
     <View style={{ flex: 1 }}>
       <Header title="Attendance patterns" />
       <QueryList
-        fab={editable}
+        fab={canCreate}
         query={list}
         empty={term ? 'No matching attendance patterns found.' : 'No attendance patterns found.'}
         header={
@@ -115,13 +127,13 @@ export default function PatternsScreen() {
               name={p.name}
               onView={() => setView(p)}
               onEdit={editable ? () => edit(p.id) : undefined}
-              onDelete={editable ? () => confirmDelete(p) : undefined}
+              onDelete={canDelete ? () => confirmDelete(p) : undefined}
               deleting={remove.isPending && remove.variables === p.id}
             />
           </ItemCard>
         )}
       />
-      {editable ? <Fab label="New pattern" onPress={() => router.push('/admin/compliance/pattern-form')} /> : null}
+      {canCreate ? <Fab label="New pattern" onPress={() => router.push('/admin/compliance/pattern-form')} /> : null}
       {view ? (
         <PatternView
           pattern={view}

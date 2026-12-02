@@ -5,6 +5,8 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Text, View } from 'react-native';
 import { MASTER_IMPORTS } from '@/api/admin/master-imports';
+import { getMaster, pluralOf } from '@/features/masters/registry';
+import { useMasterActions } from '@/features/masters-web/access';
 import { errorMessage } from '@/lib/api';
 import { useScope } from '@/lib/access';
 import { CompanyScopeNotice } from '@/lib/CompanyScopeNotice';
@@ -124,6 +126,8 @@ export default function MasterImportScreen() {
   const { key } = useLocalSearchParams();
   const { needsCompany } = useScope();
   const cfg = MASTER_IMPORTS[String(key)];
+  const master = getMaster(String(key));
+  const actions = useMasterActions(master);
   const [checked, setChecked] = useState(null); // { asset, rows }
   const refresh = () => {
     (cfg.refresh ?? [['admin', 'master', String(key)], ['admin', 'master-options']]).forEach((queryKey) =>
@@ -160,6 +164,17 @@ export default function MasterImportScreen() {
     onSettled: refresh,
   });
   if (!cfg) return <Muted>Nothing to import here.</Muted>;
+  // Web: the Bulk Upload button needs the master screen's "Bulk Upload" action.
+  if (master && !actions.upload) {
+    return (
+      <Page>
+        <Header title={cfg.title} />
+        <Card>
+          <Muted>Your role does not have permission to bulk upload {pluralOf(master)}.</Muted>
+        </Card>
+      </Page>
+    );
+  }
   const template = () =>
     saveXlsx([cfg.headers, ...(cfg.examples ?? [])], cfg.sheet, cfg.file).catch((e) =>
       Alert.alert('Template', errorMessage(e, 'Could not save the template.')),

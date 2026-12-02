@@ -14,8 +14,8 @@ import {
 import { personName } from '@/api/admin/common';
 import { loadNameOptions } from '@/api/admin/masters';
 import { listBranches } from '@/api/admin/masters-extra';
-import { useOrgPage, WORK_ORDER_ROLES } from '@/features/ops/access';
-import { errorMessage } from '@/lib/api';
+import { PunchTotals } from '@/features/self/AttendanceExtras';
+import { errorDetail, errorMessage } from '@/lib/api';
 import { useAccess, useScope } from '@/lib/access';
 import { Card, ErrorText, Field, Loading, Muted } from '@/ui/components';
 import { fmtTime } from '@/ui/format';
@@ -43,6 +43,59 @@ const VIEWS = [
   { value: 'weekly', label: 'Weekly' },
   { value: 'monthly', label: 'Monthly' },
 ];
+
+/**
+ * Every section of the page is one screen of the "attendance" module on the role permission screen (web AttendanceView
+ * ATTENDANCE_TABS); it is shown when the login grants View on it (admin roles always).
+ */
+const SCREEN = {
+  log: 'attendance.daily.attendance-log',
+  report: 'attendance.daily.attendance-report',
+  hours: 'attendance.daily.work-hours-overtime',
+  wages: 'attendance.daily.daily-wages',
+  lock: 'attendance.daily.attendance-payroll-lock',
+  workOrders: 'attendance.daily.attendance-work-orders',
+};
+
+/**
+ * The register answered 403: the role is granted the Attendance screen but the server serves it only its own records
+ * (typically a self-service grant). Web EmployeeAttendanceTab -> MyAttendanceView instead of a dead end.
+ */
+function OwnAttendance({ detail }) {
+  const router = useRouter();
+  const now = new Date();
+  return (
+    <>
+      <Card>
+        <Muted>
+          Showing your own attendance. The organisation-wide register is not available for your role
+          {detail ? ` (${detail})` : ''}.
+        </Muted>
+      </Card>
+      <PunchTotals month={now.getMonth() + 1} year={now.getFullYear()} />
+      <Card style={{ paddingVertical: 4 }}>
+        <MenuRow
+          icon="finger-print-outline"
+          label="My attendance"
+          hint="Punch in / out and this month's punches"
+          onPress={() => router.push('/attendance')}
+        />
+        <MenuRow
+          icon="calendar-outline"
+          label="Attendance history"
+          hint="Day, week and month register"
+          onPress={() => router.push('/attendance/history')}
+        />
+        <MenuRow
+          icon="list-outline"
+          label="My punches"
+          hint="Punch log and export"
+          onPress={() => router.push('/attendance/punches')}
+        />
+      </Card>
+    </>
+  );
+}
 
 function Stat({ label, value }) {
   const c = useColors();
@@ -85,11 +138,13 @@ function StatusStrip({ days }) {
 /** Admin attendance for every employee in scope (web: EmployeeAttendanceTab — daily / weekly / monthly). */
 export default function AdminAttendanceScreen() {
   const router = useRouter();
-  const { can, role } = useAccess();
+  const { canScreen } = useAccess();
   const { companyId } = useScope();
-  // Web tabs "Daily Wages" and "Work Orders" (work orders carry billing data: fewer roles).
-  const webPage = useOrgPage('/org/attendance', 'attendance');
-  const canWorkOrders = webPage.allowed && WORK_ORDER_ROLES.includes(webPage.user.role);
+  const sees = (key) => canScreen(SCREEN[key], 'View');
+  const canLog = sees('log');
+  const anySection = Object.keys(SCREEN).some(sees);
+  // Web: punch corrections on the register are an Edit grant on the Attendance screen.
+  const canCorrect = canLog && canScreen(SCREEN.log, 'Edit');
   const [view, setView] = useState('daily');
   const [date, setDate] = useState(toISODate(new Date()));
   const [[start, end], setRange] = useState(thisWeek);
@@ -102,10 +157,12 @@ export default function AdminAttendanceScreen() {
   const branches = useQuery({
     queryKey: ['admin', 'attendance', 'branches', companyId ?? ''],
     queryFn: () => listBranches(companyId || null),
+    enabled: canLog,
   });
   const designations = useQuery({
     queryKey: ['admin', 'attendance', 'designations', companyId ?? ''],
     queryFn: () => loadNameOptions('/super-admin/designations'),
+    enabled: canLog,
   });
 
   const rangeDays = daysBetween(start, end);
@@ -123,7 +180,8 @@ export default function AdminAttendanceScreen() {
 
   const list = useQuery({
     queryKey: ['admin', 'attendance', view, periodParams, filters],
-    enabled: !rangeError,
+    enabled: canLog && !rangeError,
+    retry: (count, err) => err?.response?.status !== 403 && count < 2,
     queryFn: () => {
       const call =
         view === 'daily' ? getDailyAttendance : view === 'weekly' ? getWeeklyAttendance : getMonthlyAttendance;
@@ -132,7 +190,8 @@ export default function AdminAttendanceScreen() {
   });
   const summary = useQuery({
     queryKey: ['admin', 'attendance', 'summary', view, periodParams, branchId, designation],
-    enabled: !rangeError,
+    enabled: canLog && !rangeError,
+    retry: (count, err) => err?.response?.status !== 403 && count < 2,
     queryFn: () => getAttendanceSummary({ view, ...periodParams, branch_id: branchId, designation }),
   });
 
@@ -169,16 +228,30 @@ export default function AdminAttendanceScreen() {
     router.push({ pathname: '/admin/attendance-employee/[id]', params: { id: String(id), ...q } });
   };
 
-  const canLock = can('attendance.lock') || role.includes('HR');
+  // The register refused with 403 (not "module not enabled"): show the user's own attendance instead (web).
+  const refusal = [list.error, summary.error].find((e) => e?.response?.status === 403);
+  const refusalDetail = errorDetail(refusal);
+  const forbidden = Boolean(refusal) && !/module not enabled/i.test(refusalDetail);
   const branchOptions = [
     { value: '', label: 'All branches' },
     ...(branches.data ?? []).map((b) => ({ value: b.id, label: b.name || b.code || 'Branch' })),
   ];
   const designationOptions = [{ value: '', label: 'All designations' }, ...(designations.data ?? [])];
 
+  if (!anySection)
+    return (
+      <Page>
+        <Header title="Employee attendance" />
+        <Card>
+          <Muted>You do not have access to any Attendance screen. Ask your administrator for permission.</Muted>
+        </Card>
+      </Page>
+    );
+
   return (
     <Page
       onRefresh={() => {
+        if (!canLog) return;
         list.refetch();
         summary.refetch();
       }}
@@ -187,13 +260,23 @@ export default function AdminAttendanceScreen() {
       <CompanyScopeNotice />
 
       <Card style={{ paddingVertical: 4 }}>
-        <MenuRow
-          icon="bar-chart-outline"
-          label="Attendance report"
-          hint="Monthly report, work hours & overtime"
-          onPress={() => router.push('/admin/attendance-reports')}
-        />
-        {canLock ? (
+        {sees('report') ? (
+          <MenuRow
+            icon="bar-chart-outline"
+            label="Attendance report"
+            hint="Monthly attendance per employee"
+            onPress={() => router.push({ pathname: '/admin/attendance-reports', params: { tab: 'report' } })}
+          />
+        ) : null}
+        {sees('hours') ? (
+          <MenuRow
+            icon="timer-outline"
+            label="Work hours & overtime"
+            hint="Worked, overtime and short hours"
+            onPress={() => router.push({ pathname: '/admin/attendance-reports', params: { tab: 'hours' } })}
+          />
+        ) : null}
+        {sees('lock') ? (
           <MenuRow
             icon="lock-closed-outline"
             label="Payroll attendance lock"
@@ -201,7 +284,7 @@ export default function AdminAttendanceScreen() {
             onPress={() => router.push('/admin/attendance-locks')}
           />
         ) : null}
-        {webPage.allowed ? (
+        {sees('wages') ? (
           <MenuRow
             icon="construct-outline"
             label="Daily Wages"
@@ -209,12 +292,20 @@ export default function AdminAttendanceScreen() {
             onPress={() => router.push('/admin/daily-wages')}
           />
         ) : null}
-        {canWorkOrders ? (
+        {sees('workOrders') ? (
           <MenuRow
             icon="briefcase-outline"
             label="Work Orders"
             hint="Client sites, shifts and deployment"
             onPress={() => router.push('/admin/work-orders')}
+          />
+        ) : null}
+        {canCorrect ? (
+          <MenuRow
+            icon="create-outline"
+            label="Punch corrections"
+            hint="Missed punch-outs and manual punches"
+            onPress={() => router.push('/attendance/corrections')}
           />
         ) : null}
         <MenuRow
@@ -231,117 +322,123 @@ export default function AdminAttendanceScreen() {
         />
       </Card>
 
-      <Segments value={view} options={VIEWS} onChange={setView} />
-
-      {view === 'daily' ? <DateField label="Date" value={date} onChange={setDate} /> : null}
-      {view === 'weekly' ? (
-        <View style={{ flexDirection: 'row', gap: 12 }}>
-          <View style={{ flex: 1 }}>
-            <DateField label="From" value={start} onChange={(v) => setRange([v, end])} error={rangeError || undefined} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <DateField label="To" value={end} onChange={(v) => setRange([start, v])} />
-          </View>
-        </View>
-      ) : null}
-      {view === 'monthly' ? (
-        <Select label="Month" value={period} options={recentPeriods()} onChange={setPeriod} />
-      ) : null}
-
-      <View style={{ flexDirection: 'row', gap: 12 }}>
-        <View style={{ flex: 1 }}>
-          <Select label="Status" value={status} options={STATUS_OPTIONS} onChange={setStatus} />
-        </View>
-        <View style={{ flex: 1 }}>
-          <Select label="Branch" value={branchId} options={branchOptions} onChange={setBranchId} />
-        </View>
-      </View>
-      <Select label="Designation" value={designation} options={designationOptions} onChange={setDesignation} />
-
-      <Card>
-        {rangeError ? (
-          <ErrorText>{rangeError}</ErrorText>
-        ) : summary.isLoading ? (
-          <Loading />
-        ) : summary.error ? (
-          <ErrorText>{errorMessage(summary.error, 'Could not load the summary.')}</ErrorText>
-        ) : view === 'daily' ? (
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 12 }}>
-            <Stat label="Employees" value={s.total_employees} />
-            <Stat label="Present" value={s.present} />
-            <Stat label="Absent" value={s.absent} />
-            <Stat label="On leave" value={s.leave} />
-            <Stat label="Week off" value={s.week_off} />
-            <Stat label="Holiday" value={s.holiday} />
-            <Stat label="Attendance" value={pct(s.attendance_percentage)} />
-          </View>
-        ) : (
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 12 }}>
-            <Stat label="Employees" value={s.total_employees} />
-            <Stat label="Present days" value={s.present} />
-            <Stat label="Absent days" value={s.absent} />
-            <Stat label="Week-off days" value={dateTotals.WO} />
-            <Stat label="Leave days" value={dateTotals.L} />
-            <Stat label="Holiday days" value={dateTotals.H} />
-            <Stat label="Attendance" value={pct(s.attendance_percentage)} />
-          </View>
-        )}
-      </Card>
-
-      {Array.isArray(s.branch_wise) && s.branch_wise.length > 1 ? (
-        <Card style={{ gap: 4 }}>
-          {s.branch_wise.map((b) => (
-            <Muted key={String(b.branch_id ?? b.branch_name)}>
-              {b.branch_name} · {b.present}P / {b.absent}A · {pct(b.attendance_percentage)}
-            </Muted>
-          ))}
-        </Card>
-      ) : null}
-
-      <Field
-        label="Search"
-        value={search}
-        onChangeText={setSearch}
-        placeholder="Name or employee ID"
-        autoCapitalize="none"
-      />
-
-      {rangeError ? null : list.isLoading ? (
-        <Loading />
-      ) : list.error ? (
-        <ErrorText>{errorMessage(list.error, 'Could not load attendance.')}</ErrorText>
-      ) : rows.length === 0 ? (
-        <Muted>No employees in this scope.</Muted>
-      ) : view === 'daily' ? (
-        rows.map((e, i) => (
-          <ItemCard
-            key={String(e.employee_id ?? e.id ?? i)}
-            title={personName(e) || 'Employee'}
-            onPress={() => openEmployee(e)}
-            badge={
-              <Badge
-                label={ATTENDANCE_STATUS[e.attendance_status] ?? e.attendance_status ?? 'Not marked'}
-                tone={toneOf(e.attendance_status)}
-              />
-            }
-            lines={[
-              e.shift_name ? `Shift: ${e.shift_name}` : null,
-              `In ${fmtTime(e.punch_in)} · Out ${fmtTime(e.punch_out)} · ${hours(e.working_hours)}`,
-            ]}
-          />
-        ))
+      {!canLog ? null : forbidden ? (
+        <OwnAttendance detail={refusalDetail} />
       ) : (
-        rows.map((e, i) => (
-          <ItemCard
-            key={String(e.employee_id ?? e.id ?? i)}
-            title={personName(e) || 'Employee'}
-            onPress={() => openEmployee(e)}
-            lines={[
-              `P ${e.summary?.present ?? 0} · A ${e.summary?.absent ?? 0} · L ${e.summary?.leave ?? 0} · ${hours(e.summary?.total_working_hours)}`,
-            ]}>
-            <StatusStrip days={e.attendance} />
-          </ItemCard>
-        ))
+        <>
+          <Segments value={view} options={VIEWS} onChange={setView} />
+
+          {view === 'daily' ? <DateField label="Date" value={date} onChange={setDate} /> : null}
+          {view === 'weekly' ? (
+            <View style={{ flexDirection: 'row', gap: 12 }}>
+              <View style={{ flex: 1 }}>
+                <DateField label="From" value={start} onChange={(v) => setRange([v, end])} error={rangeError || undefined} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <DateField label="To" value={end} onChange={(v) => setRange([start, v])} />
+              </View>
+            </View>
+          ) : null}
+          {view === 'monthly' ? (
+            <Select label="Month" value={period} options={recentPeriods()} onChange={setPeriod} />
+          ) : null}
+
+          <View style={{ flexDirection: 'row', gap: 12 }}>
+            <View style={{ flex: 1 }}>
+              <Select label="Status" value={status} options={STATUS_OPTIONS} onChange={setStatus} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Select label="Branch" value={branchId} options={branchOptions} onChange={setBranchId} />
+            </View>
+          </View>
+          <Select label="Designation" value={designation} options={designationOptions} onChange={setDesignation} />
+
+          <Card>
+            {rangeError ? (
+              <ErrorText>{rangeError}</ErrorText>
+            ) : summary.isLoading ? (
+              <Loading />
+            ) : summary.error ? (
+              <ErrorText>{errorMessage(summary.error, 'Could not load the summary.')}</ErrorText>
+            ) : view === 'daily' ? (
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 12 }}>
+                <Stat label="Employees" value={s.total_employees} />
+                <Stat label="Present" value={s.present} />
+                <Stat label="Absent" value={s.absent} />
+                <Stat label="On leave" value={s.leave} />
+                <Stat label="Week off" value={s.week_off} />
+                <Stat label="Holiday" value={s.holiday} />
+                <Stat label="Attendance" value={pct(s.attendance_percentage)} />
+              </View>
+            ) : (
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 12 }}>
+                <Stat label="Employees" value={s.total_employees} />
+                <Stat label="Present days" value={s.present} />
+                <Stat label="Absent days" value={s.absent} />
+                <Stat label="Week-off days" value={dateTotals.WO} />
+                <Stat label="Leave days" value={dateTotals.L} />
+                <Stat label="Holiday days" value={dateTotals.H} />
+                <Stat label="Attendance" value={pct(s.attendance_percentage)} />
+              </View>
+            )}
+          </Card>
+
+          {Array.isArray(s.branch_wise) && s.branch_wise.length > 1 ? (
+            <Card style={{ gap: 4 }}>
+              {s.branch_wise.map((b) => (
+                <Muted key={String(b.branch_id ?? b.branch_name)}>
+                  {b.branch_name} · {b.present}P / {b.absent}A · {pct(b.attendance_percentage)}
+                </Muted>
+              ))}
+            </Card>
+          ) : null}
+
+          <Field
+            label="Search"
+            value={search}
+            onChangeText={setSearch}
+            placeholder="Name or employee ID"
+            autoCapitalize="none"
+          />
+
+          {rangeError ? null : list.isLoading ? (
+            <Loading />
+          ) : list.error ? (
+            <ErrorText>{errorMessage(list.error, 'Could not load attendance.')}</ErrorText>
+          ) : rows.length === 0 ? (
+            <Muted>No employees in this scope.</Muted>
+          ) : view === 'daily' ? (
+            rows.map((e, i) => (
+              <ItemCard
+                key={String(e.employee_id ?? e.id ?? i)}
+                title={personName(e) || 'Employee'}
+                onPress={() => openEmployee(e)}
+                badge={
+                  <Badge
+                    label={ATTENDANCE_STATUS[e.attendance_status] ?? e.attendance_status ?? 'Not marked'}
+                    tone={toneOf(e.attendance_status)}
+                  />
+                }
+                lines={[
+                  e.shift_name ? `Shift: ${e.shift_name}` : null,
+                  `In ${fmtTime(e.punch_in)} · Out ${fmtTime(e.punch_out)} · ${hours(e.working_hours)}`,
+                ]}
+              />
+            ))
+          ) : (
+            rows.map((e, i) => (
+              <ItemCard
+                key={String(e.employee_id ?? e.id ?? i)}
+                title={personName(e) || 'Employee'}
+                onPress={() => openEmployee(e)}
+                lines={[
+                  `P ${e.summary?.present ?? 0} · A ${e.summary?.absent ?? 0} · L ${e.summary?.leave ?? 0} · ${hours(e.summary?.total_working_hours)}`,
+                ]}>
+                <StatusStrip days={e.attendance} />
+              </ItemCard>
+            ))
+          )}
+        </>
       )}
     </Page>
   );
