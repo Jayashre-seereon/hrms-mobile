@@ -13,6 +13,8 @@ import { nameError } from './validation';
 const t = (v) => String(v ?? '').trim();
 const n = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 const STATUSES = ['Active', 'Inactive'];
+/** The server refuses a fraction here. */
+const wholeNumber = (v) => (Number.isInteger(n(v)) ? '' : 'Enter a whole number.');
 // ---------- leave types ----------
 const LEAVE_BOOLEANS = ['encashable_at_year_end', 'clubbable', 'paid_leave', 'active'];
 const leaveTypes = {
@@ -69,8 +71,8 @@ const leaveTypes = {
       options: ['Manager', 'Manager → HR', 'HOD', 'HOD → HR', 'Manager → HOD → HR'], // until the server answers
       optionsFrom: { endpoint: '/leave-types/approval-chains', names: true },
     },
-    { key: 'max_consecutive', label: 'Max consecutive (0 = none)', type: 'number' },
-    { key: 'validity_days', label: 'Validity days (comp-off)', type: 'number' },
+    { key: 'max_consecutive', label: 'Max consecutive (0 = none)', type: 'number', validate: wholeNumber },
+    { key: 'validity_days', label: 'Validity days (comp-off)', type: 'number', validate: wholeNumber },
     { key: 'max_carry_forward', label: 'Max carry-forward', type: 'number' },
     { key: 'encash_on', label: 'Encash on', type: 'select', options: ['Gross', 'Basic'] },
     { key: 'applicable_to', label: 'Applicable to' },
@@ -295,7 +297,7 @@ const FREQUENCIES = ['Quarterly', 'Half-Yearly', 'Annual'];
 const nameStatusDesc = (extra) => ({
   group: 'Performance',
   module: 'performance',
-  listParams: { page: 1, page_size: 100 },
+  listParams: { skip: 0, limit: 100 }, // these three APIs page with skip / limit (10 without it)
   titleOf: (r) => r.name ?? '',
   subtitleOf: (r) => [r.code, r.description],
   statusOf: (r) => r.status,

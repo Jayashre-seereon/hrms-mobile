@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Text } from 'react-native';
-import { getMaster, MASTERS, masterModules } from '@/features/masters/registry';
+import { getMaster, masterModules } from '@/features/masters/registry';
 import { useMastersAccess } from '@/features/masters-web/access';
 import { MASTER_SECTIONS } from '@/features/masters-web/sections';
 import { useAccess } from '@/lib/access';
@@ -9,8 +9,6 @@ import { CompanyScopeNotice } from '@/lib/CompanyScopeNotice';
 import { Card, Field, Muted } from '@/ui/components';
 import { Header, MenuRow, Page } from '@/ui/kit';
 import { useColors } from '@/ui/theme';
-
-const LISTED = new Set(MASTER_SECTIONS.flatMap((g) => g.items.flatMap((i) => i.links.map((l) => l.master))));
 
 /** Master data menu: the web Masters screen's groups and order. */
 export default function MastersMenu() {
@@ -50,11 +48,7 @@ export default function MastersMenu() {
       .map((i) => ({ ...i, rows: i.links.map((l) => rowOf(i, l)).filter(Boolean) }))
       .filter((i) => i.rows.length),
   }));
-  // Mobile masters the web menu does not list stay reachable below the web groups.
-  const more = MASTERS.filter(
-    (m) => !LISTED.has(m.key) && moduleOn(m) && (!term || `${m.group} ${m.title}`.toLowerCase().includes(term)),
-  ).map((m) => masterRow(m, m.title, 'layers-outline'));
-  if (more.length) groups.push({ group: 'More masters', items: [{ key: 'more', links: [], rows: more }] });
+  // Only the web menu's entries: what it hides (performance masters, complaint types, about company) is not listed.
   const shown = groups.filter((g) => g.items.length);
 
   return (
