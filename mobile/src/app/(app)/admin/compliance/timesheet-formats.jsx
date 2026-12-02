@@ -8,15 +8,16 @@ import {
   listTimesheetFormats,
   setTimesheetFormatActive,
 } from '@/api/admin/compliance';
+import { MasterScreenGate, masterScreen, useScreenGate } from '@/features/masters-web/access';
 import { RecordSheet } from '@/features/masters-web/parts';
 import { errorMessage } from '@/lib/api';
-import { useAccess } from '@/lib/access';
 import { CompanyScopeNotice } from '@/lib/CompanyScopeNotice';
 import { ErrorText, Muted } from '@/ui/components';
 import { Badge, Fab, Header, ItemCard, QueryList } from '@/ui/kit';
 import { ListToolbar } from '@/ui/ListToolbar';
 import { RowActions } from '@/ui/RowActions';
 const KEY = ['admin', 'compliance', 'timesheet-formats'];
+const SCREEN = masterScreen('timesheet-formats');
 function FormatView({ format, canEdit, onClose, onEdit }) {
   // GET /{id}; the row is shown until (or unless) the server answers.
   const q = useQuery({
@@ -59,11 +60,21 @@ function FormatView({ format, canEdit, onClose, onEdit }) {
 }
 /** Timesheet formats (web TimesheetFormatsTab): View / Edit / Delete and the Active switch (PATCH), + to create. */
 export default function TimesheetFormatsScreen() {
+  return (
+    <MasterScreenGate screen={SCREEN} title="Timesheet formats">
+      <TimesheetFormats />
+    </MasterScreenGate>
+  );
+}
+
+function TimesheetFormats() {
   const router = useRouter();
   const qc = useQueryClient();
-  const { can } = useAccess();
-  const canEdit = can('attendance.edit');
-  const canDelete = can('attendance.delete');
+  // Web TimesheetFormatsTab in Master Data: Add = Create, Edit and the Active switch = Edit, Delete.
+  const gate = useScreenGate(SCREEN);
+  const canCreate = gate.can('Create');
+  const canEdit = gate.can('Edit');
+  const canDelete = gate.can('Delete');
   const [view, setView] = useState(null);
   const [search, setSearch] = useState('');
   const q = useQuery({ queryKey: KEY, queryFn: listTimesheetFormats });
@@ -97,7 +108,7 @@ export default function TimesheetFormatsScreen() {
     <View style={{ flex: 1 }}>
       <Header title="Timesheet formats" />
       <QueryList
-        fab={canEdit}
+        fab={canCreate}
         query={list}
         empty={term ? 'No matching timesheet formats found.' : 'No timesheet formats found.'}
         header={
@@ -132,23 +143,22 @@ export default function TimesheetFormatsScreen() {
               onDelete={canDelete ? () => confirmDelete(r) : undefined}
               deleting={remove.isPending && remove.variables === r.id}
               left={
-                canEdit ? (
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                    <Switch
-                      value={!!r.active}
-                      onValueChange={(active) => toggle.mutate({ id: r.id, active })}
-                      disabled={toggle.isPending}
-                      accessibilityLabel={`Active ${r.name}`}
-                    />
-                    <Muted>Active</Muted>
-                  </View>
-                ) : null
+                // Web: the switch stays visible, disabled without Edit.
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  <Switch
+                    value={!!r.active}
+                    onValueChange={(active) => toggle.mutate({ id: r.id, active })}
+                    disabled={toggle.isPending || !canEdit}
+                    accessibilityLabel={`Active ${r.name}`}
+                  />
+                  <Muted>Active</Muted>
+                </View>
               }
             />
           </ItemCard>
         )}
       />
-      {canEdit ? (
+      {canCreate ? (
         <Fab label="Add Timesheet Format" onPress={() => router.push('/admin/compliance/timesheet-form')} />
       ) : null}
       {view ? (

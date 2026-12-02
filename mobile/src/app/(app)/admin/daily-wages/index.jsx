@@ -4,7 +4,7 @@ import { Alert, Pressable, Text, View } from 'react-native';
 import { Gate } from '@/features/ops/Gate';
 import { useOrgPage } from '@/features/ops/access';
 import { Actions, Heading, MonthStepper, monthLabel, Wrap } from '@/features/ops/parts';
-import { daysIn, markColor, WAGE_PERIOD } from '@/features/ops/wages';
+import { daysIn, markColor, useWageAccess, WAGE_PERIOD } from '@/features/ops/wages';
 import { Button, Card, Field, Muted, Row } from '@/ui/components';
 import { StatTile } from '@/ui/dashboard';
 import { Badge, Header, Page, Select } from '@/ui/kit';
@@ -76,6 +76,7 @@ function DayStrip({ name, days, byDay }) {
 function DailyWages() {
   const router = useRouter();
   const c = useColors();
+  const { canCreate, canEdit, canExport } = useWageAccess();
   const inScope = useScopeMatch();
   const workers = useWageWorkers().filter((w) => inScope(w.orgId, null, w.branch));
   const attendance = useWageAttendance();
@@ -165,18 +166,18 @@ function DailyWages() {
       <Heading>Daily & monthly wage workers</Heading>
       <Actions
         actions={[
-          { title: 'Add worker', onPress: () => router.push('/admin/daily-wages/add') },
-          {
+          canCreate && { title: 'Add worker', onPress: () => router.push('/admin/daily-wages/add') },
+          canEdit && {
             title: 'Mark attendance',
             variant: 'primary',
             onPress: () => router.push({ pathname: '/admin/daily-wages/mark', params: { period } }),
           },
-          {
+          canExport && {
             title: 'CSV',
             disabled: !rows.length,
             onPress: () => exportCsv(`wage-attendance-${period}`, COLUMNS, exportRows),
           },
-          { title: 'Register PDF', disabled: !rows.length, onPress: pdf },
+          canExport && { title: 'Register PDF', disabled: !rows.length, onPress: pdf },
         ]}
       />
       <Field label="Search" value={q} onChangeText={setQ} placeholder="Search worker, trade, contractor…" />
@@ -257,8 +258,10 @@ function DailyWages() {
 
 export default function DailyWagesScreen() {
   const page = useOrgPage('/org/attendance', 'attendance');
+  // Web AttendanceView: the Daily Wages tab needs View on its screen.
+  const { canView } = useWageAccess();
   return (
-    <Gate page={page} title="Daily Wages">
+    <Gate page={page} title="Daily Wages" allow={canView}>
       <DailyWages />
     </Gate>
   );

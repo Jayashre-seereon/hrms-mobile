@@ -3,6 +3,7 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 import { getAdminReferrals, getOpenPosts, getReferralMeta, REFERRAL_STATUSES } from '@/api/referrals';
+import { REFERRALS } from '@/features/employees/screens';
 import { useAccess } from '@/lib/access';
 import { CompanyScopeNotice } from '@/lib/CompanyScopeNotice';
 import { Card, Field, Muted } from '@/ui/components';
@@ -14,17 +15,20 @@ const inr = (v) => `₹${(Number(v) || 0).toLocaleString('en-IN')}`;
 export default function AdminReferralsScreen() {
   const c = useColors();
   const router = useRouter();
-  const { isAdmin, can } = useAccess();
-  const canEdit = isAdmin || can('employee.edit') || can('recruitment.edit');
+  const { canScreen } = useAccess();
+  // Web ReferralsTab: the tab needs View, "Log referral on behalf" needs Create.
+  const canView = canScreen(REFERRALS, 'View');
+  const canCreate = canScreen(REFERRALS, 'Create');
   const [status, setStatus] = useState('all');
   const [jobId, setJobId] = useState('all');
   const [search, setSearch] = useState('');
-  const meta = useQuery({ queryKey: ['admin', 'referrals', 'meta'], queryFn: getReferralMeta });
-  const jobs = useQuery({ queryKey: ['referrals', 'open-posts'], queryFn: getOpenPosts });
+  const meta = useQuery({ queryKey: ['admin', 'referrals', 'meta'], queryFn: getReferralMeta, enabled: canView });
+  const jobs = useQuery({ queryKey: ['referrals', 'open-posts'], queryFn: getOpenPosts, enabled: canView });
   const term = search.trim();
   const list = useQuery({
     queryKey: ['admin', 'referrals', status, jobId, term],
     queryFn: () => getAdminReferrals({ status, jobId, search: term || undefined }),
+    enabled: canView,
   });
   const rows = list.data?.items ?? [];
   const statuses = meta.data?.statuses?.length ? meta.data.statuses : REFERRAL_STATUSES;
@@ -41,6 +45,13 @@ export default function AdminReferralsScreen() {
       ),
     ],
   ];
+  if (!canView)
+    return (
+      <View style={{ flex: 1 }}>
+        <Header title="Referrals" />
+        <Muted style={{ padding: 16 }}>You do not have access to referrals.</Muted>
+      </View>
+    );
   return (
     <View style={{ flex: 1 }}>
       <Header title="Referrals" />
@@ -99,7 +110,7 @@ export default function AdminReferralsScreen() {
           );
         }}
       />
-      {canEdit ? <Fab onPress={() => router.push('/admin/referrals/new')} /> : null}
+      {canCreate ? <Fab onPress={() => router.push('/admin/referrals/new')} /> : null}
     </View>
   );
 }

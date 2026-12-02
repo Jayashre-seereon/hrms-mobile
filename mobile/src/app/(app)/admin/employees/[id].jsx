@@ -10,6 +10,7 @@ import RecordSummary from '@/features/employee-records/RecordSummary';
 import CompanyAdminActions from '@/features/employees/CompanyAdminActions';
 import EmployeeDocuments from '@/features/employees/EmployeeDocuments';
 import FormXiiiButton from '@/features/employees/FormXiiiButton';
+import { ALL_EMPLOYEES } from '@/features/employees/screens';
 import { errorMessage } from '@/lib/api';
 import { useAccess } from '@/lib/access';
 import { Button, ErrorText, Loading } from '@/ui/components';
@@ -27,8 +28,10 @@ export default function EmployeeDetailScreen() {
   const c = useColors();
   const { id } = useLocalSearchParams();
   const router = useRouter();
-  const { role, isAdmin, can } = useAccess();
-  const canEdit = role !== 'EMPLOYEE' && (isAdmin || can('employee.edit'));
+  const { canScreen } = useAccess();
+  // Button-wise permissions of All Employees (web EmployeesView): Edit, and Download for Form XIII.
+  const canEdit = canScreen(ALL_EMPLOYEES, 'Edit');
+  const canDownload = canScreen(ALL_EMPLOYEES, 'Download');
 
   const { query: q, record } = useEmployeeRecord(id);
   const docs = useQuery({
@@ -81,7 +84,9 @@ export default function EmployeeDetailScreen() {
               <Text style={{ color: '#fff', fontSize: 26, fontWeight: '700' }}>{initials(name)}</Text>
             </View>
             <Text style={{ color: c.text, fontSize: 20, fontWeight: '700' }}>{name}</Text>
-            <FormXiiiButton employee={{ ...e, id: e.id ?? String(id) }} label="Download Form XIII" />
+            {canDownload ? (
+              <FormXiiiButton employee={{ ...e, id: e.id ?? String(id) }} label="Download Form XIII" />
+            ) : null}
           </View>
 
           <RecordSummary record={record} />

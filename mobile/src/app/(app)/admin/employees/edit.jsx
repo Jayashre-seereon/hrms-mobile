@@ -4,16 +4,20 @@ import { View } from 'react-native';
 
 import { getEmployeeById, getEmployeeDocuments } from '@/api/admin/employees';
 import EmployeeForm from '@/features/employees/EmployeeForm';
+import { ALL_EMPLOYEES } from '@/features/employees/screens';
 import { errorMessage } from '@/lib/api';
 import { useAccess } from '@/lib/access';
 import { ErrorText, Loading, Muted } from '@/ui/components';
 import { Header } from '@/ui/kit';
 
-/** Edit Employee — the onboarding form pre-filled with GET /employees/{id} (web: EditEmployeeForm). */
+/**
+ * Edit Employee — the onboarding form pre-filled with GET /employees/{id} (web: EditEmployeeForm).
+ * Needs Edit on All Employees, like the web list's Edit button and the form's save.
+ */
 export default function EditEmployeeScreen() {
   const { id } = useLocalSearchParams();
-  const { role, isAdmin, can } = useAccess();
-  const allowed = role !== 'EMPLOYEE' && (isAdmin || can('employee.edit'));
+  const { canScreen } = useAccess();
+  const allowed = canScreen(ALL_EMPLOYEES, 'Edit');
 
   const q = useQuery({
     queryKey: ['admin', 'employee', String(id), 'edit'],

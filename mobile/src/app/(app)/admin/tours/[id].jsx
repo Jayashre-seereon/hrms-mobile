@@ -19,8 +19,9 @@ function OrgTour() {
         <Muted>Tour {String(id)} is not available in your scope.</Muted>
       </Page>
     );
-  const canApprove = access.canManage && tour.employeeId !== access.me.id;
-  const settles = access.canManage && access.canSettle;
+  // Web TourWorkspace: outcomes / expenses follow Approve (never on one's own tour); settlement and advances Settle.
+  const canApprove = access.canApproveTour && tour.employeeId !== access.me.id;
+  const settles = access.canSettle;
   return (
     <Page>
       <Header title={tour.id} />

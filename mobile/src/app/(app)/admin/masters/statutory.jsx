@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { Alert } from 'react-native';
-import { MastersGate } from '@/features/masters-web/access';
+import { MastersGate, masterScreen, useScreenGate } from '@/features/masters-web/access';
 import { Body, NumberField, optionsOf, Panel, SwitchRow } from '@/features/masters-web/parts';
 import { Button, Card, ErrorText, Field, Muted, Row } from '@/ui/components';
 import { Header, Page, Select } from '@/ui/kit';
-import { can, useCurrentUser } from '@/web/features/auth/data/auth-session';
+import { useCurrentUser } from '@/web/features/auth/data/auth-session';
 import {
   INDIAN_STATES,
   NEW_REGIME_RULES,
@@ -46,7 +46,8 @@ function StatutoryForm() {
   const me = useCurrentUser();
   const saved = useStatutoryConfig();
   const [d, setD] = useState(saved);
-  const editable = can(me.role, 'statutory.configure');
+  // Web StatutoryConfigTab in Master Data: every field, Discard and Save need Edit on Statutory Configuration.
+  const editable = useScreenGate(masterScreen('statutory-configuration')).can('Edit');
   const set = (section, patch) => setD((p) => ({ ...p, [section]: { ...p[section], ...patch } }));
   const dirty = JSON.stringify(d) !== JSON.stringify(saved);
   const errors = errorsOf(d);
@@ -84,12 +85,13 @@ function StatutoryForm() {
     saveStatutoryConfig(d, `${me.name} (${me.role})`);
     Alert.alert('Statutory Configuration', 'Statutory policy saved — re-run compliance checks on open payroll drafts');
   };
-  const buttons = (
+  // Web: hidden (not disabled) without Edit.
+  const buttons = editable ? (
     <>
-      <Button title="Save policy" disabled={!dirty || !editable} onPress={save} />
+      <Button title="Save policy" disabled={!dirty} onPress={save} />
       <Button title="Discard" variant="outline" disabled={!dirty} onPress={() => setD(saved)} />
     </>
-  );
+  ) : null;
 
   return (
     <>

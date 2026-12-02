@@ -125,6 +125,7 @@ export const useSession = create((set, get) => ({
     await get().selectCompany('', '');
   },
 }));
+let accessRefresh = null;
 setApiHandlers({
   onSignedOut: () => {
     useSession.getState().signOut();
@@ -133,6 +134,17 @@ setApiHandlers({
   onNeedCompany: () => {
     // Role known to the scope layer (also before /me has loaded on app start).
     if (isSuperAdminRole()) useSession.setState({ needCompany: true });
+  },
+  // Web refreshAccess: after a token refresh or a "permission denied", GET /me again (one at a time).
+  onAccessChanged: () => {
+    if (accessRefresh || useSession.getState().status !== 'signedIn') return;
+    accessRefresh = useSession
+      .getState()
+      .refreshMe()
+      .catch(() => {})
+      .finally(() => {
+        accessRefresh = null;
+      });
   },
 });
 /** Flattens the different /me shapes (top level, .user, .employee) into one profile object. */

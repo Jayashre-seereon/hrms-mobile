@@ -14,7 +14,9 @@ import {
   PROMOTION_PURPOSES,
   uploadPromotionIssueAttachments,
 } from '@/api/movements';
+import { PROMOTIONS } from '@/features/employees/screens';
 import { errorMessage } from '@/lib/api';
+import { useAccess } from '@/lib/access';
 import { Button, Card, ErrorText, Field, Muted, Row } from '@/ui/components';
 import { DateField, Header, Page, Select } from '@/ui/kit';
 import { useColors } from '@/ui/theme';
@@ -24,6 +26,19 @@ import { useColors } from '@/ui/theme';
  * Sent straight to the employee — there is no approval step.
  */
 export default function IssuePromotionScreen() {
+  const { canScreen } = useAccess();
+  // Web "New promotion": Create on Promotions.
+  if (!canScreen(PROMOTIONS, 'Create'))
+    return (
+      <View style={{ flex: 1 }}>
+        <Header title="Issue promotion" />
+        <Muted style={{ padding: 16 }}>You do not have permission to issue promotions.</Muted>
+      </View>
+    );
+  return <IssuePromotionForm />;
+}
+
+function IssuePromotionForm() {
   const c = useColors();
   const router = useRouter();
   const qc = useQueryClient();

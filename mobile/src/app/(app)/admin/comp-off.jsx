@@ -3,6 +3,7 @@ import { Alert, Pressable, View } from 'react-native';
 import { Gate } from '@/features/ops/Gate';
 import { useOrgPage } from '@/features/ops/access';
 import { Actions, Heading, Wrap } from '@/features/ops/parts';
+import { useScreenAccess } from '@/lib/access';
 import { Card, Field, Muted, Row } from '@/ui/components';
 import { StatTile } from '@/ui/dashboard';
 import { Badge, Header, ItemCard, Page, Select } from '@/ui/kit';
@@ -22,8 +23,15 @@ const tone = (status) =>
 const say = (message) => Alert.alert('Comp-off', message);
 
 /** Comp-off redemption queue and balances (web: Leave Management → Comp-off). */
+/** Role permission screen of the Comp-off tab (web LeaveView / CompOffApprovalsTab). */
+const COMP_OFF_SCREEN = 'leave.leave.comp-off-approvals';
+
 function CompOff() {
   const me = useCurrentUser();
+  // Web CompOffApprovalsTab: Approve and Reject are separate grants.
+  const compOffAccess = useScreenAccess(COMP_OFF_SCREEN);
+  const canApprove = compOffAccess.can('Approve');
+  const canReject = compOffAccess.can('Reject');
   // All users of the entity (seeded roster + new hires / invited users), not just the seed list.
   const inScope = useScopeMatch();
   const orgUsers = allUsers().filter((u) => inScope(u.orgId, null, u.branch));
@@ -122,11 +130,11 @@ function CompOff() {
                 <Badge key={i} label={`${s.label}: ${s.approverName} · ${s.status}`} tone={tone(s.status)} />
               ))}
             </Wrap>
-            {mayDecide(r) ? (
+            {mayDecide(r) && (canApprove || canReject) ? (
               <Actions
                 actions={[
-                  { title: 'Approve', variant: 'primary', onPress: () => approve(r) },
-                  {
+                  canApprove && { title: 'Approve', variant: 'primary', onPress: () => approve(r) },
+                  canReject && {
                     title: 'Reject',
                     onPress: () => {
                       setNote('');
@@ -194,10 +202,7 @@ function CompOff() {
                   key={e.id}
                   title={`${e.id} · ${e.days} day(s)`}
                   badge={<Badge label={e.type} tone={e.type === 'Credit' ? 'success' : 'warning'} />}
-                  lines={[
-                    e.reason,
-                    `Created on ${e.createdOn}${e.expiresOn ? ` · expires on ${e.expiresOn}` : ''}`,
-                  ]}
+                  lines={[e.reason, `Created on ${e.createdOn}${e.expiresOn ? ` · expires on ${e.expiresOn}` : ''}`]}
                 />
               ))}
             </View>
@@ -210,8 +215,10 @@ function CompOff() {
 
 export default function CompOffApprovalsScreen() {
   const page = useOrgPage('/org/leave', 'leave');
+  // Web LeaveView: the Comp-off tab needs View on its screen.
+  const canView = useScreenAccess(COMP_OFF_SCREEN).can('View');
   return (
-    <Gate page={page} title="Comp-off">
+    <Gate page={page} title="Comp-off" allow={canView}>
       <CompOff />
     </Gate>
   );

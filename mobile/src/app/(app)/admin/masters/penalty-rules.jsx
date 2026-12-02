@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Alert, View } from 'react-native';
 import { MastersGate } from '@/features/masters-web/access';
 import { NumberField, Panel, SwitchRow } from '@/features/masters-web/parts';
-import { OvertimeRules, PenaltyRules } from '@/features/masters-web/PenaltyRules';
+import { OvertimeRules, PenaltyRules, usePenaltyGate } from '@/features/masters-web/PenaltyRules';
 import { Button, Field, Muted, Row } from '@/ui/components';
 import { Header, Page } from '@/ui/kit';
 import { halfDayPolicyStore } from '@/web/features/attendance/data/attendance-data';
@@ -34,6 +34,7 @@ function WageReference() {
 }
 
 function WorkHourPolicy() {
+  const gate = usePenaltyGate();
   const saved = halfDayPolicyStore.use();
   const [policy, setPolicy] = useState(saved);
   // Keep the form in step with the saved policy.
@@ -87,7 +88,8 @@ function WorkHourPolicy() {
         value={policy.countsAgainstLeave}
         onChange={(countsAgainstLeave) => set({ countsAgainstLeave })}
       />
-      <Button title="Save Policy" onPress={save} />
+      {/* Web: disabled without Edit. */}
+      <Button title="Save Policy" onPress={save} disabled={!gate.can('Edit')} />
     </Panel>
   );
 }

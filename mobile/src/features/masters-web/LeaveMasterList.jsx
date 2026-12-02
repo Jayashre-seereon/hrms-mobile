@@ -17,9 +17,12 @@ import { Badge, Fab, ItemCard } from '@/ui/kit';
 import { ListToolbar } from '@/ui/ListToolbar';
 import { RowActions } from '@/ui/RowActions';
 import { leaveMasterStore, saveLeaveMasterRow } from '@/web/features/organization/data/hr-masters';
+import { masterScreen, useScreenGate } from './access';
 import { RecordSheet } from './parts';
 
 const KEY = ['admin', 'master', 'leave-types']; // shared with the leave types screens
+/** Web LeaveMasterTab in Master Data: section "leave" follows the Leave Master & Leave Policy screen. */
+export const LEAVE_SCREEN = masterScreen('leave-master-policy');
 
 /** The 6 standard leave types every company starts with (web DEFAULT_LEAVES). */
 const DEFAULT_LEAVES = [
@@ -88,9 +91,12 @@ function fromApi(r) {
 function List() {
   const router = useRouter();
   const qc = useQueryClient();
-  const { can } = useAccess();
-  const canEdit = can('leave.edit');
-  const canDelete = can('leave.delete');
+  // Web: + Leave type and "Add default leaves" = Create, Bulk upload, Edit, Delete.
+  const gate = useScreenGate(LEAVE_SCREEN);
+  const canCreate = gate.can('Create');
+  const canEdit = gate.can('Edit');
+  const canDelete = gate.can('Delete');
+  const canUpload = gate.can('Bulk Upload');
   const master = getMaster('leave-types');
   const q = useQuery({
     queryKey: KEY,
@@ -189,16 +195,18 @@ function List() {
         label="Leave master — leave types"
         note={master.desc}
         total={q.isSuccess ? rows.length : undefined}>
-        {canEdit ? (
+        {canUpload || canCreate ? (
           <>
-            <Button
-              size="sm"
-              icon="cloud-upload-outline"
-              title="Bulk upload"
-              variant="outline"
-              onPress={() => router.push('/admin/masters/import?key=leave-types')}
-            />
-            {q.isSuccess && missing.length ? (
+            {canUpload ? (
+              <Button
+                size="sm"
+                icon="cloud-upload-outline"
+                title="Bulk upload"
+                variant="outline"
+                onPress={() => router.push('/admin/masters/import?key=leave-types')}
+              />
+            ) : null}
+            {canCreate && q.isSuccess && missing.length ? (
               <Button
                 size="sm"
                 icon="sparkles-outline"
@@ -208,7 +216,7 @@ function List() {
                 onPress={() => addDefaults.mutate()}
               />
             ) : null}
-            {q.isSuccess && missing.length ? (
+            {canCreate && q.isSuccess && missing.length ? (
               <Muted style={{ fontSize: 12 }}>Adds: {missing.map((d) => d.name).join(', ')}</Muted>
             ) : null}
           </>
@@ -220,7 +228,7 @@ function List() {
             ? 'Loading leave types…'
             : q.isError
               ? errorMessage(q.error, 'Could not load leave types from the server. Please refresh.')
-              : `No leave types yet.${canEdit ? ' Tap + to add one.' : ''}`}
+              : `No leave types yet.${canCreate ? ' Tap + to add one.' : ''}`}
         </Muted>
       )}
       {q.isError ? <Button title="Retry" variant="outline" onPress={() => q.refetch()} /> : null}
@@ -291,8 +299,9 @@ export function LeaveMasterList() {
 
 /** The round + of the screen: a new leave type. */
 export function useCanAddLeaveType() {
-  const { can, hasModule, isOrgMode } = useAccess();
-  return !isOrgMode && hasModule('leave') && can('leave.edit');
+  const { hasModule, isOrgMode } = useAccess();
+  const gate = useScreenGate(LEAVE_SCREEN);
+  return !isOrgMode && hasModule('leave') && gate.can('Create');
 }
 export function AddLeaveType() {
   const router = useRouter();

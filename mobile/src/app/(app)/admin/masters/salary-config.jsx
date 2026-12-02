@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Alert } from 'react-native';
-import { MastersGate } from '@/features/masters-web/access';
+import { MastersGate, masterScreen, useScreenGate } from '@/features/masters-web/access';
 import { Panel, RecordSheet } from '@/features/masters-web/parts';
 import { PayrollProcessingPolicy } from '@/features/masters-web/PayrollProcessingPolicy';
 import { SalaryStructureEditor } from '@/features/masters-web/SalaryStructureEditor';
@@ -14,6 +14,8 @@ const valueText = (x, residual = 'residual') =>
   x.basis === 'Fixed monthly' ? inr(x.value) : x.basis === 'Balancing' ? residual : `${x.value} %`;
 
 function Structures() {
+  // Web SalaryConfigTab in Master Data: Edit structure = Edit, New = Create.
+  const gate = useScreenGate(masterScreen('salary-configuration'));
   const structures = useSalaryStructures();
   const [grade, setGrade] = useState(structures[0]?.grade ?? 'G3');
   const [ctc, setCtc] = useState('1800000');
@@ -39,28 +41,32 @@ function Structures() {
           onChange={setGrade}
           options={structures.map((x) => ({ value: x.grade, label: `${x.grade} — ${x.name} (${x.wageType})` }))}
         />
-        <Button
-          title="Edit structure"
-          variant="outline"
-          onPress={() => setEditing({ structure: s, from: s.grade })}
-        />
-        <Button
-          title="New"
-          onPress={() =>
-            setEditing({
-              from: null,
-              structure: {
-                grade: nextGrade(),
-                name: 'New structure',
-                wageType: 'Salaried',
-                components: [...s.components],
-                workingDays: 26,
-                notes: '',
-                active: true,
-              },
-            })
-          }
-        />
+        {gate.can('Edit') ? (
+          <Button
+            title="Edit structure"
+            variant="outline"
+            onPress={() => setEditing({ structure: s, from: s.grade })}
+          />
+        ) : null}
+        {gate.can('Create') ? (
+          <Button
+            title="New"
+            onPress={() =>
+              setEditing({
+                from: null,
+                structure: {
+                  grade: nextGrade(),
+                  name: 'New structure',
+                  wageType: 'Salaried',
+                  components: [...s.components],
+                  workingDays: 26,
+                  notes: '',
+                  active: true,
+                },
+              })
+            }
+          />
+        ) : null}
       </Panel>
 
       <Panel title="Salary calculator">

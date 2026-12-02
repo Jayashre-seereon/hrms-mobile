@@ -1,340 +1,115 @@
 /**
- * Module -> submodule -> screen tree of the Permission Matrix. Copy of RBAC_MODULES in the web app
- * (hrms-frontenddev/src/features/auth/data/rbac.js): keep the two in step. It is sent as screen_catalog when a
- * role is saved, so the backend can register screens it has not seen yet.
+ * The role permission catalog: module -> submodule -> screen, each screen with the actions it offers. It is the web's
+ * RBAC_MODULES (hrms-frontenddev/src/features/auth/data/rbac.js, synced into src/web), never a second copy, and it is
+ * sent as screen_catalog when a role is saved so the backend registers screens it has not seen yet.
+ * The helpers below hold the rules of the web role wizard (RolesNewView).
  */
-export const RBAC_MODULES = [
-  {
-    key: "overview",
-    name: "Overview",
-    submodules: [
-      {
-        key: "home",
-        name: "Dashboards",
-        screens: [
-          { key: "org-dashboard", name: "Organization Dashboard" },
-          { key: "reports", name: "Reports" },
-        ],
-      },
-    ],
-  },
-  {
-    key: "employee",
-    name: "Employee Management",
-    submodules: [
-      {
-        key: "directory",
-        name: "Directory",
-        screens: [
-          { key: "all-employees", name: "All Employees" },
-          { key: "employee-profile", name: "Employee Profile" },
-          { key: "add-employee", name: "Add Employee" },
-        ],
-      },
-      {
-        key: "movements",
-        name: "Movements",
-        screens: [
-          { key: "promotions", name: "Promotions" },
-          { key: "transfers", name: "Transfers" },
-          { key: "resignations", name: "Resignations" },
-          { key: "terminations", name: "Terminations" },
-        ],
-      },
-      {
-        key: "cases",
-        name: "Cases",
-        screens: [
-          { key: "warnings", name: "Warnings" },
-          { key: "complaints", name: "Complaints" },
-          { key: "referrals", name: "Referrals" },
-        ],
-      },
-      {
-        key: "documents",
-        name: "Documents",
-        screens: [
-          { key: "employee-docs", name: "Employee Documents" },
-          { key: "letters", name: "Letters & Templates" },
-          { key: "insurance", name: "Employee Insurance" },
-        ],
-      },
-    ],
-  },
-  {
-    key: "attendance",
-    name: "Attendance",
-    submodules: [
-      {
-        key: "daily",
-        name: "Daily Attendance",
-        screens: [
-          { key: "attendance-log", name: "Attendance Log" },
-          { key: "regularization", name: "Regularization Requests" },
-          { key: "work-hours", name: "Work Hours & Overtime" },
-          { key: "penalties", name: "Penalty Configuration" },
-        ],
-      },
-      {
-        key: "shifts",
-        name: "Shifts & Roster",
-        screens: [
-          { key: "shift-master", name: "Shift Master" },
-          { key: "roster", name: "Roster Planner" },
-        ],
-      },
-    ],
-  },
-  {
-    key: "leave",
-    name: "Leave Management",
-    submodules: [
-      {
-        key: "requests",
-        name: "Requests",
-        screens: [
-          { key: "leave-requests", name: "Leave Requests" },
-          { key: "leave-approvals", name: "Leave Approvals" },
-          { key: "leave-balance", name: "Leave Balance" },
-        ],
-      },
-      {
-        key: "config",
-        name: "Configuration",
-        screens: [
-          { key: "leave-types", name: "Leave Types" },
-          { key: "holiday-calendar", name: "Holiday Calendar" },
-        ],
-      },
-    ],
-  },
-  {
-    key: "timesheet",
-    name: "Timesheets",
-    submodules: [
-      {
-        key: "entries",
-        name: "Entries",
-        screens: [
-          { key: "timesheet-log", name: "Timesheet Log" },
-          { key: "timesheet-approvals", name: "Timesheet Approvals" },
-        ],
-      },
-      {
-        key: "config",
-        name: "Configuration",
-        screens: [{ key: "timesheet-formats", name: "Timesheet Formats" }],
-      },
-    ],
-  },
-  {
-    key: "payroll",
-    name: "Finance & Payroll",
-    submodules: [
-      {
-        key: "run",
-        name: "Payroll Run",
-        screens: [
-          { key: "salary-structure", name: "Salary Structure" },
-          { key: "payroll-run", name: "Process Payroll" },
-          { key: "payslips", name: "Payslips" },
-        ],
-      },
-      {
-        key: "loans",
-        name: "Loans & Advances",
-        screens: [
-          { key: "loan-requests", name: "Loan Requests" },
-          { key: "repayments", name: "Repayment Schedule" },
-        ],
-      },
-      {
-        key: "claims",
-        name: "Claims & Reimbursements",
-        screens: [
-          { key: "reimbursements", name: "Reimbursements" },
-          { key: "insurance-claims", name: "Insurance Claims" },
-        ],
-      },
-    ],
-  },
-  {
-    key: "recruitment",
-    name: "Recruitment",
-    submodules: [
-      {
-        key: "pipeline",
-        name: "Pipeline",
-        screens: [
-          { key: "recruitment-pipeline", name: "Hiring Pipeline" },
-          { key: "job-postings", name: "Job Postings" },
-          { key: "job-locations", name: "Job Locations" },
-        ],
-      },
-      {
-        key: "candidates",
-        name: "Candidates",
-        screens: [
-          { key: "candidate-list", name: "Candidates" },
-          { key: "assessments", name: "Assessments" },
-          { key: "interviews", name: "Interviews" },
-          { key: "offers", name: "Offer Letters" },
-        ],
-      },
-      {
-        key: "recruitment-masters",
-        name: "Recruitment Masters",
-        screens: [
-          { key: "rounds", name: "Interview Rounds" },
-          { key: "recruitment-config", name: "Recruitment Configuration" },
-        ],
-      },
-    ],
-  },
-  {
-    key: "performance",
-    name: "Performance",
-    submodules: [
-      {
-        key: "reviews",
-        name: "Reviews",
-        screens: [
-          { key: "review-cycles", name: "Review Cycles" },
-          { key: "employee-reviews", name: "Employee Reviews" },
-          { key: "appraisals", name: "Appraisals" },
-        ],
-      },
-      {
-        key: "indicators",
-        name: "Indicators",
-        screens: [
-          { key: "perf-indicators", name: "Performance Indicators" },
-          { key: "indicator-categories", name: "Indicator Categories" },
-          { key: "goal-types", name: "Goal Types" },
-        ],
-      },
-    ],
-  },
-  {
-    key: "training",
-    name: "Training",
-    submodules: [
-      {
-        key: "programs",
-        name: "Programs",
-        screens: [
-          { key: "trainings", name: "Trainings" },
-          { key: "training-types", name: "Training Types" },
-          { key: "trainers", name: "Trainers" },
-        ],
-      },
-    ],
-  },
-  {
-    key: "workplace",
-    name: "Workplace",
-    submodules: [
-      {
-        key: "grievance",
-        name: "Grievance",
-        screens: [
-          { key: "complaints", name: "Complaints" },
-          { key: "support-tickets", name: "Support Tickets" },
-        ],
-      },
-      {
-        key: "comms",
-        name: "Communication",
-        screens: [
-          { key: "announcements", name: "Announcements" },
-          { key: "policies", name: "Policies & Docs" },
-        ],
-      },
-      { key: "work", name: "Work Management", screens: [{ key: "tasks", name: "Tasks" }] },
-    ],
-  },
-  {
-    key: "configuration",
-    name: "Configuration",
-    submodules: [
-      {
-        key: "org-setup",
-        name: "Organization Setup",
-        screens: [
-          { key: "infrastructure", name: "Infrastructure" },
-          { key: "masters", name: "Masters" },
-          { key: "templates", name: "Document Templates" },
-          { key: "settings", name: "Settings" },
-        ],
-      },
-      {
-        key: "access",
-        name: "Access Control",
-        screens: [
-          { key: "users", name: "Users" },
-          { key: "roles", name: "Roles & Permissions" },
-          { key: "temporary-access", name: "Temporary Access" },
-        ],
-      },
-    ],
-  },
-  {
-    key: "assets",
-    name: "Assets",
-    submodules: [
-      {
-        key: "register",
-        name: "Asset Register",
-        screens: [
-          { key: "asset-register", name: "Asset Register" },
-          { key: "asset-licenses", name: "Licenses & Renewals" },
-        ],
-      },
-      {
-        key: "issuance",
-        name: "Issuance",
-        screens: [
-          { key: "asset-issuance", name: "Issuance & Returns" },
-          { key: "asset-transfers", name: "Transfers & Handover" },
-        ],
-      },
-      {
-        key: "requests",
-        name: "Requests",
-        screens: [
-          { key: "asset-requests", name: "Asset Requests" },
-          { key: "my-assets", name: "My Assets (Self-Service)" },
-        ],
-      },
-    ],
-  },
-  {
-    key: "tours",
-    name: "Tours",
-    submodules: [
-      {
-        key: "requests",
-        name: "Requests",
-        screens: [
-          { key: "my-tours", name: "My Tours (Self-Service)" },
-          { key: "all-tours", name: "All Tours" },
-        ],
-      },
-      {
-        key: "approvals",
-        name: "Approvals",
-        screens: [{ key: "tour-approvals", name: "Tour Approvals (HOD/HR/Finance)" }],
-      },
-    ],
-  },
-];
-export const PERMISSION_ACTIONS = ['View', 'Edit', 'Delete'];
-export const screenId = (m, s, sc) => `${m}.${s}.${sc}`;
-/** [{ key, name, screens: [{ id, name, sub }] }] - the tree flattened to one screen list per module. */
+import {
+  DEFAULT_SCREEN_ACTIONS,
+  PERMISSION_ACTIONS,
+  RBAC_MODULES,
+  actionSlug,
+  actionsForScreen,
+  screenId,
+} from '@/web/features/auth/data/rbac';
+
+export { DEFAULT_SCREEN_ACTIONS, PERMISSION_ACTIONS, RBAC_MODULES, actionSlug, actionsForScreen, screenId };
+
+/**
+ * Several cards share one module key ("payroll": Payroll + Claims, "workplace": Projects + Tasks) because the key is
+ * part of the saved screen_code, so cards are told apart by this id (web moduleUid).
+ */
+export const moduleUid = (m) => `${m.key}::${m.name}`;
+export const moduleScreenIds = (m) =>
+  m.submodules.flatMap((s) => s.screens.map((sc) => screenId(m.key, s.key, sc.key)));
+
+const INFO = {};
+RBAC_MODULES.forEach((m) =>
+  m.submodules.forEach((s) =>
+    s.screens.forEach((sc) => {
+      INFO[screenId(m.key, s.key, sc.key)] = {
+        module: m.name,
+        sub: s.name,
+        name: sc.name,
+        actions: actionsForScreen(sc),
+      };
+    }),
+  ),
+);
+/** Catalog entry of a screen id ({ module, sub, name, actions }), or null when the catalog does not have it. */
+export const screenInfo = (id) => INFO[id] ?? null;
+/** The actions a screen offers (web SCREEN_ACTIONS[id] ?? DEFAULT_SCREEN_ACTIONS). */
+export const screenActions = (id) => INFO[id]?.actions ?? DEFAULT_SCREEN_ACTIONS;
+
+/** [{ key, name, screens: [{ id, name, sub, actions }] }]: the tree flattened to one screen list per module card. */
 export const MODULE_SCREENS = RBAC_MODULES.map((m) => ({
-  key: m.key,
+  key: moduleUid(m),
   name: m.name,
   screens: m.submodules.flatMap((s) =>
-    s.screens.map((sc) => ({ id: screenId(m.key, s.key, sc.key), name: sc.name, sub: s.name })),
+    s.screens.map((sc) => ({
+      id: screenId(m.key, s.key, sc.key),
+      name: sc.name,
+      sub: s.name,
+      actions: actionsForScreen(sc),
+    })),
   ),
 }));
+
+const ORDER = new Map(PERMISSION_ACTIONS.map((a, i) => [a, i]));
+const byCatalogOrder = (a, b) => (ORDER.get(a) ?? 999) - (ORDER.get(b) ?? 999);
+
+/** Every action granted on a screen, whatever it is called: catalog order first, then the others. */
+export function grantedActions(p) {
+  if (!p || typeof p !== 'object') return [];
+  return Object.keys(p)
+    .filter((a) => p[a] === true)
+    .sort(byCatalogOrder);
+}
+export const hasAccess = (p) => grantedActions(p).length > 0;
+
+/**
+ * Actions shown for a screen: the ones the catalog offers, plus any the role already holds there that the catalog
+ * does not list (so editing a role never hides or drops them).
+ */
+export function offeredActions(id, held) {
+  const own = screenActions(id);
+  const extra = grantedActions(held).filter((a) => !own.includes(a));
+  return [...own, ...extra];
+}
+
+/**
+ * Web setPerm rule: any granted action also grants View (access to the screen); turning View off turns every action
+ * off. Returns null when nothing is left, so the screen is dropped from the role.
+ */
+export function withAction(current, action, on) {
+  if (action === 'View' && !on) return null;
+  const next = { ...(current ?? {}), [action]: on };
+  if (on) next.View = true;
+  return hasAccess(next) ? next : null;
+}
+
+/**
+ * Presets of the web wizard over a screen's actions: "view" = View only, "rw" = View + Create + Edit,
+ * "full" = every action. Returns null for "clear".
+ */
+export function presetFor(actions, kind) {
+  if (kind === 'clear') return null;
+  return Object.fromEntries(
+    actions.map((a) => [a, kind === 'full' ? true : kind === 'rw' ? ['View', 'Create', 'Edit'].includes(a) : a === 'View']),
+  );
+}
+
+/**
+ * The `permissions` the web sends: for every screen with any granted action, each action the screen offers as
+ * true / false, with View on. Unlike the web it also keeps actions the catalog does not list for the screen (and
+ * screens the catalog does not have at all), so saving a role never wipes grants made elsewhere.
+ */
+export function normalizePermissions(perms, saved = {}) {
+  const out = {};
+  Object.entries(perms ?? {}).forEach(([id, p]) => {
+    if (!hasAccess(p)) return;
+    const actions = [...new Set([...offeredActions(id, saved[id]), ...grantedActions(p)])];
+    out[id] = Object.fromEntries(actions.map((a) => [a, a === 'View' ? true : p[a] === true]));
+  });
+  return out;
+}

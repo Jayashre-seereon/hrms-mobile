@@ -9,7 +9,6 @@ import { Alert, Pressable, Text, View } from 'react-native';
 import {
   BULK_CHUNK_SIZE,
   apiErrorText,
-  canBulkImportEmployees,
   chunkRecords,
   downloadErrorReport,
   downloadFailedRows,
@@ -23,6 +22,7 @@ import {
   saveBatch,
   updateBatch,
 } from '@/api/admin/employees-import';
+import { ALL_EMPLOYEES } from '@/features/employees/screens';
 import { useAccess, useScope } from '@/lib/access';
 import { CompanyScopeNotice } from '@/lib/CompanyScopeNotice';
 import { useSession } from '@/store/session';
@@ -77,11 +77,12 @@ function ProgressBar({ value }) {
 export default function EmployeeImportScreen() {
   const c = useColors();
   const qc = useQueryClient();
-  const { role, can } = useAccess();
+  const { canScreen } = useAccess();
   const { needsCompany } = useScope();
   const companyName = useSession((s) => s.scopeCompanyName || s.me?.company?.name || '');
   const orgMode = needsCompany; // Super Admin with no company picked (web: useOrgMode)
-  const canManagePeople = canBulkImportEmployees(role, can);
+  // Web "Bulk Upload" button: Bulk Upload on All Employees.
+  const canManagePeople = canScreen(ALL_EMPLOYEES, 'Bulk Upload');
 
   const batchIdRef = useRef(newBatchId());
   const cancelRef = useRef(false);

@@ -19,6 +19,7 @@ const wholeNumber = (v) => (Number.isInteger(n(v)) ? '' : 'Enter a whole number.
 const LEAVE_BOOLEANS = ['encashable_at_year_end', 'clubbable', 'paid_leave', 'active'];
 const leaveTypes = {
   key: 'leave-types',
+  screen: 'master-data.leave.leave-master-policy',
   canImport: true,
   title: 'Leave types',
   desc: 'Annual entitlement is credited pro-rata each quarter. Comp-off validity, clubbing and encashment rules live here.',
@@ -161,6 +162,7 @@ const PAY_BANDS = [
 const amount = (v) => (v == null || v === '' ? '—' : Number(v).toLocaleString('en-IN'));
 const payGrades = {
   key: 'pay-grades',
+  screen: 'master-data.payroll-statutory.pay-grades-bands',
   title: 'Pay Grade Definitions',
   desc: 'Grades and CTC bands — each grade maps to a salary structure in Salary configuration',
   singular: 'Pay Grade',
@@ -224,6 +226,7 @@ const payGrades = {
 // ---------- awards (MasterTable: name + description) ----------
 const awards = {
   key: 'awards',
+  screen: 'master-data.documents.award-master',
   title: 'Award Master',
   desc: 'Recognition programmes available to managers',
   singular: 'Award',
@@ -250,6 +253,7 @@ const awards = {
 // ---------- onboarding documents (MasterTable withRequired; API is_mandatory, server code DOC-001) ----------
 const onboardingDocuments = {
   key: 'onboarding-documents',
+  screen: 'master-data.documents.onboarding-document-master',
   title: 'Onboarding Document Master',
   desc: 'Documents collected from candidates and new hires',
   singular: 'Document',
@@ -388,6 +392,7 @@ const parseScale = (s) => {
 };
 const assessmentParameters = {
   key: 'assessment-parameters',
+  screen: 'master-data.recruitment.assessment-evaluation-parameters',
   title: 'Candidate assessment parameters',
   singular: 'Parameter',
   plural: 'assessment parameters',
@@ -486,6 +491,7 @@ const assessmentParameters = {
 // ---------- evaluation parameters (no DELETE endpoint) ----------
 const evaluationParameters = {
   key: 'evaluation-parameters',
+  screen: 'master-data.recruitment.assessment-evaluation-parameters',
   title: 'Employee evaluation parameters',
   desc: 'Rated by the employee (self) and the manager on every quarterly review and the annual appraisal.',
   singular: 'Parameter',
@@ -550,6 +556,7 @@ evaluationParameters.newForm = () => evaluationParameters.toForm(null);
 // ---------- dedicated screens ----------
 const holidayCalendars = {
   key: 'holiday-calendars',
+  screen: 'master-data.attendance-time.holiday-calendars',
   title: 'Holiday calendars',
   singular: 'Holiday calendar',
   group: 'Leave & holidays',
@@ -572,6 +579,7 @@ const branches = {
 };
 const workday = {
   key: 'workday-configuration',
+  screen: 'master-data.attendance-time.workday-configuration',
   title: 'Workday configuration',
   singular: 'Workday configuration',
   group: 'Attendance',
@@ -582,6 +590,7 @@ const workday = {
 };
 const policies = {
   key: 'policies-circulars',
+  screen: 'master-data.documents.policies-circulars',
   title: 'Policies & circulars',
   singular: 'Document',
   group: 'Documents',

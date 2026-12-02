@@ -6,6 +6,7 @@ import { getMyPunches, getTodayStatus, punchIn, punchOut } from '@/api/attendanc
 import { ShiftNotes } from '@/features/self/AttendanceExtras';
 import { LinkText } from '@/features/self/parts';
 import { errorMessage } from '@/lib/api';
+import { useAccess } from '@/lib/access';
 import { TabHeader } from '@/ui/BackButton';
 import { Button, Card, ErrorText, Loading, Muted, Screen } from '@/ui/components';
 import { fmtDate, fmtTime } from '@/ui/format';
@@ -13,7 +14,8 @@ import { isNoEmployeeProfile, NoEmployeeProfile } from '@/ui/NoEmployeeProfile';
 import { useColors } from '@/ui/theme';
 const QUICK_LINKS = [
   { label: 'Regularise', href: '/attendance/regularisation', icon: 'time-outline' },
-  { label: 'Corrections', href: '/attendance/corrections', icon: 'create-outline' },
+  // HR punch corrections: an Edit grant on the Attendance screen (web AttendanceView canCorrectPunches).
+  { label: 'Corrections', href: '/attendance/corrections', icon: 'create-outline', screen: 'attendance.daily.attendance-log', action: 'Edit' },
   { label: 'Comp-off', href: '/attendance/comp-off', icon: 'swap-horizontal-outline' },
   { label: 'Timesheets', href: '/timesheets', icon: 'document-text-outline' },
   { label: 'History', href: '/attendance/history', icon: 'calendar-outline' },
@@ -22,6 +24,8 @@ export default function AttendanceScreen() {
   const c = useColors();
   const qc = useQueryClient();
   const router = useRouter();
+  const { canScreen } = useAccess();
+  const quickLinks = QUICK_LINKS.filter((l) => !l.screen || canScreen(l.screen, l.action));
   const now = new Date();
   const month = now.getMonth() + 1;
   const year = now.getFullYear();
@@ -88,7 +92,7 @@ export default function AttendanceScreen() {
       </Card>
 
       <View style={{ flexDirection: 'row', gap: 8 }}>
-        {QUICK_LINKS.map((l) => (
+        {quickLinks.map((l) => (
           <Pressable
             key={l.href}
             onPress={() => router.push(l.href)}

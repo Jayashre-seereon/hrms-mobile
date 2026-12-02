@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Alert, Switch, Text, View } from 'react-native';
 import { addPunch, getEmployeesForPicker, listPunches, regularisePunch } from '@/api/attendance';
 import { errorMessage } from '@/lib/api';
+import { useAccess } from '@/lib/access';
 import { Button, Card, ErrorText, Field, Muted } from '@/ui/components';
 import { fmtTime } from '@/ui/format';
 import { DateField, Header, Page, Select, toISODate } from '@/ui/kit';
@@ -18,18 +19,25 @@ export default function NewCorrectionScreen() {
   const c = useColors();
   const router = useRouter();
   const qc = useQueryClient();
+  // Web: punch corrections are an Edit grant on the Attendance screen ("attendance.daily.attendance-log").
+  const { canScreen } = useAccess();
+  const allowed = canScreen('attendance.daily.attendance-log', 'Edit');
   const [empId, setEmpId] = useState('');
   const [date, setDate] = useState(toISODate(new Date()));
   const [inAt, setInAt] = useState('09:30');
   const [outAt, setOutAt] = useState('18:30');
   const [nextDay, setNextDay] = useState(false);
   const [reason, setReason] = useState('');
-  const employees = useQuery({ queryKey: ['attendance', 'employees-picker'], queryFn: getEmployeesForPicker });
+  const employees = useQuery({
+    queryKey: ['attendance', 'employees-picker'],
+    queryFn: getEmployeesForPicker,
+    enabled: allowed,
+  });
   const existing = useQuery({
     queryKey: ['attendance', 'punches', 'existing', empId, date],
     queryFn: async () =>
       (await listPunches({ employee_id: empId, from: date, to: date, page: 1, limit: 5 }))[0] ?? null,
-    enabled: Boolean(empId && date),
+    enabled: allowed && Boolean(empId && date),
   });
   const punch = existing.data;
   const save = useMutation({
@@ -51,6 +59,13 @@ export default function NewCorrectionScreen() {
     },
   });
   const valid = empId && date && inAt && outAt && reason.trim();
+  if (!allowed)
+    return (
+      <Page>
+        <Header title="Add / correct punch" />
+        <Muted>Punch corrections need Edit on the Attendance screen. Your role does not include it.</Muted>
+      </Page>
+    );
   return (
     <Page>
       <Header title="Add / correct punch" />

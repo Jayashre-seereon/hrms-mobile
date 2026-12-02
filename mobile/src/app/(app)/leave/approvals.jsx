@@ -3,11 +3,11 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Modal, StyleSheet, Text, TextInput, View } from 'react-native';
 import { decideLeaveApproval, listLeaveApprovals } from '@/api/leave';
-import { useOrgPage } from '@/features/ops/access';
 import { errorMessage } from '@/lib/api';
+import { useAccess } from '@/lib/access';
 import { Button, Card, ErrorText, Muted } from '@/ui/components';
 import { fmtDate } from '@/ui/format';
-import { Badge, Header, ItemCard, MenuRow, QueryList, Segments } from '@/ui/kit';
+import { Badge, Header, ItemCard, MenuRow, Page, QueryList, Segments } from '@/ui/kit';
 import { useColors } from '@/ui/theme';
 import { ExportBar } from '@/ui/ExportBar';
 /** The web "Leave Applications Register" export. */
@@ -51,17 +51,38 @@ function registerExport(rows) {
     ]),
   };
 }
+/** Each part of the page is one screen of the "leave" module on the role permission screen (web LeaveView LEAVE_TABS). */
+const SCREEN = {
+  applications: 'leave.leave.leave-requests',
+  balance: 'leave.leave.leave-balances',
+  compOff: 'leave.leave.comp-off-approvals',
+};
+
 export default function LeaveApprovalsScreen() {
   const c = useColors();
   const qc = useQueryClient();
   const router = useRouter();
-  // Web tabs "Balance Leave" and "Comp-off": only for people who get the organisation Leave page.
-  const leavePage = useOrgPage('/org/leave', 'leave');
+  // Web LeaveView: a tab shows with View on its screen; Approve / Reject / CSV (Export) / PDF (Print) are separate
+  // actions on Leave Applications (web LeaveApplicationsTab).
+  const { canScreen } = useAccess();
+  const canApplications = canScreen(SCREEN.applications, 'View');
+  const canBalance = canScreen(SCREEN.balance, 'View');
+  const canCompOff = canScreen(SCREEN.compOff, 'View');
+  const canApprove = canScreen(SCREEN.applications, 'Approve');
+  const canReject = canScreen(SCREEN.applications, 'Reject');
+  const formats = [
+    canScreen(SCREEN.applications, 'Export') ? 'csv' : null,
+    canScreen(SCREEN.applications, 'Print') ? 'pdf' : null,
+  ].filter(Boolean);
   const [tab, setTab] = useState('pending');
   const [decision, setDecision] = useState(null);
   const [remark, setRemark] = useState('');
   const [error, setError] = useState('');
-  const query = useQuery({ queryKey: ['leave', 'approvals'], queryFn: () => listLeaveApprovals() });
+  const query = useQuery({
+    queryKey: ['leave', 'approvals'],
+    queryFn: () => listLeaveApprovals(),
+    enabled: canApplications,
+  });
   const all = query.data ?? [];
   const filtered = all.filter((r) => (tab === 'pending' ? r.status === 'Pending' : r.status !== 'Pending'));
   const pendingCount = all.filter((r) => r.status === 'Pending').length;
@@ -82,6 +103,40 @@ export default function LeaveApprovalsScreen() {
     setError('');
     setDecision({ row, action });
   };
+  const links =
+    canBalance || canCompOff ? (
+      <Card style={{ gap: 0, paddingVertical: 0 }}>
+        {canBalance ? (
+          <MenuRow
+            icon="wallet-outline"
+            label="Balance Leave"
+            hint="Balances credited to date, per employee"
+            onPress={() => router.push('/admin/leave-balance')}
+          />
+        ) : null}
+        {canCompOff ? (
+          <MenuRow
+            icon="repeat-outline"
+            label="Comp-off"
+            hint="Redemption requests and balances"
+            onPress={() => router.push('/admin/comp-off')}
+          />
+        ) : null}
+      </Card>
+    ) : null;
+  if (!canApplications)
+    return (
+      <Page>
+        <Header title="Leave approvals" />
+        {links ?? (
+          <Card>
+            <Muted>You do not have access to any Leave screen. Ask your administrator for permission.</Muted>
+          </Card>
+        )}
+      </Page>
+    );
+  const mayApprove = (r) => r.canApprove && canApprove;
+  const mayReject = (r) => r.canReject && canReject;
   return (
     <>
       <Header title="Leave approvals" />
@@ -91,22 +146,7 @@ export default function LeaveApprovalsScreen() {
         empty={tab === 'pending' ? 'No requests waiting for you.' : 'No decided requests yet.'}
         header={
           <View style={{ gap: 12, marginBottom: 4 }}>
-            {leavePage.allowed ? (
-              <Card style={{ gap: 0, paddingVertical: 0 }}>
-                <MenuRow
-                  icon="wallet-outline"
-                  label="Balance Leave"
-                  hint="Balances credited to date, per employee"
-                  onPress={() => router.push('/admin/leave-balance')}
-                />
-                <MenuRow
-                  icon="repeat-outline"
-                  label="Comp-off"
-                  hint="Redemption requests and balances"
-                  onPress={() => router.push('/admin/comp-off')}
-                />
-              </Card>
-            ) : null}
+            {links}
             <Segments
               value={tab}
               onChange={(v) => setTab(v)}
@@ -115,7 +155,9 @@ export default function LeaveApprovalsScreen() {
                 { label: 'History', value: 'history' },
               ]}
             />
-            <ExportBar disabled={!all.length} getData={() => registerExport(all)} />
+            {formats.length ? (
+              <ExportBar formats={formats} disabled={!all.length} getData={() => registerExport(all)} />
+            ) : null}
           </View>
         }
         renderItem={(r) => (
@@ -132,14 +174,14 @@ export default function LeaveApprovalsScreen() {
               r.decisionReason ? `Note: ${r.decisionReason}` : null,
               r.documents.length ? `Documents: ${r.documents.join(', ')}` : null,
             ]}>
-            {r.status === 'Pending' && (r.canApprove || r.canReject) ? (
+            {r.status === 'Pending' && (mayApprove(r) || mayReject(r)) ? (
               <View style={{ flexDirection: 'row', gap: 10, marginTop: 8 }}>
-                {r.canReject ? (
+                {mayReject(r) ? (
                   <View style={{ flex: 1 }}>
                     <Button title="Reject" variant="outline" onPress={() => open(r, 'reject')} />
                   </View>
                 ) : null}
-                {r.canApprove ? (
+                {mayApprove(r) ? (
                   <View style={{ flex: 1 }}>
                     <Button title="Approve" onPress={() => open(r, 'approve')} />
                   </View>

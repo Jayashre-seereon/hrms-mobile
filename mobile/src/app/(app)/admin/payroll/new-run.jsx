@@ -27,7 +27,9 @@ const monthLabel = (period) => {
 export default function NewPayrollRunScreen() {
   const router = useRouter();
   const qc = useQueryClient();
-  const { can } = useAccess();
+  // Web PayrollRunsTab: the create card needs Create on the Payroll Run screen.
+  const { canScreen } = useAccess();
+  const canCreate = canScreen('payroll.finance.payroll-run', 'Create');
   const [period, setPeriod] = useState(periodOf(new Date()));
   const [payDate, setPayDate] = useState(lastDayOf(periodOf(new Date())));
   const [busy, setBusy] = useState(false);
@@ -65,8 +67,8 @@ export default function NewPayrollRunScreen() {
     <Page>
       <Header title="New payroll run" />
       <CompanyScopeNotice />
-      {!can('payroll.run') ? (
-        <Muted>You need the payroll.run permission to create a payroll run.</Muted>
+      {!canCreate ? (
+        <Muted>Your role does not have permission to create a payroll run.</Muted>
       ) : (
         <Card style={{ gap: 14 }}>
           <Select

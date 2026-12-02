@@ -156,6 +156,8 @@ export function SideMenu() {
                               }
                               style={({ pressed }) => [
                                 styles.item,
+                                // `sub`: another page of the module above (web "Assigned modules" indented link)
+                                i.sub ? { paddingLeft: 36 } : null,
                                 {
                                   backgroundColor: active || pressed ? c.sidebarAccent : 'transparent',
                                   borderLeftColor: active ? c.sidebarActive : 'transparent',
@@ -168,7 +170,7 @@ export function SideMenu() {
                                 style={{ opacity: active ? 1 : 0.85 }}
                               />
                               <Text
-                                numberOfLines={1}
+                                numberOfLines={2}
                                 style={{
                                   color: active ? '#FFFFFF' : c.sidebarText,
                                   fontWeight: active ? '700' : '500',

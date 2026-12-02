@@ -5,7 +5,6 @@ import { setStatusBarStyle } from 'expo-status-bar';
 import { useCallback } from 'react';
 import { Alert, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { attendanceToday, dashboardPeople, payrollSummary } from '@/api/admin/dashboard';
-import { canBulkImportEmployees } from '@/api/admin/employees-import';
 import { loadEmployeeHolidays } from '@/api/holidays';
 import { listPromotions } from '@/api/movements';
 import { useMenuGroups } from '@/features/nav/menu';
@@ -66,7 +65,7 @@ function People({ title, icon, rows, empty, detail, when, first }) {
 export default function AdminDashboard({ home = false }) {
   const c = useColors();
   const router = useRouter();
-  const { hasModule, role, isOrgMode, isSuperAdmin, can } = useAccess();
+  const { hasModule, role, isOrgMode, isSuperAdmin, canScreen } = useAccess();
   const me = useSession((s) => s.me);
   const companyName = useSession((s) => s.scopeCompanyName);
   const companyId = useSession((s) => s.scopeCompanyId);
@@ -117,7 +116,8 @@ export default function AdminDashboard({ home = false }) {
   const moving = promotions.data?.filter((p) => IN_PROGRESS.includes(p.status)).length;
   const upcoming = (holidays.data ?? []).filter((h) => h.date >= today).slice(0, 4);
   const firstName = String(displayName(me)).split(' ')[0];
-  const canAdd = showEmployees && canBulkImportEmployees(role, can);
+  // Adding an employee needs Create on All Employees (button-wise permission, as on the Employees page).
+  const canAdd = showEmployees && canScreen('all-employees', 'Create');
   const canAnnounce = opens('/org/announcements');
   /** Opens a web screen's mobile route; nothing for a screen the app does not have yet. */
   const go = (path) => {

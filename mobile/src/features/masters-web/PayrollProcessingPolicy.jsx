@@ -5,10 +5,13 @@ import { Button, Muted } from '@/ui/components';
 import { Select } from '@/ui/kit';
 import { useCurrentUser } from '@/web/features/auth/data/auth-session';
 import { processingDateFor, savePayrollPolicy, usePayrollPolicy } from '@/web/features/payroll/data/salary-engine';
+import { masterScreen, useScreenGate } from './access';
 import { NumberField, optionsOf, Panel } from './parts';
 
 export function PayrollProcessingPolicy() {
   const me = useCurrentUser();
+  // Web: Save needs Edit on the Salary Configuration & Payroll screen.
+  const gate = useScreenGate(masterScreen('salary-configuration'));
   const policy = usePayrollPolicy();
   const [pol, setPol] = useState(policy);
   // Follow the saved policy, so Save never writes an old draft back.
@@ -48,13 +51,15 @@ export function PayrollProcessingPolicy() {
         This month processes on {processingDateFor(new Date().toISOString().slice(0, 7), pol)}; evaluation window opens{' '}
         {pol.evaluationLeadDays} day(s) earlier; attendance inputs close on the {pol.cutoffDay}th.
       </Muted>
-      <Button
-        title="Save"
-        onPress={() => {
-          savePayrollPolicy(pol, me.name);
-          Alert.alert('Payroll policy', 'Payroll policy saved');
-        }}
-      />
+      {gate.can('Edit') ? (
+        <Button
+          title="Save"
+          onPress={() => {
+            savePayrollPolicy(pol, me.name);
+            Alert.alert('Payroll policy', 'Payroll policy saved');
+          }}
+        />
+      ) : null}
     </Panel>
   );
 }

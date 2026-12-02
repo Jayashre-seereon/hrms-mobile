@@ -4,6 +4,8 @@ import { useState } from 'react';
 import { Alert, Text, View } from 'react-native';
 import { Button, Card, Field, Muted, Row } from '@/ui/components';
 import { ChipRow } from '@/ui/ChipRow';
+import { TRANSFERS } from '@/features/employees/screens';
+import { useAccess } from '@/lib/access';
 import { Badge, DateField, Header, ItemCard, Page, Select } from '@/ui/kit';
 import { Sheet } from '@/ui/Sheet';
 import { useColors } from '@/ui/theme';
@@ -193,6 +195,7 @@ function Detail({ row: r, onClose }) {
 export default function GroupTransfersScreen() {
   const router = useRouter();
   const me = useCurrentUser();
+  const { canScreen } = useAccess();
   const orgId = useActiveOrgId();
   const scopeMatch = useScopeMatch();
   const all = useGroupTransfers();
@@ -206,7 +209,10 @@ export default function GroupTransfersScreen() {
   const [detail, setDetail] = useState(null);
   const [rejecting, setRejecting] = useState(null);
   const [note, setNote] = useState('');
-  const canConfirm = me.role === 'SuperAdmin';
+  // Web: "New Group Transfer" needs Create, confirm / reject need Approve on the Transfers screen.
+  const canView = canScreen(TRANSFERS, 'View');
+  const canCreate = canScreen(TRANSFERS, 'Create');
+  const canConfirm = canScreen(TRANSFERS, 'Approve');
 
   const confirm = (r) => {
     confirmGroupTransfer(r.id, me.name, '');
@@ -219,7 +225,7 @@ export default function GroupTransfersScreen() {
     Alert.alert('Group transfer', `${r.id} rejected`);
   };
 
-  if (!canOpen(me.role, '/org/employees'))
+  if (!canOpen(me.role, '/org/employees') || !canView)
     return (
       <Page>
         <Header title="Group transfers" />
@@ -243,7 +249,7 @@ export default function GroupTransfersScreen() {
           Moves an employee to another company within the same group. Gratuity tenure and PF details carry forward
           automatically; the move needs the group Super Admin&apos;s confirmation since it spans two companies.
         </Muted>
-        <Button title="New Group Transfer" onPress={() => setOpen(true)} />
+        {canCreate ? <Button title="New Group Transfer" onPress={() => setOpen(true)} /> : null}
       </Card>
 
       {requests.length === 0 ? <Muted>No inter-company transfers raised yet.</Muted> : null}

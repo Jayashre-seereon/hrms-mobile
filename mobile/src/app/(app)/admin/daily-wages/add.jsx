@@ -4,6 +4,7 @@ import { Alert } from 'react-native';
 import { Gate } from '@/features/ops/Gate';
 import { useOrgPage } from '@/features/ops/access';
 import { Actions, Heading, ReadOnly } from '@/features/ops/parts';
+import { useWageAccess } from '@/features/ops/wages';
 import { Field, Muted } from '@/ui/components';
 import { DateField, Header, Page, Select, toISODate } from '@/ui/kit';
 import { useShifts } from '@/web/features/attendance/data/attendance-data';
@@ -57,7 +58,9 @@ function AddWorker() {
     <Page>
       <Header title="Add worker" />
       <Heading>Add wage worker</Heading>
-      <Muted>Contract labour, site crew or support staff paid per day / per month. Rates are configured in Payroll, not here.</Muted>
+      <Muted>
+        Contract labour, site crew or support staff paid per day / per month. Rates are configured in Payroll, not here.
+      </Muted>
       <Field label="Name *" value={name} onChangeText={setName} />
       <Select
         label="Wage type *"
@@ -65,8 +68,18 @@ function AddWorker() {
         onChange={setWageType}
         options={['Daily wage', 'Monthly wage'].map((v) => ({ value: v, label: v }))}
       />
-      <Select label="Trade / skill" value={trade} onChange={setTrade} options={WAGE_TRADES.map((v) => ({ value: v, label: v }))} />
-      <Field label="Contractor / agency" value={contractor} onChangeText={setContractor} placeholder="Direct or agency name" />
+      <Select
+        label="Trade / skill"
+        value={trade}
+        onChange={setTrade}
+        options={WAGE_TRADES.map((v) => ({ value: v, label: v }))}
+      />
+      <Field
+        label="Contractor / agency"
+        value={contractor}
+        onChangeText={setContractor}
+        placeholder="Direct or agency name"
+      />
       <Select
         label="Work order"
         value={workOrderId}
@@ -89,7 +102,12 @@ function AddWorker() {
       />
       <DateField label="Joined on" value={joinedOn} onChange={setJoinedOn} />
       <Field label="Phone" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
-      <Field label="ID proof" value={idProof} onChangeText={setIdProof} placeholder="Aadhaar (last 4) / DL / voter ID" />
+      <Field
+        label="ID proof"
+        value={idProof}
+        onChangeText={setIdProof}
+        placeholder="Aadhaar (last 4) / DL / voter ID"
+      />
       <Actions
         actions={[
           { title: 'Cancel', onPress: () => router.back() },
@@ -102,8 +120,9 @@ function AddWorker() {
 
 export default function AddWageWorkerScreen() {
   const page = useOrgPage('/org/attendance', 'attendance');
+  const { canView, canCreate } = useWageAccess();
   return (
-    <Gate page={page} title="Add worker">
+    <Gate page={page} title="Add worker" allow={canView && canCreate}>
       <AddWorker />
     </Gate>
   );

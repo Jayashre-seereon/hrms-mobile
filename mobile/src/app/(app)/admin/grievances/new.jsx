@@ -4,7 +4,9 @@ import { useState } from 'react';
 import { Switch, Text, View } from 'react-native';
 import { getGrievanceMeta, getGrievanceRouting, logGrievanceOnBehalf } from '@/api/admin/grievances';
 import { GRIEVANCE_CATEGORIES, GRIEVANCE_SEVERITIES } from '@/api/complaints';
+import { COMPLAINTS } from '@/features/employees/screens';
 import { errorMessage } from '@/lib/api';
+import { useAccess } from '@/lib/access';
 import { CompanyScopeNotice } from '@/lib/CompanyScopeNotice';
 import { Button, Card, ErrorText, Field, Muted } from '@/ui/components';
 import { EmployeePicker } from '@/ui/EmployeePicker';
@@ -13,6 +15,19 @@ import { useColors } from '@/ui/theme';
 const options = (list) => list.map((v) => ({ label: v, value: v }));
 /** HR logs a grievance for an employee (web GrievancePieces, onBehalf). */
 export default function LogGrievanceScreen() {
+  const { canScreen } = useAccess();
+  // Web Complaints "Raise": Create on Complaints.
+  if (!canScreen(COMPLAINTS, 'Create'))
+    return (
+      <Page>
+        <Header title="Log grievance" />
+        <Muted>You do not have permission to log grievances.</Muted>
+      </Page>
+    );
+  return <LogGrievanceForm />;
+}
+
+function LogGrievanceForm() {
   const c = useColors();
   const router = useRouter();
   const qc = useQueryClient();

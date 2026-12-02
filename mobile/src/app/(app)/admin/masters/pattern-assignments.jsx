@@ -3,7 +3,7 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
 import { listPatterns } from '@/api/admin/compliance';
-import { MastersGate } from '@/features/masters-web/access';
+import { MastersGate, masterScreen, useScreenGate } from '@/features/masters-web/access';
 import { Panel, RecordSheet } from '@/features/masters-web/parts';
 import { usePatternUsage, useStoredPatterns } from '@/features/masters-web/patterns';
 import { errorMessage } from '@/lib/api';
@@ -17,7 +17,7 @@ import {
   useWorkConfigs,
   workConfigOf,
 } from '@/web/features/attendance/data/attendance-pattern';
-import { can, useCurrentUser } from '@/web/features/auth/data/auth-session';
+import { useCurrentUser } from '@/web/features/auth/data/auth-session';
 import { periodLabel } from '@/web/features/payroll/data/payroll-engine';
 
 const shiftMonth = (period, step) => {
@@ -60,7 +60,10 @@ function Assignments() {
   const storePatterns = usePatterns();
   const configs = useWorkConfigs();
   const { employees, usageOf } = usePatternUsage();
-  const editable = can(me.role, 'employee.manage');
+  // Web PatternsTab in Master Data: assignments and pattern edits need Edit, new patterns Create.
+  const gate = useScreenGate(masterScreen('attendance-patterns-overrides'));
+  const editable = gate.can('Edit');
+  const canCreate = gate.can('Create');
   const [period, setPeriod] = useState('2026-07');
   const [detail, setDetail] = useState(null);
   const [viewId, setViewId] = useState(null);
@@ -95,7 +98,7 @@ function Assignments() {
         {q.isLoading ? <Muted>Loading patterns…</Muted> : null}
         {q.isError ? <ErrorText>{errorMessage(q.error, 'Unable to load attendance patterns')}</ErrorText> : null}
         <Button
-          title={editable ? 'Add or edit patterns' : 'Open attendance patterns'}
+          title={editable || canCreate ? 'Add or edit patterns' : 'Open attendance patterns'}
           variant="outline"
           onPress={() => router.push('/admin/compliance/patterns')}
         />

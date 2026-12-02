@@ -3,10 +3,9 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { RUN_STATUSES, listPayrollRuns } from '@/api/admin/payroll';
-import { useWebAccess } from '@/features/finance/access';
 import { useAccess } from '@/lib/access';
-import { Muted } from '@/ui/components';
-import { Badge, Fab, Header, ItemCard, QueryList, Select } from '@/ui/kit';
+import { Card, Muted } from '@/ui/components';
+import { Badge, Fab, Header, ItemCard, Page, QueryList, Select } from '@/ui/kit';
 import { CompanyScopeNotice } from '@/lib/CompanyScopeNotice';
 import { useColors } from '@/ui/theme';
 
@@ -23,17 +22,28 @@ const RUN_TONE = {
   Rejected: 'danger',
 };
 
+/**
+ * The Finance page's tabs (web FinanceView): each one needs View on its own screen of the role permission screen.
+ * Payroll runs = "payroll-run", Payslips, Employee Loans, Wage & Statutory Policy.
+ */
+const FINANCE_SCREENS = {
+  runs: 'payroll.finance.payroll-run',
+  payslips: 'payroll.finance.payslips',
+  loans: 'payroll.finance.loan-requests',
+  policy: 'payroll.finance.wage-statutory-policy',
+};
+
 /** Shortcuts to the other payroll screens (payslips, loans, adjustments, policy, salary components / preview). */
 function PayrollLinks() {
   const c = useColors();
   const router = useRouter();
-  const { can } = useAccess();
-  const finance = useWebAccess('/org/finance', 'payroll');
+  const { can, canScreen } = useAccess();
   const links = [
-    { label: 'Payslips', href: '/admin/payslips', show: finance.ok },
-    { label: 'Employee Loans', href: '/admin/loans', show: finance.ok },
-    { label: 'Adjustments', href: '/admin/payroll/adjustments', show: can('payroll.view') },
-    { label: 'Policy', href: '/admin/payroll/policy', show: can('payroll.view') },
+    { label: 'Payslips', href: '/admin/payslips', show: canScreen(FINANCE_SCREENS.payslips, 'View') },
+    { label: 'Employee Loans', href: '/admin/loans', show: canScreen(FINANCE_SCREENS.loans, 'View') },
+    // Adjustments belong to a payroll run (web: RunDetail → Adjustments).
+    { label: 'Adjustments', href: '/admin/payroll/adjustments', show: canScreen(FINANCE_SCREENS.runs, 'View') },
+    { label: 'Policy', href: '/admin/payroll/policy', show: canScreen(FINANCE_SCREENS.policy, 'View') },
     { label: 'Salary components', href: '/admin/payroll/salary-components', show: can('payroll.view') },
     { label: 'Salary preview', href: '/admin/payroll/salary-preview', show: can('payroll.view') },
   ].filter((l) => l.show);
@@ -63,18 +73,36 @@ function PayrollLinks() {
 /** Payroll runs list (web: PayrollRunsTab.jsx). Tap a run for checks, approvals, processing and payment. */
 export default function PayrollRunsScreen() {
   const router = useRouter();
-  const { can } = useAccess();
+  const { canScreen } = useAccess();
+  const canViewRuns = canScreen(FINANCE_SCREENS.runs, 'View');
+  const canCreateRun = canScreen(FINANCE_SCREENS.runs, 'Create');
+  const anyFinance = Object.values(FINANCE_SCREENS).some((screen) => canScreen(screen, 'View'));
   const [status, setStatus] = useState('all');
   const q = useQuery({
     queryKey: ['admin', 'payroll-runs', status],
     queryFn: () => listPayrollRuns({ status }),
+    enabled: canViewRuns,
   });
+  if (!canViewRuns)
+    return (
+      <Page>
+        <Header title="Payroll" />
+        <CompanyScopeNotice />
+        {anyFinance ? (
+          <PayrollLinks />
+        ) : (
+          <Card>
+            <Muted>You do not have access to any Payroll screen. Ask your administrator for permission.</Muted>
+          </Card>
+        )}
+      </Page>
+    );
   return (
     <View style={{ flex: 1 }}>
       <Header title="Payroll runs" />
       <QueryList
         query={q}
-        empty={`No payroll runs yet.${can('payroll.run') ? ' Lock the month’s attendance, then create one with +.' : ''}`}
+        empty={`No payroll runs yet.${canCreateRun ? ' Lock the month’s attendance, then create one with +.' : ''}`}
         header={
           <View style={{ gap: 12, marginBottom: 4 }}>
             <CompanyScopeNotice />
@@ -107,7 +135,7 @@ export default function PayrollRunsScreen() {
           />
         )}
       />
-      {can('payroll.run') ? <Fab onPress={() => router.push('/admin/payroll/new-run')} /> : null}
+      {canCreateRun ? <Fab onPress={() => router.push('/admin/payroll/new-run')} /> : null}
     </View>
   );
 }

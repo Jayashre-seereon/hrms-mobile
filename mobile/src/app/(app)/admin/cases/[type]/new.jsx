@@ -25,6 +25,7 @@ import {
   getStaffOptions,
 } from '@/api/admin/employees';
 import { errorMessage } from '@/lib/api';
+import { caseAccess } from '@/features/employees/screens';
 import { useAccess } from '@/lib/access';
 import { Button, Card, ErrorText, Field, Muted, Row } from '@/ui/components';
 import { DateField, Header, Page, Select, toISODate } from '@/ui/kit';
@@ -492,8 +493,9 @@ export default function NewAdminCaseScreen() {
   const qc = useQueryClient();
   const { type } = useLocalSearchParams();
   const cfg = caseTypeOf(type);
-  const { isAdmin, can } = useAccess();
-  const canEdit = isAdmin || can('employee.edit');
+  const { canScreen } = useAccess();
+  // Web New / Open button of this register: Create (Approve to process a retirement).
+  const canEdit = caseAccess(canScreen, type).create;
   const [empSearch, setEmpSearch] = useState('');
   const [employeeId, setEmployeeId] = useState('');
   const [form, setForm] = useState(() => ({ ...(INITIAL[String(type)] ?? {}) }));
@@ -503,7 +505,7 @@ export default function NewAdminCaseScreen() {
   const employees = useQuery({
     queryKey: ['admin', 'employees', 'picker', empSearch.trim()],
     queryFn: () => getEmployees({ limit: 50, search: empSearch.trim() }),
-    enabled: !!cfg,
+    enabled: !!cfg && canEdit,
   });
   const details = useQuery({
     queryKey: ['admin', 'cases', 'employee', employeeId],

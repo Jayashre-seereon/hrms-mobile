@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
 import { defaultMatrix, loadWorkdayConfig, saveWorkdayConfig, WEEKDAYS, WEEKS } from '@/api/admin/masters-more';
+import { MasterScreenGate, masterScreen, useScreenGate } from '@/features/masters-web/access';
 import { errorMessage } from '@/lib/api';
 import { useAccess } from '@/lib/access';
 import { CompanyScopeNotice } from '@/lib/CompanyScopeNotice';
@@ -32,12 +33,22 @@ function Cell({ on, label, onPress, disabled }) {
     </Pressable>
   );
 }
+const SCREEN = masterScreen('workday-configuration');
 /** Workday configuration (web MastersView WorkdayConfigTab): which occurrences of each weekday are worked. */
 export default function WorkdayScreen() {
+  return (
+    <MasterScreenGate screen={SCREEN} title="Workday configuration">
+      <Workday />
+    </MasterScreenGate>
+  );
+}
+
+function Workday() {
   const c = useColors();
   const qc = useQueryClient();
-  const { can, isOrgMode } = useAccess();
-  const canEdit = can('attendance.edit');
+  const { isOrgMode } = useAccess();
+  // Web: Save, All / Reset and the day cells need Edit on the Workday Configuration screen.
+  const canEdit = useScreenGate(SCREEN).can('Edit');
   const q = useQuery({ queryKey: KEY, queryFn: loadWorkdayConfig, enabled: !isOrgMode });
   // Edits only; until something is touched the saved (or default) matrix is shown.
   const [draft, setDraft] = useState(null);

@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Pressable, Text } from 'react-native';
-import { MastersGate } from '@/features/masters-web/access';
+import { MastersGate, masterScreen, useScreenGate } from '@/features/masters-web/access';
 import { useCareerSettings, saveCareerSettings } from '@/features/masters-web/career-settings';
 import { Button, Card, Field, Muted } from '@/ui/components';
 import { Header, Page } from '@/ui/kit';
@@ -11,6 +11,8 @@ import { useActiveOrgId } from '@/web/features/organization/data/group-data';
 function OfferTemplate({ orgId }) {
   const c = useColors();
   const router = useRouter();
+  // Web OfferTemplate in Master Data: read-only and no Save without Edit on Offer Letter Template.
+  const canEdit = useScreenGate(masterScreen('offer-letter-template')).can('Edit');
   const saved = useCareerSettings(orgId);
   const [tpl, setTpl] = useState(saved.offerTemplate);
   const [seen, setSeen] = useState(saved.offerTemplate);
@@ -42,18 +44,21 @@ function OfferTemplate({ orgId }) {
         label="Template"
         value={tpl}
         onChangeText={setTpl}
+        editable={canEdit}
         multiline
         autoCapitalize="none"
         autoCorrect={false}
       />
-      <Button
-        title="Save template"
-        disabled={!tpl.trim()}
-        onPress={() => {
-          saveCareerSettings(orgId, { offerTemplate: tpl });
-          Alert.alert('Offer letter template', 'Offer letter template saved');
-        }}
-      />
+      {canEdit ? (
+        <Button
+          title="Save template"
+          disabled={!tpl.trim()}
+          onPress={() => {
+            saveCareerSettings(orgId, { offerTemplate: tpl });
+            Alert.alert('Offer letter template', 'Offer letter template saved');
+          }}
+        />
+      ) : null}
     </Card>
   );
 }
@@ -62,7 +67,7 @@ function OfferTemplate({ orgId }) {
 export default function OfferTemplateScreen() {
   const orgId = useActiveOrgId();
   return (
-    <MastersGate section="recmasters" title="Offer Letter Template">
+    <MastersGate section="recmasters" screen="offer-letter-template" title="Offer Letter Template">
       <Page>
         <Header title="Offer Letter Template" />
         <Muted>Configuration that powers job postings, interviews and offers.</Muted>

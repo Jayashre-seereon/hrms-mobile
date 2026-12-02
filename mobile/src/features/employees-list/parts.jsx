@@ -1,8 +1,9 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, Text } from 'react-native';
 import { personName } from '@/api/admin/common';
-import FormXiiiButton from '@/features/employees/FormXiiiButton';
+import { useFormXiiiDownload } from '@/features/employees/FormXiiiButton';
 import { Badge, ItemCard } from '@/ui/kit';
+import { RowActions } from '@/ui/RowActions';
 import { useColors } from '@/ui/theme';
 import { officeOf, statusOf } from './data';
 
@@ -27,8 +28,14 @@ export function CheckBox({ checked, label, onPress, accessibilityLabel }) {
   );
 }
 
-export function EmployeeRow({ employee: e, selected, onToggle, onPress }) {
+/**
+ * One employee of the list. Edit and the Form XIII download are given only with Edit / Download on All Employees
+ * (web EmployeesView row buttons); there is no Delete, as on the web.
+ */
+export function EmployeeRow({ employee: e, selected, onToggle, onPress, onEdit, canDownload }) {
   const status = statusOf(e);
+  const name = personName(e) || 'employee';
+  const formXiii = useFormXiiiDownload();
   return (
     <ItemCard
       title={personName(e) || 'Employee'}
@@ -39,15 +46,26 @@ export function EmployeeRow({ employee: e, selected, onToggle, onPress }) {
         [e.department, e.designation, officeOf(e)].filter(Boolean).join(' · '),
       ]}
       onPress={onPress}>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
-        <CheckBox
-          checked={selected}
-          label="Select"
-          accessibilityLabel={`Select ${personName(e) || 'employee'}`}
-          onPress={onToggle}
-        />
-        <FormXiiiButton employee={e} />
-      </View>
+      <RowActions
+        name={name}
+        left={
+          <CheckBox checked={selected} label="Select" accessibilityLabel={`Select ${name}`} onPress={onToggle} />
+        }
+        onView={onPress}
+        onEdit={onEdit}
+        extra={
+          canDownload
+            ? [
+                {
+                  icon: 'download-outline',
+                  label: `Download Form XIII for ${name}`,
+                  busy: formXiii.busyId != null && formXiii.busyId === e.id,
+                  onPress: () => formXiii.download(e),
+                },
+              ]
+            : []
+        }
+      />
     </ItemCard>
   );
 }

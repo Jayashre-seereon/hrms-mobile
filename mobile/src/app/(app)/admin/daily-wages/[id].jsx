@@ -3,7 +3,7 @@ import { Alert } from 'react-native';
 import { Gate, Notice } from '@/features/ops/Gate';
 import { useOrgPage } from '@/features/ops/access';
 import { Actions, Heading, monthLabel, Wrap } from '@/features/ops/parts';
-import { markTone, WAGE_PERIOD } from '@/features/ops/wages';
+import { markTone, useWageAccess, WAGE_PERIOD } from '@/features/ops/wages';
 import { Card, Muted } from '@/ui/components';
 import { StatTile } from '@/ui/dashboard';
 import { Badge, Header, ItemCard, Page } from '@/ui/kit';
@@ -24,6 +24,7 @@ function Worker({ id, period }) {
   const w = useWageWorkers().find((x) => x.id === id && inScope(x.orgId, null, x.branch));
   const all = useWageAttendance();
   const shifts = useShifts();
+  const { canEdit, canExport } = useWageAccess();
   if (!w) return <Notice title="Wage worker" text="This wage worker is not in the current scope." />;
   const attendance = all
     .filter((a) => a.workerId === w.id && a.date.startsWith(period))
@@ -59,8 +60,8 @@ function Worker({ id, period }) {
           {w.status === 'Inactive' ? <Badge label="Inactive" tone="danger" /> : null}
         </Wrap>
         <Muted>
-          {w.id} · {w.trade} · {w.contractor} · {w.site} · {shifts.find((x) => x.id === w.shiftId)?.name ?? w.shiftId}{' '}
-          · joined {w.joinedOn}
+          {w.id} · {w.trade} · {w.contractor} · {w.site} · {shifts.find((x) => x.id === w.shiftId)?.name ?? w.shiftId} ·
+          joined {w.joinedOn}
         </Muted>
       </Card>
       <Wrap gap={10}>
@@ -72,8 +73,8 @@ function Worker({ id, period }) {
       </Wrap>
       <Actions
         actions={[
-          { title: w.status === 'Active' ? 'Mark inactive' : 'Mark active', onPress: toggle },
-          { title: 'Worker attendance PDF', onPress: pdf },
+          canEdit && { title: w.status === 'Active' ? 'Mark inactive' : 'Mark active', onPress: toggle },
+          canExport && { title: 'Worker attendance PDF', onPress: pdf },
           { title: 'Close', variant: 'primary', onPress: () => router.back() },
         ]}
       />
@@ -98,9 +99,10 @@ function Worker({ id, period }) {
 export default function WageWorkerScreen() {
   const { id, period } = useLocalSearchParams();
   const page = useOrgPage('/org/attendance', 'attendance');
+  const { canView } = useWageAccess();
   const month = /^\d{4}-\d{2}$/.test(String(period)) ? String(period) : WAGE_PERIOD;
   return (
-    <Gate page={page} title="Wage worker">
+    <Gate page={page} title="Wage worker" allow={canView}>
       <Worker id={String(id)} period={month} />
     </Gate>
   );

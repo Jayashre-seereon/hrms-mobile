@@ -68,6 +68,17 @@ const PATCHES = {
   ],
 };
 
+/** Definitions of helpers a web file uses but no longer defines (taken from the web commit that last had them). */
+const SHIMS = {
+  'features/auth/data/module-access.js': {
+    // web commit 8018049
+    moduleGrantedByRole: `const moduleGrantedByRole = (moduleKey, modules, permissions) =>
+  (Array.isArray(modules) ? modules : []).some((module) => module.key === moduleKey &&
+    (module.submodules ?? []).some((submodule) => (submodule.screens ?? []).some((screen) => screen.view))) ||
+  (Array.isArray(permissions) && permissions.some((permission) => String(permission).startsWith(\`\${moduleKey}.\`)));`,
+  },
+};
+
 const EXTENSIONS = ['', '.js', '.jsx', '/index.js', '/index.jsx'];
 function locate(from, spec) {
   const base = spec.startsWith('@/')
@@ -107,8 +118,14 @@ while (queue.length) {
     })
     // web font files: phones use their own fonts
     .replace(/import\(\s*(["'])@fontsource[^"']*\1\s*\)/g, 'Promise.resolve()')
-    .replace(/import\.meta\.env\.DEV/g, '__DEV__')
-    .replace(/import\.meta\.env\.\w+/g, 'undefined');
+    .replace(/import\.meta\.env\??\.DEV/g, '__DEV__')
+    .replace(/import\.meta\.env\??\.\w+/g, 'undefined');
+  if (/import\.meta/.test(code)) throw new Error(`${rel}: unhandled import.meta (update this script)`);
+  // Helpers the web file calls without defining them (a web bug): add the web's last definition.
+  for (const [name, definition] of Object.entries(SHIMS[rel] ?? {})) {
+    if (code.includes(`${name}(`) && !new RegExp(`(const|function|let)\\s+${name}\\b`).test(code))
+      code = code.replace(/((?:^import [^\n]*\n)+)/m, `$1\n// Added by scripts/sync-web-logic.js: the web calls it without defining it.\n${definition}\n`);
+  }
   for (const [from, to] of PATCHES[rel] ?? []) {
     if (!new RegExp(from.source, from.flags).test(code))
       throw new Error(`${rel} changed in the web: update PATCHES in this script (${from.source.slice(0, 40)}…)`);

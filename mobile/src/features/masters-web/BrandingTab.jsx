@@ -17,7 +17,7 @@ import {
   useOrgTheme,
 } from '@/web/features/administration/data/appearance';
 import { setBrand, setOrgBrand, useResolvedBrand } from '@/web/features/administration/data/brand-config';
-import { useCurrentUser } from '@/web/features/auth/data/auth-session';
+import { masterScreen, useScreenGate } from './access';
 import { ColorField } from './ColorField';
 import { Body, Panel, SwitchRow, Title } from './parts';
 
@@ -154,9 +154,11 @@ function Preview({ draft, saved }) {
   );
 }
 
+/** Workspace Settings (colours, logo, notification channels) need Edit on its Master Data screen. */
+export const useWorkspaceEdit = () => useScreenGate(masterScreen('workspace-settings')).can('Edit');
+
 export function BrandingTab({ orgId }) {
   const c = useColors();
-  const me = useCurrentUser();
   const theme = useOrgTheme(orgId);
   const brand = useResolvedBrand(orgId);
   const [draft, setDraft] = useState(theme);
@@ -168,7 +170,8 @@ export function BrandingTab({ orgId }) {
     setDraft(theme);
   }
   const [live, setLive] = useState(true);
-  const canEdit = me.role === 'SuperAdmin' || me.role === 'Admin';
+  // Web OrgSettings in Master Data: Edit on Workspace Settings (it used to be the Super Admin / Admin role).
+  const canEdit = useWorkspaceEdit();
 
   const update = (patch) => {
     const next = { ...draft, ...patch };
@@ -265,8 +268,9 @@ export function BrandingTab({ orgId }) {
           options={RADII}
           onChange={(radius) => (canEdit ? update({ radius }) : null)}
         />
-        <Button title="Apply to the whole system" onPress={save} disabled={!canEdit} />
-        <Button title="Reset to Seereon default" variant="outline" onPress={reset} disabled={!canEdit} />
+        {/* Web: hidden without Edit. */}
+        {canEdit ? <Button title="Apply to the whole system" onPress={save} /> : null}
+        {canEdit ? <Button title="Reset to Seereon default" variant="outline" onPress={reset} /> : null}
         {canEdit ? null : (
           <Muted style={{ fontSize: 12 }}>
             Only the Super Admin / Admin can change colours. You can personalise your own font and background from My
@@ -290,7 +294,7 @@ export function BrandingTab({ orgId }) {
             style={{ width: 52, height: 52, borderRadius: 12, backgroundColor: '#FFFFFF' }}
           />
           <View style={{ flex: 1 }}>
-            <Button title="Upload" variant="outline" onPress={upload} disabled={!canEdit} />
+            {canEdit ? <Button title="Upload" variant="outline" onPress={upload} /> : null}
           </View>
         </View>
         <SavedField

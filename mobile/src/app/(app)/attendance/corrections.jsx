@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Alert, Modal, Switch, Text, TextInput, View } from 'react-native';
 import { listPunches, regularisePunch } from '@/api/attendance';
 import { errorMessage } from '@/lib/api';
+import { useAccess } from '@/lib/access';
 import { Button, Card, ErrorText, Muted } from '@/ui/components';
 import { fmtDate, fmtTime } from '@/ui/format';
 import { DateField, Fab, Header, ItemCard, QueryList } from '@/ui/kit';
@@ -16,12 +17,16 @@ export default function CorrectionsScreen() {
   const c = useColors();
   const router = useRouter();
   const qc = useQueryClient();
+  // Web: punch corrections are an Edit grant on the Attendance screen ("attendance.daily.attendance-log").
+  const { canScreen } = useAccess();
+  const allowed = canScreen('attendance.daily.attendance-log', 'Edit');
   const query = useQuery({
     queryKey: ['attendance', 'punches', 'missed'],
     queryFn: () => listPunches({ missed: true, page: 1, limit: 50 }),
     retry: (count, err) => err.response?.status !== 403 && count < 1,
+    enabled: allowed,
   });
-  const forbidden = query.error?.response?.status === 403;
+  const forbidden = !allowed || query.error?.response?.status === 403;
   const [target, setTarget] = useState(null);
   const [outTime, setOutTime] = useState('');
   const [nextDay, setNextDay] = useState(false);
@@ -45,7 +50,11 @@ export default function CorrectionsScreen() {
     return (
       <View style={{ flex: 1, padding: 16 }}>
         <Header title="Punch corrections" />
-        <Muted>Punch corrections are for HR / admins. You do not have access to this.</Muted>
+        <Muted>
+          {allowed
+            ? `The server refused punch corrections${query.error ? ` (${errorMessage(query.error)})` : ''}.`
+            : 'Punch corrections need Edit on the Attendance screen. Your role does not include it.'}
+        </Muted>
       </View>
     );
   }

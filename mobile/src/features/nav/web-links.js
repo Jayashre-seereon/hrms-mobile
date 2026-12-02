@@ -44,8 +44,8 @@ const SCREENS = {
   '/org/exits': '/admin/cases',
   '/org/timesheets': '/timesheets/approvals',
   '/org/holidays': '/admin/masters/holiday-calendars',
-  '/org/recruitment/postings': '/admin/recruitment',
-  '/org/recruitment/candidates': '/admin/recruitment',
+  '/org/recruitment/postings': '/admin/recruitment/postings',
+  '/org/recruitment/candidates': '/admin/recruitment/candidates',
   '/org/recruitment/interviews': '/admin/recruitment',
   '/org/recruitment/offers': '/admin/recruitment',
   '/emp/reports': '/my-reports',
@@ -72,5 +72,7 @@ export function hrefForWeb(to) {
   const path = String(to).split('?')[0];
   const ticket = path.match(/^\/helpdesk\/tickets\/(.+)$/);
   if (ticket) return `/helpdesk/${encodeURIComponent(ticket[1])}`;
+  const applicants = path.match(/^\/org\/recruitment\/candidates\/([^/]+)$/);
+  if (applicants) return `/admin/recruitment/candidates/${applicants[1]}`;
   return SCREENS[path] ?? null;
 }

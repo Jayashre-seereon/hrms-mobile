@@ -14,6 +14,7 @@ import {
 import { personName } from '@/api/admin/common';
 import { getEmployeeById } from '@/api/admin/employees';
 import { errorMessage } from '@/lib/api';
+import { caseAccess } from '@/features/employees/screens';
 import { useAccess } from '@/lib/access';
 import { Button, Card, ErrorText, Field, Loading, Muted, Row } from '@/ui/components';
 import { fmtDate } from '@/ui/format';
@@ -131,12 +132,14 @@ export default function AdminCaseDetailScreen() {
   const qc = useQueryClient();
   const { type, id } = useLocalSearchParams();
   const cfg = caseTypeOf(type);
-  const { isAdmin, can } = useAccess();
-  const canEdit = isAdmin || can('employee.edit');
+  const { canScreen } = useAccess();
+  // Web tabs: decisions (and processing a retirement) need Approve on the register's screen; no fixed approver roles.
+  const access = caseAccess(canScreen, type);
+  const canDecide = access.decide;
   const q = useQuery({
     queryKey: ['admin', 'cases', String(type), 'all', ''],
     queryFn: () => listCases(String(type)),
-    enabled: !!cfg,
+    enabled: !!cfg && access.view,
   });
   const r = (q.data ?? []).find((x) => String(x.id) === String(id));
   const emp = useQuery({
@@ -176,6 +179,13 @@ export default function AdminCaseDetailScreen() {
       <View style={{ flex: 1 }}>
         <Header title="Case" />
         <Muted style={{ padding: 16 }}>Unknown case type.</Muted>
+      </View>
+    );
+  if (!access.view)
+    return (
+      <View style={{ flex: 1 }}>
+        <Header title={cfg.singular} />
+        <Muted style={{ padding: 16 }}>You do not have access to {cfg.title.toLowerCase()}.</Muted>
       </View>
     );
   if (q.isLoading)
@@ -241,7 +251,7 @@ export default function AdminCaseDetailScreen() {
                 ))}
               </Card>
             ) : null}
-            {canEdit && cfg.action && !isFinal ? (
+            {canDecide && cfg.action && !isFinal ? (
               <Card style={{ gap: 12 }}>
                 <Text style={{ color: c.text, fontWeight: '700' }}>
                   {cfg.action === 'status' ? 'Update status' : 'Decision'}

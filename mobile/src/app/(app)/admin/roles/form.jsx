@@ -1,116 +1,172 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { memo, useCallback, useState } from 'react';
-import { Pressable, Switch, Text, View } from 'react-native';
-import { createRole, getRole, updateRole } from '@/api/admin/roles';
-import { MODULE_SCREENS, PERMISSION_ACTIONS, RBAC_MODULES } from '@/features/roles/rbac-modules';
+import { memo, useCallback, useMemo, useState } from 'react';
+import { Pressable, Text, View } from 'react-native';
+import { createRole, getRole, listRoles, updateRole } from '@/api/admin/roles';
+import { ChoiceChip, Heading, Wrap } from '@/features/ops/parts';
+import {
+  RBAC_MODULES,
+  grantedActions,
+  hasAccess,
+  moduleScreenIds,
+  moduleUid,
+  normalizePermissions,
+  offeredActions,
+  presetFor,
+  screenId,
+  screenInfo,
+  withAction,
+} from '@/features/roles/rbac-modules';
 import { errorMessage } from '@/lib/api';
 import { useAccess, useScope } from '@/lib/access';
 import { CompanyScopeNotice } from '@/lib/CompanyScopeNotice';
 import { Button, Card, ErrorText, Field, Loading, Muted } from '@/ui/components';
-import { Header, Page } from '@/ui/kit';
+import { Pill } from '@/ui/dashboard';
+import { Badge, Header, Page } from '@/ui/kit';
 import { useColors } from '@/ui/theme';
-const NONE = { View: false, Edit: false, Delete: false };
-const KNOWN = new Set(MODULE_SCREENS.flatMap((m) => m.screens.map((s) => s.id)));
-/** Edit / Delete need View; removing View removes both (same rule as the web and the backend). */
-function withAction(current, action, on) {
-  if (action === 'View' && !on) return NONE;
-  const next = { ...NONE, ...current, [action]: on };
-  if (on) next.View = true;
-  return next;
-}
-/** Screens the role already has that are not in the app's tree: shown too, and kept on save. */
-const extraScreens = (perms) =>
-  Object.keys(perms ?? {})
-    .filter((id) => !KNOWN.has(id))
-    .map((id) => ({ id, name: id, sub: 'Other' }));
-const ScreenRow = memo(function ScreenRow({ screen, value, onToggle }) {
+
+const STEPS = ['Role details', 'Modules', 'Tabs & permissions', 'Review & submit'];
+
+const permissionsOf = (role) =>
+  role?.permissions && typeof role.permissions === 'object' && !Array.isArray(role.permissions) ? role.permissions : {};
+const modulesWithGrants = (perms) =>
+  RBAC_MODULES.filter((m) => moduleScreenIds(m).some((id) => hasAccess(perms[id])));
+const sameName = (a, b) => String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase();
+
+/** A tick box with its label. */
+function Tick({ on, label, onPress, bold }) {
   const c = useColors();
   return (
-    <View style={{ paddingVertical: 8, gap: 6, borderTopWidth: 0.5, borderTopColor: c.border }}>
-      <Text style={{ color: c.text }}>{screen.name}</Text>
-      <Muted style={{ fontSize: 12 }}>{screen.sub}</Muted>
-      <View style={{ flexDirection: 'row', gap: 8 }}>
-        {PERMISSION_ACTIONS.map((a) => {
-          const on = !!value?.[a];
-          return (
-            <Pressable
-              key={a}
-              accessibilityRole="checkbox"
-              accessibilityState={{ checked: on }}
-              onPress={() => onToggle(screen.id, a, !on)}
-              style={{
-                paddingHorizontal: 14,
-                paddingVertical: 6,
-                borderRadius: 999,
-                borderWidth: 1,
-                borderColor: on ? c.primary : c.border,
-                backgroundColor: on ? c.primary : c.card,
-              }}>
-              <Text style={{ color: on ? c.primaryText : c.muted, fontWeight: '600', fontSize: 13 }}>{a}</Text>
-            </Pressable>
-          );
-        })}
-      </View>
-    </View>
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked: on }}
+      accessibilityLabel={label}
+      hitSlop={6}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 }}>
+      <Ionicons name={on ? 'checkbox' : 'square-outline'} size={20} color={on ? c.primary : c.muted} />
+      <Text style={{ color: c.text, fontWeight: bold ? '700' : '500', flexShrink: 1 }}>{label}</Text>
+    </Pressable>
   );
-});
-function ModuleCard({ module: m, perms, onToggle, onAll }) {
-  const c = useColors();
-  const [open, setOpen] = useState(false);
-  const active = m.screens.filter((s) => perms[s.id]?.View).length;
+}
+
+/** Step 2: one screen with every action it offers (web "Tabs & Permissions" card). */
+const ScreenCard = memo(function ScreenCard({ id, name, value, held, onToggle, onPreset }) {
+  const actions = offeredActions(id, held);
+  const count = actions.filter((a) => value?.[a]).length;
   return (
-    <Card style={{ gap: 8, padding: 12 }}>
-      <Pressable onPress={() => setOpen((v) => !v)} style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-        <Text style={{ color: c.text, fontWeight: '600', flexShrink: 1 }}>
-          {open ? '▾' : '▸'} {m.name}
-        </Text>
-        <Muted>
-          {active}/{m.screens.length}
-        </Muted>
-      </Pressable>
-      {open ? (
-        <>
-          <View style={{ flexDirection: 'row', gap: 20 }}>
-            {[
-              ['full', 'Full access'],
-              ['view', 'View only'],
-              ['clear', 'Clear'],
-            ].map(([kind, label]) => (
-              <Pressable key={kind} hitSlop={8} onPress={() => onAll(m.screens.map((s) => s.id), kind)}>
-                <Text style={{ color: c.primary, fontWeight: '600' }}>{label}</Text>
-              </Pressable>
-            ))}
-          </View>
-          {m.screens.map((s) => (
-            <ScreenRow key={s.id} screen={s} value={perms[s.id]} onToggle={onToggle} />
-          ))}
-        </>
-      ) : null}
+    <Card style={{ gap: 10, padding: 12 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+        <Tick on={count > 0} label={name} bold onPress={() => onPreset([id], count > 0 ? 'clear' : 'full')} />
+        <Badge label={`${count} ${count === 1 ? 'action' : 'actions'}`} tone={count ? 'primary' : 'muted'} />
+      </View>
+      <Wrap gap={6}>
+        {actions.map((a) => (
+          <ChoiceChip key={a} label={a} on={Boolean(value?.[a])} onPress={() => onToggle(id, a, !value?.[a])} />
+        ))}
+      </Wrap>
     </Card>
   );
-}
-function RoleForm({ role }) {
+});
+
+/** Role wizard (web RolesNewView): details → modules → per-screen actions → review. */
+function RoleWizard({ role }) {
   const c = useColors();
   const router = useRouter();
   const qc = useQueryClient();
   const { isSuperAdmin, companyId, needsCompany } = useScope();
+  const saved = useMemo(() => permissionsOf(role), [role]);
+  const isBuiltIn = Boolean(role?.built_in || role?.builtIn);
+
+  const [step, setStep] = useState(0);
   const [name, setName] = useState(role?.name ?? '');
   const [description, setDescription] = useState(role?.description ?? '');
-  const [adminPortal, setAdminPortal] = useState(Boolean(role?.is_admin_portal));
-  const [perms, setPerms] = useState(role?.permissions ?? {});
+  const [perms, setPerms] = useState(saved);
+  const [selected, setSelected] = useState(() => modulesWithGrants(saved).map(moduleUid));
+  const [activeUid, setActiveUid] = useState(() => {
+    const first = modulesWithGrants(saved)[0] ?? RBAC_MODULES[0];
+    return first ? moduleUid(first) : undefined;
+  });
+  const [activeSub, setActiveSub] = useState(undefined);
   const [error, setError] = useState('');
+
+  // Server role list, for the duplicate-name check (web loads it the same way).
+  const roles = useQuery({ queryKey: ['admin', 'roles'], queryFn: listRoles, staleTime: 0 });
+  const nameTakenIn = (list) => (list ?? []).some((r) => String(r.id) !== String(role?.id) && sameName(r.name, name));
+  const nameTaken = !isBuiltIn && nameTakenIn(roles.data);
+
   const onToggle = useCallback(
-    (id, action, on) => setPerms((p) => ({ ...p, [id]: withAction(p[id], action, on) })),
+    (id, action, on) =>
+      setPerms((p) => {
+        const next = withAction(p[id], action, on);
+        const copy = { ...p };
+        if (next) copy[id] = next;
+        else delete copy[id];
+        return copy;
+      }),
     [],
   );
-  const onAll = (ids, kind) => {
-    const value = { View: kind !== 'clear', Edit: kind === 'full', Delete: kind === 'full' };
-    setPerms((p) => ({ ...p, ...Object.fromEntries(ids.map((id) => [id, value])) }));
+  const onPreset = useCallback(
+    (ids, kind) =>
+      setPerms((p) => {
+        const copy = { ...p };
+        ids.forEach((id) => {
+          const next = presetFor(offeredActions(id, saved[id]), kind);
+          if (next) copy[id] = next;
+          else delete copy[id];
+        });
+        return copy;
+      }),
+    [saved],
+  );
+
+  const toggleModule = (uid, on) => {
+    const m = RBAC_MODULES.find((x) => moduleUid(x) === uid);
+    if (!m) return;
+    if (on) {
+      setSelected((cur) => (cur.includes(uid) ? cur : [...cur, uid]));
+      setActiveUid(uid);
+      setActiveSub(m.submodules[0]?.key);
+      return;
+    }
+    setSelected((cur) => cur.filter((k) => k !== uid));
+    const ids = moduleScreenIds(m);
+    setPerms((cur) => Object.fromEntries(Object.entries(cur).filter(([id]) => !ids.includes(id))));
   };
-  const granted = Object.keys(perms).filter((id) => perms[id]?.View);
+  const selectAll = () => {
+    setSelected(RBAC_MODULES.map(moduleUid));
+    if (!selected.includes(activeUid)) setActiveUid(moduleUid(RBAC_MODULES[0]));
+  };
+  const clearAll = () => {
+    // Screens this app's catalog does not have are not shown here, so they are kept.
+    const known = new Set(RBAC_MODULES.flatMap(moduleScreenIds));
+    setSelected([]);
+    setPerms((cur) => Object.fromEntries(Object.entries(cur).filter(([id]) => !known.has(id))));
+  };
+
+  const configured = Object.keys(perms).filter((id) => hasAccess(perms[id]));
+  const others = configured.filter((id) => !screenInfo(id));
+  const selectedModules = RBAC_MODULES.filter((m) => selected.includes(moduleUid(m)));
+  const activeModule = selectedModules.find((m) => moduleUid(m) === activeUid) ?? selectedModules[0];
+  const sub = activeModule?.submodules.find((s) => s.key === activeSub) ?? activeModule?.submodules[0];
+
+  const canNext =
+    step === 0
+      ? name.trim().length > 1 && !nameTaken
+      : step === 1
+        ? selected.length > 0
+        : step === 2
+          ? selectedModules.some((m) => moduleScreenIds(m).some((id) => hasAccess(perms[id])))
+          : true;
+
   const save = useMutation({
-    mutationFn: () => {
+    mutationFn: async () => {
+      // Checked against the server's current list right before saving, like the web wizard.
+      const fresh = await qc
+        .fetchQuery({ queryKey: ['admin', 'roles'], queryFn: listRoles, staleTime: 0 })
+        .catch(() => roles.data ?? []);
+      if (!isBuiltIn && nameTakenIn(fresh)) throw new Error('A role with this name already exists — choose a different name.');
       const generated = name
         .trim()
         .toLowerCase()
@@ -120,10 +176,12 @@ function RoleForm({ role }) {
         name: name.trim(),
         code: role?.code || generated,
         description: description.trim(),
-        permissions: Object.fromEntries(granted.map((id) => [id, { ...NONE, ...perms[id] }])),
+        permissions: normalizePermissions(perms, saved),
+        // The tree drawn on this screen: the backend registers any module / screen it has not seen yet from it.
         screen_catalog: RBAC_MODULES,
         status: role?.status || 'Active',
-        is_admin_portal: adminPortal,
+        // The web no longer offers the "Admin portal access" switch but still sends the saved value.
+        is_admin_portal: Boolean(role?.is_admin_portal),
         // PUT replaces the branch list: send the stored one back so editing permissions does not clear it.
         ...(role ? { branches: role.branches ?? [] } : {}),
         ...(!role && isSuperAdmin ? { company_id: companyId } : {}),
@@ -139,44 +197,251 @@ function RoleForm({ role }) {
     onError: (err) => setError(errorMessage(err, 'Unable to save the role.')),
   });
   const submit = () => {
-    if (name.trim().length < 2) return setError('Role name must have at least 2 characters.');
-    if (!granted.length) return setError('Grant at least one screen.');
+    if (!role && needsCompany) return setError('Select the company this role belongs to.');
     setError('');
     save.mutate();
   };
-  const extras = extraScreens(role?.permissions);
-  const modules = extras.length
-    ? [...MODULE_SCREENS, { key: '__other', name: 'Other screens', screens: extras }]
-    : MODULE_SCREENS;
+
+  const withAct = (a) => configured.filter((id) => perms[id]?.[a]).length;
+
   return (
     <>
-      <CompanyScopeNotice />
-      <Card style={{ gap: 16 }}>
-        <Field label="Role name *" value={name} onChangeText={setName} editable={!role?.built_in} maxLength={100} />
-        {role?.built_in ? <Muted>Built-in role names cannot be changed.</Muted> : null}
-        <Field label="Description" value={description} onChangeText={setDescription} multiline />
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-          <View style={{ flex: 1 }}>
-            <Text style={{ color: c.text, fontWeight: '600' }}>Admin portal access</Text>
-            <Muted>People with this role open the admin portal after login.</Muted>
+      <Wrap gap={6}>
+        {STEPS.map((s, i) => (
+          <Pill key={s} label={`${i < step ? '✓' : i + 1} ${s}`} tone={i <= step ? 'primary' : 'gold'} />
+        ))}
+      </Wrap>
+
+      {step === 0 ? (
+        <Card style={{ gap: 16 }}>
+          {!role ? <CompanyScopeNotice /> : null}
+          <View style={{ gap: 6 }}>
+            <Field
+              label="Role name *"
+              value={name}
+              onChangeText={setName}
+              editable={!isBuiltIn}
+              maxLength={100}
+              placeholder="e.g. HR Manager, Payroll Officer, Branch Accountant"
+            />
+            {isBuiltIn ? <Muted>System built-in: the role name cannot be changed.</Muted> : null}
+            {nameTaken ? <ErrorText>A role with this name already exists — choose a different name.</ErrorText> : null}
           </View>
-          <Switch value={adminPortal} onValueChange={setAdminPortal} />
-        </View>
-      </Card>
-      <Muted>{granted.length} screens granted. Tap a module to change its permissions.</Muted>
-      {modules.map((m) => (
-        <ModuleCard key={m.key} module={m} perms={perms} onToggle={onToggle} onAll={onAll} />
-      ))}
+          <Field
+            label="Description"
+            value={description}
+            onChangeText={setDescription}
+            multiline
+            placeholder="Describe what responsibilities and scope this role covers…"
+          />
+        </Card>
+      ) : null}
+
+      {step === 1 ? (
+        <>
+          <Card style={{ gap: 10 }}>
+            <Heading>Select modules</Heading>
+            <Muted style={{ fontSize: 12 }}>
+              Choose the modules this role can access. You will select submodules and actions next.
+            </Muted>
+            <Wrap>
+              <Button size="sm" variant="outline" title="Select all" onPress={selectAll} />
+              <Button size="sm" variant="outline" title="Clear" onPress={clearAll} />
+            </Wrap>
+          </Card>
+          {RBAC_MODULES.map((m) => {
+            const uid = moduleUid(m);
+            const on = selected.includes(uid);
+            const screens = m.submodules.reduce((n, s) => n + s.screens.length, 0);
+            const picked = moduleScreenIds(m).filter((id) => hasAccess(perms[id])).length;
+            return (
+              <Pressable
+                key={uid}
+                onPress={() => toggleModule(uid, !on)}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: on }}
+                accessibilityLabel={m.name}>
+                <Card style={{ gap: 4, padding: 12, borderColor: on ? c.primary : c.border }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                    <Ionicons name={on ? 'checkbox' : 'square-outline'} size={20} color={on ? c.primary : c.muted} />
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ color: c.text, fontWeight: '700' }}>{m.name}</Text>
+                      <Muted style={{ fontSize: 12 }}>
+                        {m.submodules.length} {m.submodules.length === 1 ? 'submodule' : 'submodules'} · {screens}{' '}
+                        {screens === 1 ? 'screen' : 'screens'}
+                      </Muted>
+                    </View>
+                    {on ? <Badge label={`${picked} selected`} tone="primary" /> : null}
+                  </View>
+                </Card>
+              </Pressable>
+            );
+          })}
+        </>
+      ) : null}
+
+      {step === 2 && activeModule && sub ? (
+        <>
+          <Card style={{ gap: 10 }}>
+            <Muted style={{ fontSize: 12, fontWeight: '700' }}>SELECTED MODULES</Muted>
+            <Wrap gap={6}>
+              {selectedModules.map((m) => (
+                <ChoiceChip
+                  key={moduleUid(m)}
+                  label={m.name}
+                  on={m === activeModule}
+                  onPress={() => {
+                    setActiveUid(moduleUid(m));
+                    setActiveSub(m.submodules[0]?.key);
+                  }}
+                />
+              ))}
+            </Wrap>
+            {activeModule.submodules.length > 1 ? (
+              <>
+                <Muted style={{ fontSize: 12, fontWeight: '700' }}>SUBMODULES</Muted>
+                <Wrap gap={6}>
+                  {activeModule.submodules.map((s) => {
+                    const ids = s.screens.map((sc) => screenId(activeModule.key, s.key, sc.key));
+                    const granted = ids.filter((id) => hasAccess(perms[id])).length;
+                    return (
+                      <ChoiceChip
+                        key={s.key}
+                        label={`${s.name} ${granted}/${s.screens.length}`}
+                        on={s === sub}
+                        onPress={() => setActiveSub(s.key)}
+                      />
+                    );
+                  })}
+                </Wrap>
+              </>
+            ) : null}
+          </Card>
+          <Card style={{ gap: 10 }}>
+            <View style={{ gap: 2 }}>
+              <Heading>{sub.name}</Heading>
+              <Muted style={{ fontSize: 12 }}>{activeModule.name} · choose the allowed actions for each screen.</Muted>
+            </View>
+            <Wrap>
+              {[
+                ['view', 'View only'],
+                ['rw', 'R/W'],
+                ['full', 'Full'],
+              ].map(([kind, label]) => (
+                <Button
+                  key={kind}
+                  size="sm"
+                  variant="outline"
+                  title={label}
+                  onPress={() => onPreset(sub.screens.map((sc) => screenId(activeModule.key, sub.key, sc.key)), kind)}
+                />
+              ))}
+            </Wrap>
+          </Card>
+          {sub.screens.map((sc) => {
+            const id = screenId(activeModule.key, sub.key, sc.key);
+            return (
+              <ScreenCard
+                key={id}
+                id={id}
+                name={sc.name}
+                value={perms[id]}
+                held={saved[id]}
+                onToggle={onToggle}
+                onPreset={onPreset}
+              />
+            );
+          })}
+        </>
+      ) : null}
+
+      {step === 3 ? (
+        <>
+          <Card style={{ gap: 8 }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+              <Text style={{ color: c.text, fontSize: 17, fontWeight: '700', flexShrink: 1 }}>
+                {name || 'Untitled role'}
+              </Text>
+              <Badge label="Ready to publish" tone="primary" />
+            </View>
+            <Muted>{description || 'No description provided.'}</Muted>
+            <Muted style={{ fontSize: 12 }}>
+              {configured.length} screens granted access · {withAct('Edit')} with Edit permissions · {withAct('Delete')}{' '}
+              with Delete permissions
+            </Muted>
+          </Card>
+          {RBAC_MODULES.map((m) => {
+            const rows = m.submodules.flatMap((s) =>
+              s.screens
+                .map((sc) => ({ id: screenId(m.key, s.key, sc.key), name: sc.name }))
+                .filter((x) => hasAccess(perms[x.id])),
+            );
+            if (!rows.length) return null;
+            return (
+              <Card key={moduleUid(m)} style={{ gap: 8 }}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                  <Heading style={{ flexShrink: 1 }}>{m.name}</Heading>
+                  <Badge label={`${rows.length} screens`} tone="muted" />
+                </View>
+                {rows.map((x) => (
+                  <View key={x.id} style={{ gap: 4, paddingTop: 6, borderTopWidth: 0.5, borderTopColor: c.border }}>
+                    <Text style={{ color: c.text }}>{x.name}</Text>
+                    <Wrap gap={4}>
+                      {grantedActions(perms[x.id]).map((a) => (
+                        <Badge key={a} label={a} tone="success" />
+                      ))}
+                    </Wrap>
+                  </View>
+                ))}
+              </Card>
+            );
+          })}
+          {others.length ? (
+            <Card style={{ gap: 8 }}>
+              <Heading>Other screens</Heading>
+              <Muted style={{ fontSize: 12 }}>Not on this permission screen: kept as they are.</Muted>
+              {others.map((id) => (
+                <View key={id} style={{ gap: 4, paddingTop: 6, borderTopWidth: 0.5, borderTopColor: c.border }}>
+                  <Text style={{ color: c.text }}>{id}</Text>
+                  <Wrap gap={4}>
+                    {grantedActions(perms[id]).map((a) => (
+                      <Badge key={a} label={a} tone="success" />
+                    ))}
+                  </Wrap>
+                </View>
+              ))}
+            </Card>
+          ) : null}
+        </>
+      ) : null}
+
       <ErrorText>{error}</ErrorText>
-      <Button
-        title={role ? 'Save changes' : 'Create role'}
-        onPress={submit}
-        loading={save.isPending}
-        disabled={!role && needsCompany}
-      />
+      <Wrap>
+        <View style={{ minWidth: '47%', flexGrow: 1 }}>
+          <Button
+            title={step > 0 ? 'Back' : 'Cancel'}
+            variant="outline"
+            disabled={save.isPending}
+            onPress={() => (step > 0 ? setStep((s) => s - 1) : router.back())}
+          />
+        </View>
+        <View style={{ minWidth: '47%', flexGrow: 1 }}>
+          {step < STEPS.length - 1 ? (
+            <Button title="Next" disabled={!canNext} onPress={() => setStep((s) => s + 1)} />
+          ) : (
+            <Button
+              title={role ? 'Update role' : 'Create role'}
+              loading={save.isPending}
+              disabled={!name.trim() || nameTaken || !configured.length || (!role && needsCompany)}
+              onPress={submit}
+            />
+          )}
+        </View>
+      </Wrap>
     </>
   );
 }
+
 /** Create / edit a role (web RolesNewView): /admin/roles/form[?id=…] */
 export default function RoleFormScreen() {
   const { id } = useLocalSearchParams();
@@ -192,10 +457,10 @@ export default function RoleFormScreen() {
     <Page>
       <Header title={id ? 'Edit role' : 'New role'} />
       {!isAdmin ? <Muted>Only a Super Admin or Company Admin can change roles.</Muted> : null}
-      {isAdmin && !id ? <RoleForm /> : null}
+      {isAdmin && !id ? <RoleWizard /> : null}
       {isAdmin && id && q.error ? <ErrorText>{errorMessage(q.error, 'Could not load the role.')}</ErrorText> : null}
       {isAdmin && id && q.isLoading ? <Loading /> : null}
-      {isAdmin && id && q.data ? <RoleForm role={q.data} /> : null}
+      {isAdmin && id && q.data ? <RoleWizard key={`${q.data.id}:${q.data.updated ?? ''}`} role={q.data} /> : null}
     </Page>
   );
 }

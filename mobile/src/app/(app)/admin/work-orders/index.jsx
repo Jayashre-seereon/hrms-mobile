@@ -2,9 +2,9 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Alert, View } from 'react-native';
 import { Gate } from '@/features/ops/Gate';
-import { useOrgPage, WORK_ORDER_ROLES } from '@/features/ops/access';
+import { useOrgPage } from '@/features/ops/access';
 import { Actions, Heading, RemovableChip, Wrap } from '@/features/ops/parts';
-import { fmtMoney, woPriorityTone, woStatusTone } from '@/features/ops/work-orders';
+import { fmtMoney, useWorkOrderAccess, woPriorityTone, woStatusTone } from '@/features/ops/work-orders';
 import { Card, Muted } from '@/ui/components';
 import { Badge, Header, Page, Select, toISODate } from '@/ui/kit';
 import { Sheet } from '@/ui/Sheet';
@@ -27,6 +27,7 @@ const done = (message) => Alert.alert('Work orders', message);
 /** Client sites and engagements (web: Attendance → Work Orders). */
 function WorkOrders() {
   const router = useRouter();
+  const { canCreate, canEdit, canExport } = useWorkOrderAccess();
   const activeOrgId = useActiveOrgId();
   const allWorkOrders = useWorkOrders();
   const inScope = useScopeMatch();
@@ -107,8 +108,12 @@ function WorkOrders() {
         </Muted>
         <Actions
           actions={[
-            { title: 'Work orders report', disabled: !workOrders.length, onPress: report },
-            { title: 'New work order', variant: 'primary', onPress: () => router.push('/admin/work-orders/new') },
+            canExport && { title: 'Work orders report', disabled: !workOrders.length, onPress: report },
+            canCreate && {
+              title: 'New work order',
+              variant: 'primary',
+              onPress: () => router.push('/admin/work-orders/new'),
+            },
           ]}
         />
       </Card>
@@ -167,38 +172,42 @@ function WorkOrders() {
             </Muted>
             <Actions
               actions={[
-                wo.status !== 'Completed' && {
-                  title: 'Assign employee',
-                  onPress: () => {
-                    setEmployeeId('');
-                    setAssigning(wo.id);
+                canEdit &&
+                  wo.status !== 'Completed' && {
+                    title: 'Assign employee',
+                    onPress: () => {
+                      setEmployeeId('');
+                      setAssigning(wo.id);
+                    },
                   },
-                },
                 {
                   title: 'Details',
                   onPress: () => router.push({ pathname: '/admin/work-orders/[id]', params: { id: wo.id } }),
                 },
-                wo.status === 'Active' && {
-                  title: 'Put on hold',
-                  onPress: () => {
-                    updateWorkOrder(wo.id, { status: 'On Hold' });
-                    done('Work order put on hold');
+                canEdit &&
+                  wo.status === 'Active' && {
+                    title: 'Put on hold',
+                    onPress: () => {
+                      updateWorkOrder(wo.id, { status: 'On Hold' });
+                      done('Work order put on hold');
+                    },
                   },
-                },
-                wo.status === 'On Hold' && {
-                  title: 'Reactivate',
-                  onPress: () => {
-                    updateWorkOrder(wo.id, { status: 'Active' });
-                    done('Work order reactivated');
+                canEdit &&
+                  wo.status === 'On Hold' && {
+                    title: 'Reactivate',
+                    onPress: () => {
+                      updateWorkOrder(wo.id, { status: 'Active' });
+                      done('Work order reactivated');
+                    },
                   },
-                },
-                wo.status !== 'Completed' && {
-                  title: 'Complete',
-                  onPress: () => {
-                    updateWorkOrder(wo.id, { status: 'Completed', endDate: wo.endDate ?? toISODate(new Date()) });
-                    done('Work order completed');
+                canEdit &&
+                  wo.status !== 'Completed' && {
+                    title: 'Complete',
+                    onPress: () => {
+                      updateWorkOrder(wo.id, { status: 'Completed', endDate: wo.endDate ?? toISODate(new Date()) });
+                      done('Work order completed');
+                    },
                   },
-                },
               ]}
             />
             {assigned.length ? (
@@ -207,10 +216,14 @@ function WorkOrders() {
                   <RemovableChip
                     key={a.employeeId}
                     label={dir.find((e) => e.id === a.employeeId)?.name ?? a.employeeId}
-                    onRemove={() => {
-                      unassignWorkOrder(a.employeeId);
-                      done('Unassigned');
-                    }}
+                    onRemove={
+                      canEdit
+                        ? () => {
+                            unassignWorkOrder(a.employeeId);
+                            done('Unassigned');
+                          }
+                        : undefined
+                    }
                   />
                 ))}
               </Wrap>
@@ -220,7 +233,7 @@ function WorkOrders() {
       })}
 
       <Sheet
-        visible={assigning !== null}
+        visible={canEdit && assigning !== null}
         title="Assign employee to work order"
         hint="Their attendance timing will follow this work order's shift."
         action="Assign"
@@ -246,8 +259,10 @@ function WorkOrders() {
 
 export default function WorkOrdersScreen() {
   const page = useOrgPage('/org/attendance', 'attendance');
+  // Web AttendanceView: the Work Orders tab needs View on its screen (was a role list).
+  const { canView } = useWorkOrderAccess();
   return (
-    <Gate page={page} title="Work Orders" allow={WORK_ORDER_ROLES.includes(page.user.role)}>
+    <Gate page={page} title="Work Orders" allow={canView}>
       <WorkOrders />
     </Gate>
   );

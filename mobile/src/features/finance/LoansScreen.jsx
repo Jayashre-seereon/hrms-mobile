@@ -23,7 +23,7 @@ const STATUSES = ['Applied', 'HR approved', 'Approved', 'Disbursed', 'Closed', '
 /** Loans & Salary Advances: Finance view and employee self-service (web LoansTab, mode "finance" | "employee"). */
 export function LoansScreen({ mode = 'finance' }) {
   const router = useRouter();
-  const { me, rows, canApprove } = useLoanRows(mode);
+  const { me, rows, canCreate, canApprove, canReject, canProcess } = useLoanRows(mode);
   const [open, setOpen] = useState(false);
   const outstanding = rows.filter((l) => l.status === 'Disbursed').reduce((t, l) => t + outstandingOf(l), 0);
   const byStatus = STATUSES.map((s) => ({ name: s, value: rows.filter((l) => l.status === s).length })).filter(
@@ -40,16 +40,19 @@ export function LoansScreen({ mode = 'finance' }) {
       <Heading style={{ fontSize: 19 }}>Loans &amp; Salary Advances</Heading>
       <Muted>
         Loan ≤ {LOAN_RULES.maxGrossMultiple} × gross, tenure ≤ {LOAN_RULES.maxTenureMonths} months · advance ≤ 1 month
-        gross, recovered from next month&apos;s salary · EMI posts to payroll automatically; balance recovered from F&amp;F.
+        gross, recovered from next month&apos;s salary · EMI posts to payroll automatically; balance recovered from
+        F&amp;F.
       </Muted>
       <Buttons>
         {mode === 'finance' ? (
           <Button title="Form templates" variant="outline" onPress={() => router.push('/admin/masters')} />
         ) : null}
-        <Button
-          title={mode === 'employee' ? 'Apply for loan / advance' : 'New application'}
-          onPress={() => setOpen(true)}
-        />
+        {canCreate ? (
+          <Button
+            title={mode === 'employee' ? 'Apply for loan / advance' : 'New application'}
+            onPress={() => setOpen(true)}
+          />
+        ) : null}
       </Buttons>
       <Tiles>
         <StatTile icon="documents-outline" label="Applications" value={rows.length} />
@@ -74,7 +77,9 @@ export function LoansScreen({ mode = 'finance' }) {
       ) : null}
       {rows.map((l) => {
         const stage = loanStageOf(l);
-        const decides = mode === 'finance' && canDecideLoan(l, me);
+        // Whose turn it is (approval chain) and whether the role holds the action.
+        const turn = mode === 'finance' && canDecideLoan(l, me);
+        const decides = turn && (canApprove || canReject);
         return (
           <ItemCard
             key={l.id}
@@ -89,20 +94,22 @@ export function LoansScreen({ mode = 'finance' }) {
               l.approvedBy || l.rejectedBy
                 ? `${l.status === 'Rejected' ? `by ${l.rejectedBy ?? l.approvedBy}` : `by ${l.approvedBy}`}${l.approvedOn ? ` · ${l.approvedOn}` : ''}`
                 : null,
-              mode === 'finance' && stage && !decides ? `Awaiting ${stage.stage}` : null,
+              mode === 'finance' && stage && !turn ? `Awaiting ${stage.stage}` : null,
             ]}>
             <View style={{ marginTop: 6 }}>
               <Buttons>
                 <Button title="Schedule" variant="outline" onPress={() => schedule(l.id)} />
-                {decides ? <Button title="Approve" onPress={() => act(decideLoan(l.id, me, true))} /> : null}
-                {decides ? (
+                {decides && canApprove ? (
+                  <Button title="Approve" onPress={() => act(decideLoan(l.id, me, true))} />
+                ) : null}
+                {decides && canReject ? (
                   <Button
                     title="Reject"
                     variant="outline"
                     onPress={() => act(decideLoan(l.id, me, false, 'Does not meet policy'))}
                   />
                 ) : null}
-                {canApprove && l.status === 'Approved' ? (
+                {mode === 'finance' && canProcess && l.status === 'Approved' ? (
                   <Button title="Disburse" onPress={() => act(disburseLoan(l.id, me))} />
                 ) : null}
               </Buttons>
@@ -111,13 +118,11 @@ export function LoansScreen({ mode = 'finance' }) {
         );
       })}
 
-      <Panel
-        title="Applications by status"
-        subtitle={mode === 'employee' ? 'Your loans & advances' : 'All employees'}>
+      <Panel title="Applications by status" subtitle={mode === 'employee' ? 'Your loans & advances' : 'All employees'}>
         <BarList data={byStatus} format={(v) => `${v} (${total ? Math.round((v / total) * 100) : 0}%)`} />
       </Panel>
 
-      <ApplyLoanSheet visible={open} onClose={() => setOpen(false)} mode={mode} />
+      {canCreate ? <ApplyLoanSheet visible={open} onClose={() => setOpen(false)} mode={mode} /> : null}
     </Page>
   );
 }

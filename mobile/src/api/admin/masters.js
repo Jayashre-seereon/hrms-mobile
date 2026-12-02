@@ -5,16 +5,31 @@ import { rowsOf, unwrap } from './common';
  * collection: GET base, GET base/{id}, POST base, PUT base/{id}, DELETE base/{id}.
  * Company / branch scope comes from the token (same as web, where scope IDs are only query params).
  */
+/** Total of a paged answer (web: total, total_count, count or pagination.total); NaN when the server sends none. */
+function totalOf(data) {
+  const pick = (d) => d?.total ?? d?.total_count ?? d?.count ?? d?.pagination?.total;
+  return Number(pick(data) ?? pick(unwrap(data)));
+}
+/** A page's fingerprint, to notice a server that ignores `page` and answers the same rows again. */
+const pageIdsOf = (rows) =>
+  rows.map((r) => String(r?.id ?? r?.department_id ?? r?.designation_id ?? JSON.stringify(r))).join('|');
+
 export async function listMaster(endpoint, listParams, listKeys = [], allPages = false) {
   const { data } = await api.get(endpoint, { params: listParams });
   const rows = [...rowsOf(data, ...listKeys)];
   if (!allPages) return rows;
-  // Paged endpoint: keep reading until every record is loaded (the server stops at page_size per call).
-  const total = Number((data?.total ?? unwrap(data)?.total) || 0);
-  for (let page = 2; rows.length < total && page <= 200; page += 1) {
-    const next = rowsOf((await api.get(endpoint, { params: { ...listParams, page } })).data, ...listKeys);
-    if (!next.length) break;
+  // Paged endpoint: keep reading until every record is loaded (the server stops at page_size per call). As on the
+  // web, an unpaged answer or one without a total ends after the first page, and a repeated page ends the loop.
+  let total = totalOf(data);
+  let previous = pageIdsOf(rows);
+  for (let page = 2; rows.length && Number.isFinite(total) && rows.length < total && page <= 200; page += 1) {
+    const res = (await api.get(endpoint, { params: { ...listParams, page } })).data;
+    const next = rowsOf(res, ...listKeys);
+    const ids = pageIdsOf(next);
+    if (!next.length || ids === previous) break;
     rows.push(...next);
+    previous = ids;
+    total = totalOf(res);
   }
   return rows;
 }

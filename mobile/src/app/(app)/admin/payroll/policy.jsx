@@ -307,10 +307,13 @@ function ApprovalEditor({ policy, saving, onSave, onCancel }) {
 export default function PayrollPolicyScreen() {
   const qc = useQueryClient();
   const c = useColors();
-  const { isAdmin } = useAccess();
+  // Web FinanceView / PayrollPolicyTab: the tab needs View, every edit button Edit on the Wage & Statutory Policy screen.
+  const { canScreen } = useAccess();
+  const canViewPolicy = canScreen('payroll.finance.wage-statutory-policy', 'View');
+  const canEditPolicy = canScreen('payroll.finance.wage-statutory-policy', 'Edit');
   const [editing, setEditing] = useState(null); // { kind: 'approval' | 'wage' | 'statutory' | 'pt', mode?, state? }
   const [saving, setSaving] = useState(false);
-  const q = useQuery({ queryKey: ['admin', 'payroll-policy'], queryFn: getPayrollPolicy });
+  const q = useQuery({ queryKey: ['admin', 'payroll-policy'], queryFn: getPayrollPolicy, enabled: canViewPolicy });
   const policy = q.data;
 
   const save = async (body, okMessage) => {
@@ -323,15 +326,22 @@ export default function PayrollPolicyScreen() {
     } catch (e) {
       Alert.alert(
         'Payroll policy',
-        e?.response?.status === 403 ? 'Only an admin can change the payroll policy.' : errorMessage(e, 'Could not save the policy.'),
+        e?.response?.status === 403 ? 'Your role does not have permission to change the payroll policy.' : errorMessage(e, 'Could not save the policy.'),
       );
     } finally {
       setSaving(false);
     }
   };
-  const editLink = (kind) => (isAdmin && editing?.kind !== kind ? <LinkButton label="Edit" onPress={() => setEditing({ kind })} /> : null);
+  const editLink = (kind) => (canEditPolicy && editing?.kind !== kind ? <LinkButton label="Edit" onPress={() => setEditing({ kind })} /> : null);
   const cancel = () => setEditing(null);
 
+  if (!canViewPolicy)
+    return (
+      <Page>
+        <Header title="Payroll policy" />
+        <Muted>You do not have access to the Wage & Statutory Policy. Ask your administrator for permission.</Muted>
+      </Page>
+    );
   if (q.isLoading)
     return (
       <Page>
@@ -355,7 +365,7 @@ export default function PayrollPolicyScreen() {
     <Page onRefresh={() => q.refetch()} refreshing={q.isRefetching}>
       <Header title="Payroll policy" />
       <CompanyScopeNotice />
-      {!isAdmin ? <Muted>You can view the policy. Only an admin can change it.</Muted> : null}
+      {!canEditPolicy ? <Muted>You can view the policy. Your role does not have edit permission.</Muted> : null}
 
       <Section title="Approval workflow" subtitle="Who must sign a payroll run, in order, before it can be processed." action={editLink('approval')}>
         {editing?.kind === 'approval' ? (
@@ -404,7 +414,7 @@ export default function PayrollPolicyScreen() {
       <Section
         title="Professional tax"
         subtitle="An employee's PT state picks the slabs. No state, or a state not listed here, uses the default slabs."
-        action={isAdmin && editing?.kind !== 'pt' ? <LinkButton label="Add state" onPress={() => setEditing({ kind: 'pt', mode: 'add' })} /> : null}>
+        action={canEditPolicy && editing?.kind !== 'pt' ? <LinkButton label="Add state" onPress={() => setEditing({ kind: 'pt', mode: 'add' })} /> : null}>
         {editing?.kind === 'pt' ? (
           <PtEditor mode={editing.mode} state={editing.state} statutory={st} saving={saving} onSave={save} onCancel={cancel} />
         ) : (
@@ -412,7 +422,7 @@ export default function PayrollPolicyScreen() {
             <View style={{ gap: 2 }}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
                 <Text style={{ color: c.text, fontWeight: '700' }}>Default</Text>
-                {isAdmin ? <LinkButton label="Edit" onPress={() => setEditing({ kind: 'pt', mode: 'default' })} /> : null}
+                {canEditPolicy ? <LinkButton label="Edit" onPress={() => setEditing({ kind: 'pt', mode: 'default' })} /> : null}
               </View>
               <Muted style={{ fontSize: 12 }}>No state, or a state not listed</Muted>
               {(st.pt_slabs ?? []).map((s, i) => (
@@ -428,7 +438,7 @@ export default function PayrollPolicyScreen() {
               <View key={state} style={{ gap: 2 }}>
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}>
                   <Text style={{ color: c.text, fontWeight: '700', flex: 1 }}>{state}</Text>
-                  {isAdmin ? (
+                  {canEditPolicy ? (
                     <>
                       <LinkButton label="Edit" onPress={() => setEditing({ kind: 'pt', mode: 'edit', state })} />
                       <LinkButton

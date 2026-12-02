@@ -13,6 +13,7 @@ import {
 } from '@/api/admin/masters';
 import { Required } from '@/features/companies/form-parts';
 import { formTexts, formValues, getMaster, payloadOf, pluralOf, rowId } from '@/features/masters/registry';
+import { MasterScreenGate, useMasterActions } from '@/features/masters-web/access';
 import { errorMessage } from '@/lib/api';
 import { Button, Card, ErrorText, Field, Loading, Muted } from '@/ui/components';
 import { DateField, Header, Page, Select } from '@/ui/kit';
@@ -71,10 +72,12 @@ export default function MasterFormScreen() {
   const { key, id } = useLocalSearchParams();
   const m = getMaster(String(key));
   const editing = !!id;
+  const actions = useMasterActions(m);
+  const allowedToSave = editing ? actions.edit : actions.create;
   const item = useQuery({
     queryKey: ['admin', 'master-item', key, id],
     queryFn: () => getMasterItem(m.endpoint, String(id)),
-    enabled: !!m && editing,
+    enabled: !!m && editing && allowedToSave,
     // Never from the copy of an earlier visit: saving it would undo the last change.
     refetchOnMount: 'always',
   });
@@ -166,6 +169,21 @@ export default function MasterFormScreen() {
   };
   const { title, save: saveLabel } = formTexts(m, editing);
   const hint = m.formHint?.(editing);
+  // Web: the Add button needs Create and the Edit buttons need Edit on the master's screen.
+  if (!allowedToSave) {
+    return (
+      <MasterScreenGate screen={m.screen} title={title}>
+        <Page>
+          <Header title={title} />
+          <Card>
+            <Muted>
+              Your role does not have permission to {editing ? 'edit' : 'add'} {pluralOf(m)}.
+            </Muted>
+          </Card>
+        </Page>
+      </MasterScreenGate>
+    );
+  }
   if (editing && (item.isLoading || (!values && !item.error))) {
     return (
       <Page>

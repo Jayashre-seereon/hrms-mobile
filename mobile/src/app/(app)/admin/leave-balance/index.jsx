@@ -3,7 +3,8 @@ import { useState } from 'react';
 import { FlatList, Text, View } from 'react-native';
 import { Gate } from '@/features/ops/Gate';
 import { useOrgPage } from '@/features/ops/access';
-import { BALANCE_TYPES, remainingOf, useBalanceRows } from '@/features/ops/leave';
+import { BALANCE_TYPES, LEAVE_BALANCE_SCREEN, remainingOf, useBalanceRows } from '@/features/ops/leave';
+import { useScreenAccess } from '@/lib/access';
 import { Button, Field, Muted } from '@/ui/components';
 import { Progress } from '@/ui/dashboard';
 import { Header, ItemCard } from '@/ui/kit';
@@ -16,6 +17,7 @@ function Balances() {
   const c = useColors();
   const [query, setQuery] = useState('');
   const rows = useBalanceRows(query);
+  const canExport = useScreenAccess(LEAVE_BALANCE_SCREEN).can('Export');
 
   const report = () =>
     exportReportPdf({
@@ -51,7 +53,7 @@ function Balances() {
             <Muted style={{ fontSize: 12 }}>
               Balances credited to date for the leave year · tap an employee for the leave record
             </Muted>
-            <Button title="Balance report" variant="outline" onPress={report} />
+            {canExport ? <Button title="Balance report" variant="outline" onPress={report} /> : null}
           </View>
         }
         ListEmptyComponent={<Muted>No employees found.</Muted>}
@@ -86,8 +88,9 @@ function Balances() {
 
 export default function LeaveBalanceScreen() {
   const page = useOrgPage('/org/leave', 'leave');
+  const canView = useScreenAccess(LEAVE_BALANCE_SCREEN).can('View');
   return (
-    <Gate page={page} title="Balance Leave">
+    <Gate page={page} title="Balance Leave" allow={canView}>
       <Balances />
     </Gate>
   );

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Alert } from 'react-native';
+import { useScreenAccess } from '@/lib/access';
 import { Card, Field, Muted, Row } from '@/ui/components';
 import { Badge, Select } from '@/ui/kit';
 import { Sheet } from '@/ui/Sheet';
@@ -8,6 +9,7 @@ import { getEmployeeProfile } from '@/web/features/employees/data/employee-direc
 import { applyLoan, buildSchedule, LOAN_RULES } from '@/web/features/payroll/data/loans-data';
 import { inr } from '@/web/lib/store';
 import { useScopedEmployees } from './access';
+import { LOAN_SCREEN } from './loans';
 import { NumberField, Strong, Wrap } from './parts';
 
 const PREVIEW_LIMIT = 36;
@@ -15,6 +17,8 @@ const PREVIEW_LIMIT = 36;
 /** Loan / salary advance application (web LoansTab ApplyDialog). Stays mounted so entries survive closing. */
 export function ApplyLoanSheet({ visible, onClose, mode }) {
   const me = useCurrentUser();
+  // Web ApplyDialog: "Submit application" needs Create on loan-requests.
+  const canSubmit = useScreenAccess(LOAN_SCREEN).can('Create');
   // Only the active company's people.
   const emps = useScopedEmployees();
   const [empId, setEmpId] = useState(mode === 'employee' ? me.id : '');
@@ -31,9 +35,7 @@ export function ApplyLoanSheet({ visible, onClose, mode }) {
   const first = `${d.getMonth() === 11 ? d.getFullYear() + 1 : d.getFullYear()}-${String(((d.getMonth() + 1) % 12) + 1).padStart(2, '0')}`;
   // A mistyped tenure (say 100000) must not build thousands of rows on a phone.
   const preview =
-    amount > 0 && effTenure > 0
-      ? buildSchedule(amount, Math.min(effTenure, 600), LOAN_RULES.interestPct, first)
-      : [];
+    amount > 0 && effTenure > 0 ? buildSchedule(amount, Math.min(effTenure, 600), LOAN_RULES.interestPct, first) : [];
 
   const submit = () => {
     const e = emps.find((x) => x.id === id);
@@ -58,7 +60,7 @@ export function ApplyLoanSheet({ visible, onClose, mode }) {
       visible={visible}
       title="Loan / salary advance application"
       hint={'Form fields come from the Doc Master "Loan / Advance Form" template. Policy limits are validated live.'}
-      action="Submit application"
+      action={canSubmit ? 'Submit application' : null}
       disabled={!id || !purpose.trim()}
       onAction={submit}
       onClose={onClose}>

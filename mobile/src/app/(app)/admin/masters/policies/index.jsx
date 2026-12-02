@@ -3,6 +3,7 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Alert, View } from 'react-native';
 import { deletePolicy, downloadPolicy, listPolicies } from '@/api/admin/masters-more';
+import { masterScreen, useScreenGate } from '@/features/masters-web/access';
 import { RecordSheet } from '@/features/masters-web/parts';
 import { errorMessage } from '@/lib/api';
 import { useAccess } from '@/lib/access';
@@ -17,9 +18,13 @@ export default function PoliciesScreen() {
   const router = useRouter();
   const [viewId, setViewId] = useState(null);
   const qc = useQueryClient();
-  const { can, isOrgMode } = useAccess();
-  const canEdit = can('documents.edit');
-  const canDelete = can('documents.delete');
+  const { isOrgMode } = useAccess();
+  // Web CrudSection (screen policies-circulars): Add = Create, Edit, Delete, CSV = Export, PDF = Print.
+  const gate = useScreenGate(masterScreen('policies-circulars'));
+  const canCreate = gate.can('Create');
+  const canEdit = gate.can('Edit');
+  const canDelete = gate.can('Delete');
+  const formats = gate.formats(['csv', 'pdf']);
   const [search, setSearch] = useState('');
   const q = useQuery({ queryKey: ['admin', 'masters', 'policies'], queryFn: listPolicies, enabled: !isOrgMode });
   const remove = useMutation({
@@ -47,7 +52,7 @@ export default function PoliciesScreen() {
     <View style={{ flex: 1 }}>
       <Header title="Policies & circulars" />
       <QueryList
-        fab={canEdit}
+        fab={canCreate}
         query={list}
         empty={term ? 'No matching policies or circulars found.' : 'No policies or circulars found.'}
         header={
@@ -62,19 +67,22 @@ export default function PoliciesScreen() {
               search={search}
               onSearch={setSearch}
               placeholder="Search name, code or category">
-              <ExportBar
-                compact
-                disabled={!list.data.length}
-                getData={() => ({
-                  name: 'policies-circulars',
-                  title: 'Policies & Circulars',
-                  summary: [{ label: 'Records', value: String(list.data.length) }],
-                  columns: ['Code', 'Document name', 'Category', 'Effective date', 'Document', 'Description'],
-                  rows: list.data.map((p) =>
-                    [p.code || p.id, p.name, p.category, p.effectiveDate, p.file, p.description].map((x) => x || '—'),
-                  ),
-                })}
-              />
+              {formats.length ? (
+                <ExportBar
+                  compact
+                  formats={formats}
+                  disabled={!list.data.length}
+                  getData={() => ({
+                    name: 'policies-circulars',
+                    title: 'Policies & Circulars',
+                    summary: [{ label: 'Records', value: String(list.data.length) }],
+                    columns: ['Code', 'Document name', 'Category', 'Effective date', 'Document', 'Description'],
+                    rows: list.data.map((p) =>
+                      [p.code || p.id, p.name, p.category, p.effectiveDate, p.file, p.description].map((x) => x || '—'),
+                    ),
+                  })}
+                />
+              ) : null}
             </ListToolbar>
           </View>
         }
@@ -110,7 +118,7 @@ export default function PoliciesScreen() {
           </ItemCard>
         )}
       />
-      {canEdit && !isOrgMode ? (
+      {canCreate && !isOrgMode ? (
         <Fab label="Add document" onPress={() => router.push('/admin/masters/policies/form')} />
       ) : null}
       {view ? (

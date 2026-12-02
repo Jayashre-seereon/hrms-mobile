@@ -17,8 +17,7 @@ const isReadyToClose = (tour) => {
   const totals = tourExpenseTotals(tour);
   const reviewsComplete = (tour.expenses ?? []).every((expense) => expense.approved || expense.rejected);
   return (
-    reviewsComplete &&
-    (tour.settlement || tour.encashment || (totals.encashable === 0 && totals.refundable === 0))
+    reviewsComplete && (tour.settlement || tour.encashment || (totals.encashable === 0 && totals.refundable === 0))
   );
 };
 
@@ -29,8 +28,9 @@ export const hasExpensePanel = (t) => !['Rejected', 'Pending Approval', 'Pending
 export function TourCard({ tour: t, access, onOpen }) {
   const c = useColors();
   const [rejecting, setRejecting] = useState(false);
-  const { me, canManage, canCreateTour } = access;
-  const mayDecide = canDecideTour(t, me);
+  const { me, canApproveTour, canRejectTour, canDispatchTour, canCloseTour } = access;
+  // Whose turn it is in the approval chain, then the role's own Approve / Reject grant (web TourWorkspace).
+  const mayDecide = canDecideTour(t, me) && (canApproveTour || canRejectTour);
   const totals = tourExpenseTotals(t);
   return (
     <Card style={{ gap: 8 }}>
@@ -61,14 +61,15 @@ export function TourCard({ tour: t, access, onOpen }) {
       <Actions
         items={[
           t.status === 'Pending HR Dispatch' &&
-            canCreateTour && {
+            canDispatchTour && {
               title: 'Send to employee',
               onPress: () => toast(dispatchTourToEmployee(t.id, me).message),
             },
-          mayDecide && { title: 'Approve', onPress: () => toast(decideTour(t.id, me.id, 'Approved').message) },
-          mayDecide && { title: 'Reject', variant: 'outline', onPress: () => setRejecting(true) },
+          mayDecide &&
+            canApproveTour && { title: 'Approve', onPress: () => toast(decideTour(t.id, me.id, 'Approved').message) },
+          mayDecide && canRejectTour && { title: 'Reject', variant: 'outline', onPress: () => setRejecting(true) },
           t.status === 'Completed' &&
-            canManage &&
+            canCloseTour &&
             isReadyToClose(t) && {
               title: 'Close',
               variant: 'outline',

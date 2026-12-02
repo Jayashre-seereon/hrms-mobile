@@ -67,7 +67,7 @@ export function ProjectsScreen({ portal }) {
   const base = org ? '/admin/projects' : '/my-projects';
   const router = useRouter();
   const ws = useWorkspace(portal);
-  const { me, allProjects, allTasks, projects, tasks, scopeEmployeeId, canManage } = ws;
+  const { me, allProjects, allTasks, projects, tasks, scopeEmployeeId } = ws;
 
   const [picked, setTab] = useState('projects');
   const [projectQ, setProjectQ] = useState('');
@@ -75,9 +75,10 @@ export function ProjectsScreen({ portal }) {
   const [taskStatusFilter, setTaskStatusFilter] = useState('all');
   const [taskProjectFilter, setTaskProjectFilter] = useState('all');
   const [taskQ, setTaskQ] = useState('');
-  const showProjects = useTabEnabled(path, 'projects');
-  const showTasks = useTabEnabled(path, 'tasks');
-  const showUpdates = useTabEnabled(path, 'updates');
+  // Web ProjectsWorkspace: Projects needs View on the projects screen, Tasks and Updates View on the tasks screen.
+  const showProjects = useTabEnabled(path, 'projects') && ws.canViewProjects;
+  const showTasks = useTabEnabled(path, 'tasks') && ws.canViewTasks;
+  const showUpdates = useTabEnabled(path, 'updates') && ws.canViewTasks;
 
   const shownProjects = projects.filter(
     (p) =>
@@ -182,9 +183,7 @@ export function ProjectsScreen({ portal }) {
       subtitle: scopeEmployeeId
         ? `Projects ${nameOf(scopeEmployeeId)} is part of`
         : 'All projects with owner, phase, timeline and progress',
-      filters: [
-        { label: 'Status', value: projectStatusFilter === 'all' ? 'All statuses' : projectStatusFilter },
-      ],
+      filters: [{ label: 'Status', value: projectStatusFilter === 'all' ? 'All statuses' : projectStatusFilter }],
       summary: [
         { label: 'Projects', value: String(projectKpi.total) },
         { label: 'Active', value: String(projectKpi.active) },
@@ -208,7 +207,9 @@ export function ProjectsScreen({ portal }) {
   const newTask = () => {
     const locked = taskProjectFilter !== 'all' && taskProjectFilter !== 'misc';
     router.push(
-      locked ? { pathname: '/admin/projects/new-task', params: { projectId: taskProjectFilter } } : '/admin/projects/new-task',
+      locked
+        ? { pathname: '/admin/projects/new-task', params: { projectId: taskProjectFilter } }
+        : '/admin/projects/new-task',
     );
   };
 
@@ -232,8 +233,15 @@ export function ProjectsScreen({ portal }) {
               { icon: 'flag-outline', label: 'Open milestones', value: projectKpi.milestones, tone: 'info' },
             ]}
           />
-          {canManage ? <Button title="New Project" onPress={() => router.push('/admin/projects/new')} /> : null}
-          <Field label="Search" value={projectQ} onChangeText={setProjectQ} placeholder="Search projects, client, manager…" />
+          {ws.canCreateProject ? (
+            <Button title="New Project" onPress={() => router.push('/admin/projects/new')} />
+          ) : null}
+          <Field
+            label="Search"
+            value={projectQ}
+            onChangeText={setProjectQ}
+            placeholder="Search projects, client, manager…"
+          />
           <ChipRow
             value={projectStatusFilter}
             onChange={setProjectStatusFilter}
@@ -245,15 +253,17 @@ export function ProjectsScreen({ portal }) {
           <Muted>
             {shownProjects.length} of {projects.length}
           </Muted>
-          <Buttons>
-            <Button
-              key="csv"
-              title="CSV"
-              variant="outline"
-              onPress={() => exportCsv('projects', PROJECT_COLUMNS, projectRows())}
-            />
-            <Button key="pdf" title="PDF" variant="outline" onPress={downloadProjectsPdf} />
-          </Buttons>
+          {ws.canExportProjects ? (
+            <Buttons>
+              <Button
+                key="csv"
+                title="CSV"
+                variant="outline"
+                onPress={() => exportCsv('projects', PROJECT_COLUMNS, projectRows())}
+              />
+              <Button key="pdf" title="PDF" variant="outline" onPress={downloadProjectsPdf} />
+            </Buttons>
+          ) : null}
           {shownProjects.map((p) => {
             const pTasks = allTasks.filter((t) => t.projectId === p.id);
             const live = projectProgress(p, allTasks);
@@ -310,7 +320,7 @@ export function ProjectsScreen({ portal }) {
               },
             ]}
           />
-          {canManage ? <Button title="New Task" onPress={newTask} /> : null}
+          {ws.canCreateTask ? <Button title="New Task" onPress={newTask} /> : null}
           <Field label="Search" value={taskQ} onChangeText={setTaskQ} placeholder="Search tasks…" />
           <ChipRow
             value={taskStatusFilter}
@@ -330,15 +340,17 @@ export function ProjectsScreen({ portal }) {
           <Muted>
             {filteredTasks.length} of {tasks.length}
           </Muted>
-          <Buttons>
-            <Button
-              key="csv"
-              title="CSV"
-              variant="outline"
-              onPress={() => exportCsv('project-tasks', TASK_COLUMNS, taskRows())}
-            />
-            <Button key="pdf" title="PDF" variant="outline" onPress={downloadTasksPdf} />
-          </Buttons>
+          {ws.canExportTasks ? (
+            <Buttons>
+              <Button
+                key="csv"
+                title="CSV"
+                variant="outline"
+                onPress={() => exportCsv('project-tasks', TASK_COLUMNS, taskRows())}
+              />
+              <Button key="pdf" title="PDF" variant="outline" onPress={downloadTasksPdf} />
+            </Buttons>
+          ) : null}
           {filteredTasks.map((t) => (
             <TaskCard
               key={t.id}
@@ -364,7 +376,7 @@ export function ProjectsScreen({ portal }) {
             .filter((t) => t.updates.length > 0)
             .map((t) => {
               const project = allProjects.find((p) => p.id === t.projectId);
-              if (canManage && canDecideTaskUpdate(t, me.id, me.name))
+              if ((ws.canApproveTask || ws.canRejectTask) && canDecideTaskUpdate(t, me.id, me.name))
                 return (
                   <PendingUpdateCard
                     key={t.id}
@@ -373,6 +385,8 @@ export function ProjectsScreen({ portal }) {
                     by={me.name}
                     byId={me.id}
                     onOpen={() => openTask(t.id)}
+                    canApprove={ws.canApproveTask}
+                    canReject={ws.canRejectTask}
                   />
                 );
               const latest = pendingUpdateOf(t) ?? t.updates[0];
@@ -397,7 +411,7 @@ export function ProjectsScreen({ portal }) {
 }
 
 /** An update this person may approve or reject, in place. */
-function PendingUpdateCard({ task, project, by, byId, onOpen }) {
+function PendingUpdateCard({ task, project, by, byId, onOpen, canApprove, canReject }) {
   const c = useColors();
   const [reason, setReason] = useState('');
   const latest = pendingUpdateOf(task);
@@ -432,28 +446,32 @@ function PendingUpdateCard({ task, project, by, byId, onOpen }) {
         placeholder="Rejection reason (required to reject)"
       />
       <Buttons>
-        <Button
-          key="approve"
-          title="Approve"
-          onPress={() => {
-            Alert.alert(
-              'Projects & Assignments',
-              approveTaskUpdate(task.id, by, byId) ? 'Update approved' : 'No pending update to approve',
-            );
-          }}
-        />
-        <Button
-          key="reject"
-          title="Reject"
-          variant="outline"
-          disabled={!reason.trim()}
-          onPress={() => {
-            if (rejectTaskUpdate(task.id, by, reason.trim(), byId)) {
-              setReason('');
-              Alert.alert('Projects & Assignments', 'Update rejected');
-            }
-          }}
-        />
+        {canApprove ? (
+          <Button
+            key="approve"
+            title="Approve"
+            onPress={() => {
+              Alert.alert(
+                'Projects & Assignments',
+                approveTaskUpdate(task.id, by, byId) ? 'Update approved' : 'No pending update to approve',
+              );
+            }}
+          />
+        ) : null}
+        {canReject ? (
+          <Button
+            key="reject"
+            title="Reject"
+            variant="outline"
+            disabled={!reason.trim()}
+            onPress={() => {
+              if (rejectTaskUpdate(task.id, by, reason.trim(), byId)) {
+                setReason('');
+                Alert.alert('Projects & Assignments', 'Update rejected');
+              }
+            }}
+          />
+        ) : null}
       </Buttons>
     </Card>
   );

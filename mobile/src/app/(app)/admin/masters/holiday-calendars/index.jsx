@@ -3,9 +3,9 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Alert, View } from 'react-native';
 import { deleteHolidayCalendar, getHolidayCalendar, listHolidayCalendars } from '@/api/admin/masters-extra';
+import { MasterScreenGate, masterScreen, useScreenGate } from '@/features/masters-web/access';
 import { RecordSheet } from '@/features/masters-web/parts';
 import { errorMessage } from '@/lib/api';
-import { useAccess } from '@/lib/access';
 import { CompanyScopeNotice } from '@/lib/CompanyScopeNotice';
 import { Button } from '@/ui/components';
 import { fmtDate } from '@/ui/format';
@@ -13,15 +13,26 @@ import { Badge, Fab, Header, ItemCard, QueryList } from '@/ui/kit';
 import { ListToolbar } from '@/ui/ListToolbar';
 import { RowActions } from '@/ui/RowActions';
 const dayOf = (date) => new Date(`${date}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'short' });
+const SCREEN = masterScreen('holiday-calendars');
 /** Holiday calendars (web: Leave master → Holiday calendars). */
 export default function HolidayCalendarsScreen() {
+  return (
+    <MasterScreenGate screen={SCREEN} title="Holiday calendars">
+      <HolidayCalendars />
+    </MasterScreenGate>
+  );
+}
+
+function HolidayCalendars() {
   const router = useRouter();
   const [viewId, setViewId] = useState(null);
   const [search, setSearch] = useState('');
   const qc = useQueryClient();
-  const { can } = useAccess();
-  const canEdit = can('attendance.edit');
-  const canDelete = can('attendance.delete');
+  // Web LeaveMasterTab (holidays) in Master Data: + Calendar = Create, Bulk upload, Edit, Delete.
+  const gate = useScreenGate(SCREEN);
+  const canCreate = gate.can('Create');
+  const canEdit = gate.can('Edit');
+  const canDelete = gate.can('Delete');
   const q = useQuery({ queryKey: ['admin', 'masters', 'holiday-calendars'], queryFn: listHolidayCalendars });
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ['admin', 'masters', 'holiday-calendars'] });
@@ -57,7 +68,7 @@ export default function HolidayCalendarsScreen() {
     <View style={{ flex: 1 }}>
       <Header title="Holiday calendars" />
       <QueryList
-        fab={canEdit}
+        fab={canCreate}
         query={list}
         empty={term ? 'No matching holiday calendars found.' : 'No holiday calendars found.'}
         header={
@@ -72,7 +83,7 @@ export default function HolidayCalendarsScreen() {
               search={search}
               onSearch={setSearch}
               placeholder="Search holiday calendars">
-              {canEdit ? (
+              {gate.can('Bulk Upload') ? (
                 <Button
                   size="sm"
                   icon="cloud-upload-outline"
@@ -104,7 +115,7 @@ export default function HolidayCalendarsScreen() {
           </ItemCard>
         )}
       />
-      {canEdit ? (
+      {canCreate ? (
         <Fab label="Add holiday calendar" onPress={() => router.push('/admin/masters/holiday-calendars/form')} />
       ) : null}
       {view ? (

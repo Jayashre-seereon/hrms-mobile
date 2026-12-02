@@ -3,7 +3,8 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { Gate, Notice } from '@/features/ops/Gate';
 import { useOrgPage } from '@/features/ops/access';
-import { useVisibleEmployees } from '@/features/ops/leave';
+import { LEAVE_BALANCE_SCREEN, useVisibleEmployees } from '@/features/ops/leave';
+import { useScreenAccess } from '@/lib/access';
 import { FileChips, Heading, Section, Wrap } from '@/features/ops/parts';
 import { Button, Card, Muted } from '@/ui/components';
 import { Progress, StatTile } from '@/ui/dashboard';
@@ -189,8 +190,9 @@ function Record({ id }) {
 export default function LeaveRecordScreen() {
   const { id } = useLocalSearchParams();
   const page = useOrgPage('/org/leave', 'leave');
+  const canView = useScreenAccess(LEAVE_BALANCE_SCREEN).can('View');
   return (
-    <Gate page={page} title="Leave record">
+    <Gate page={page} title="Leave record" allow={canView}>
       <Record id={String(id)} />
     </Gate>
   );

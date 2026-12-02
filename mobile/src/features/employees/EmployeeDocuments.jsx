@@ -24,7 +24,10 @@ import { Button, Card, Loading, Muted } from '@/ui/components';
 import { useColors } from '@/ui/theme';
 import { ALLOWED_FILE_TYPES, MAX_FILE_SIZE } from './constants';
 
-/** Same register as the web (labels + the employee-record URL field for each type). */
+/**
+ * Same register as the web (type, label, and the employee-record URL field when it is not "<type>_url").
+ * The passport photo is saved as the employee photo, so its link is profile_photo_url (a signed image link).
+ */
 export const DOCUMENT_REGISTER = [
   ['aadhaar_card', 'Aadhaar Card'],
   ['pan_card', 'PAN Card'],
@@ -35,7 +38,7 @@ export const DOCUMENT_REGISTER = [
   ['appointment_letter', 'Appointment Letter'],
   ['educational_certificate', 'Educational Certificate'],
   ['address_proof', 'Address Proof'],
-  ['passport_photo', 'Passport Photo'],
+  ['photo', 'Passport Photo', 'profile_photo_url'],
   ['e_signature', 'E-Signature'],
   ['employer_signature', 'Signature of the Employer'],
   ['passbook', 'Cancelled Cheque / Passbook'],
@@ -64,7 +67,8 @@ export default function EmployeeDocuments({ employeeId, employee = {}, documents
   const qc = useQueryClient();
   const [selected, setSelected] = useState({});
   const uploadedTypes = new Set(documents.map((d) => d.document_type));
-  const isUploaded = (type) => !!employee[`${type}_url`] || uploadedTypes.has(type);
+  const urlField = (type) => DOCUMENT_REGISTER.find(([t]) => t === type)?.[2] ?? `${type}_url`;
+  const isUploaded = (type) => !!employee[urlField(type)] || uploadedTypes.has(type);
 
   const save = useMutation({
     mutationFn: async () => {
@@ -92,7 +96,8 @@ export default function EmployeeDocuments({ employeeId, employee = {}, documents
     try {
       const rows = await getEmployeeDocuments(employeeId);
       const d = rows.find((x) => x.document_type === type);
-      const src = resolveApiUrl(d?.view_url);
+      // The photo and signatures are not in the documents list; the record carries a signed image link instead.
+      const src = resolveApiUrl(d?.view_url || employee[urlField(type)]);
       if (!src) {
         Alert.alert(label, 'This document is not available to preview.');
         return;

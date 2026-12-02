@@ -10,6 +10,7 @@ import {
   getEmployeeLookup,
   listCases,
 } from '@/api/admin/cases';
+import { caseAccess } from '@/features/employees/screens';
 import { useAccess } from '@/lib/access';
 import { CompanyScopeNotice } from '@/lib/CompanyScopeNotice';
 import { Card, Field, Muted } from '@/ui/components';
@@ -32,23 +33,35 @@ export default function AdminCaseListScreen() {
   const router = useRouter();
   const { type, employee_id: employeeId } = useLocalSearchParams();
   const cfg = caseTypeOf(type);
-  const { isAdmin, can } = useAccess();
-  const canEdit = isAdmin || can('employee.edit');
+  const { canScreen } = useAccess();
+  // Web tab of this register: View to open it, Create for New / Open (Approve to process a retirement).
+  const access = caseAccess(canScreen, type);
   const [status, setStatus] = useState('all');
   const [search, setSearch] = useState('');
 
   const list = useQuery({
     queryKey: ['admin', 'cases', String(type), status, employeeId ? String(employeeId) : ''],
     queryFn: () => listCases(String(type), { status, employeeId: employeeId ? String(employeeId) : undefined }),
-    enabled: !!cfg,
+    enabled: !!cfg && access.view,
   });
-  const lookup = useQuery({ queryKey: ['admin', 'cases', 'employee-lookup'], queryFn: getEmployeeLookup, enabled: !!cfg });
+  const lookup = useQuery({
+    queryKey: ['admin', 'cases', 'employee-lookup'],
+    queryFn: getEmployeeLookup,
+    enabled: !!cfg && access.view,
+  });
 
   if (!cfg)
     return (
       <View style={{ flex: 1 }}>
         <Header title="Cases" />
         <Muted style={{ padding: 16 }}>Unknown case type.</Muted>
+      </View>
+    );
+  if (!access.view)
+    return (
+      <View style={{ flex: 1 }}>
+        <Header title={cfg.title} />
+        <Muted style={{ padding: 16 }}>You do not have access to {cfg.title.toLowerCase()}.</Muted>
       </View>
     );
 
@@ -107,7 +120,7 @@ export default function AdminCaseListScreen() {
           );
         }}
       />
-      {canEdit ? <Fab onPress={() => router.push(`/admin/cases/${cfg.key}/new`)} /> : null}
+      {access.create ? <Fab onPress={() => router.push(`/admin/cases/${cfg.key}/new`)} /> : null}
     </View>
   );
 }

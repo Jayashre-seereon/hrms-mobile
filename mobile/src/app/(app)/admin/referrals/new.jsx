@@ -5,12 +5,27 @@ import { Alert, Pressable, Text, View } from 'react-native';
 import { personName } from '@/api/admin/common';
 import { getEmployees } from '@/api/admin/employees';
 import { createReferralOnBehalf, getOpenPosts, getReferralMeta, REFERRAL_RELATIONS } from '@/api/referrals';
+import { REFERRALS } from '@/features/employees/screens';
 import { errorMessage } from '@/lib/api';
+import { useAccess } from '@/lib/access';
 import { Button, Card, ErrorText, Field, Muted } from '@/ui/components';
 import { Header, Page, Select } from '@/ui/kit';
 import { useColors } from '@/ui/theme';
 /** HR "Log referral on behalf" (web: ReferralsTab.jsx ReferralForm → POST /referrals). */
 export default function NewAdminReferralScreen() {
+  const { canScreen } = useAccess();
+  // Web "Log referral on behalf": Create on Referrals.
+  if (!canScreen(REFERRALS, 'Create'))
+    return (
+      <View style={{ flex: 1 }}>
+        <Header title="Log referral" />
+        <Muted style={{ padding: 16 }}>You do not have permission to log referrals.</Muted>
+      </View>
+    );
+  return <NewReferralForm />;
+}
+
+function NewReferralForm() {
   const c = useColors();
   const router = useRouter();
   const qc = useQueryClient();

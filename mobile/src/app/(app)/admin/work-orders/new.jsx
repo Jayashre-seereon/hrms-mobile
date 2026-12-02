@@ -2,9 +2,10 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
 import { Gate } from '@/features/ops/Gate';
-import { useOrgPage, WORK_ORDER_ROLES } from '@/features/ops/access';
+import { useOrgPage } from '@/features/ops/access';
 import { pickAttachments } from '@/features/ops/files';
 import { Actions, Heading, RemovableChip, Wrap } from '@/features/ops/parts';
+import { useWorkOrderAccess } from '@/features/ops/work-orders';
 import { errorMessage } from '@/lib/api';
 import { Button, Card, ErrorText, Field, Muted } from '@/ui/components';
 import { DateField, Header, Page, Select, toISODate } from '@/ui/kit';
@@ -17,18 +18,12 @@ import { addWorkOrder, WO_PURPOSES } from '@/web/features/employees/data/work-or
 import { useActiveOrgId } from '@/web/features/organization/data/group-data';
 
 const opt = (list) => list.map((v) => ({ value: v, label: v }));
-const DEMAND_ROLES = [
-  'Project Manager',
-  'Delivery Head',
-  'Account Manager',
-  'Department Head',
-  'Client',
-  'Management',
-];
+const DEMAND_ROLES = ['Project Manager', 'Delivery Head', 'Account Manager', 'Department Head', 'Client', 'Management'];
 const APPROVER_ROLES = ['CEO', 'COO', 'CFO', 'Delivery Head', 'Department Head'];
 /** People are stored by name (as in the web), so each name is offered once. */
-const byName = (list) =>
-  [...new Map(list.map((e) => [e.name, { value: e.name, label: `${e.name} · ${e.role}` }])).values()];
+const byName = (list) => [
+  ...new Map(list.map((e) => [e.name, { value: e.name, label: `${e.name} · ${e.role}` }])).values(),
+];
 
 /** Numbered form section. */
 function Section({ n, title, sub, children }) {
@@ -189,7 +184,12 @@ function NewWorkOrder() {
           multiline
           placeholder="Deliverables, SLAs, deployment plan…"
         />
-        <Select label="Priority" value={priority} onChange={setPriority} options={opt(['Low', 'Normal', 'High', 'Critical'])} />
+        <Select
+          label="Priority"
+          value={priority}
+          onChange={setPriority}
+          options={opt(['Low', 'Normal', 'High', 'Critical'])}
+        />
         <Field label="Headcount required" value={headcount} onChangeText={setHeadcount} keyboardType="number-pad" />
         <Field
           label="Client contact"
@@ -207,7 +207,12 @@ function NewWorkOrder() {
           onChange={setDemandedByName}
           options={byName(people)}
         />
-        <Select label="Demander's role" value={demandedByRole} onChange={setDemandedByRole} options={opt(DEMAND_ROLES)} />
+        <Select
+          label="Demander's role"
+          value={demandedByRole}
+          onChange={setDemandedByRole}
+          options={opt(DEMAND_ROLES)}
+        />
         <Select
           label="Approved by"
           placeholder="Approver"
@@ -216,12 +221,22 @@ function NewWorkOrder() {
           options={byName(people.filter((e) => /Chief|Head|Director|Manager|CEO|COO|CFO/i.test(e.role)))}
         />
         <Muted style={{ fontSize: 12 }}>Leave blank → work order stays on hold</Muted>
-        <Select label="Approver's role" value={approvedByRole} onChange={setApprovedByRole} options={opt(APPROVER_ROLES)} />
+        <Select
+          label="Approver's role"
+          value={approvedByRole}
+          onChange={setApprovedByRole}
+          options={opt(APPROVER_ROLES)}
+        />
         <OptionalDate label="Approved on" value={approvedOn} onChange={setApprovedOn} />
       </Section>
 
       <Section n={3} title="Locations & timeline">
-        <Field label="Primary client site *" value={clientSite} onChangeText={setClientSite} placeholder="Site name and city" />
+        <Field
+          label="Primary client site *"
+          value={clientSite}
+          onChangeText={setClientSite}
+          placeholder="Site name and city"
+        />
         <Select label="Home office *" placeholder="Office" value={office} onChange={setOffice} options={opt(OFFICES)} />
         <DateField label="Start *" value={startDate} onChange={setStartDate} />
         <OptionalDate label="End" value={endDate} onChange={setEndDate} />
@@ -233,7 +248,11 @@ function NewWorkOrder() {
               onChangeText={(t) => setLocations(locations.map((x, j) => (j === i ? t : x)))}
               placeholder="Warehouse / secondary site / remote"
             />
-            <Button title="Remove location" variant="outline" onPress={() => setLocations(locations.filter((_, j) => j !== i))} />
+            <Button
+              title="Remove location"
+              variant="outline"
+              onPress={() => setLocations(locations.filter((_, j) => j !== i))}
+            />
           </View>
         ))}
         <Button title="Add location" variant="outline" onPress={() => setLocations([...locations, ''])} />
@@ -330,8 +349,10 @@ function NewWorkOrder() {
 
 export default function NewWorkOrderScreen() {
   const page = useOrgPage('/org/attendance', 'attendance');
+  // Web WorkOrdersTab: "New work order" needs Create.
+  const { canView, canCreate } = useWorkOrderAccess();
   return (
-    <Gate page={page} title="New work order" allow={WORK_ORDER_ROLES.includes(page.user.role)}>
+    <Gate page={page} title="New work order" allow={canView && canCreate}>
       <NewWorkOrder />
     </Gate>
   );

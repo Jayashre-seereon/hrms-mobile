@@ -49,6 +49,17 @@ export async function patchEmployeeForm(id, formData) {
   return data?.data && !Array.isArray(data.data) ? data.data : data;
 }
 
+/**
+ * DELETE /employees/{id} — permanently delete an employee and their sign-in account (web: deleteEmployee).
+ * Admin accounts only (403 for an employee); 404 outside your scope, 400 for your own record, 409 for an admin
+ * account. Returns { message, id, employee_code }. The web list has no Delete button at present, so neither has this app.
+ */
+export async function deleteEmployee(id) {
+  if (!id) throw new Error('Employee profile ID is required.');
+  const { data } = await api.delete(`/employees/${encodeURIComponent(id)}`);
+  return data;
+}
+
 /** GET /payroll/pay-components → [{ code, name, calculation_type }] — the codes pc_<CODE> accepts. */
 export async function getPayComponents() {
   const { data } = await api.get('/payroll/pay-components');
@@ -160,8 +171,8 @@ export async function patchEmployee(id, employeeData) {
 
 /**
  * Document types POST/PATCH /employees/{id}/documents accept (one multipart file field each).
- * passport_photo / e_signature / employer_signature are not accepted here — they go through
- * PATCH /employees/{id}/form (the Edit form).
+ * photo (the passport photo, saved as the employee photo) / e_signature / employer_signature are not accepted here —
+ * they go through PATCH /employees/{id}/form (the Edit form).
  */
 export const DOCUMENT_UPLOAD_TYPES = [
   ['aadhaar_card', 'Aadhaar Card'],
@@ -271,7 +282,7 @@ export async function downloadEmployeeFormXiii(employeeId, fallbackName) {
 /** Downloads Form XIII and opens the share sheet (native) or saves the file (web). */
 export async function downloadAndShareFormXiii(employeeId, fallbackName) {
   const { bytes, filename } = await downloadEmployeeFormXiii(employeeId, fallbackName);
-  const safeName = filename.replace(/[\/:*?"<>|]+/g, '_');
+  const safeName = filename.replace(/[/:*?"<>|]+/g, '_');
   if (Platform.OS === 'web') {
     const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
     const a = document.createElement('a');
