@@ -9,7 +9,12 @@ import {
   resolveApiUrl,
 } from "@/api/employeeApi";
 import { organizationApi } from "@/api/organizationApi";
-import { generateWorkEmail, isDuplicateWorkEmail } from "@/features/employees/data/workEmail";
+import {
+  generateWorkEmail,
+  isDuplicateWorkEmail,
+  normalizeWorkEmailPrefix,
+} from "@/features/employees/data/workEmail";
+import Company_api from "@/api/company";
 import { DocPreviewDialog } from "@/features/employees/components/DocPreviewDialog";
 import { useSearch } from "@/lib/navigation";
 import { captureFiles } from "@/lib/attachments";
@@ -25,8 +30,8 @@ import {
   useState,
 } from "react";
 import { toast } from "sonner";
-import { useSessionStore, canCreateEmployee } from "@/features/auth/data/session-store";
-import { useCan } from "@/features/auth/data/module-access";
+import { useSessionStore } from "@/features/auth/data/session-store";
+import { useCanScreen } from "@/features/auth/data/module-access";
 import SuperAdmin_auth from "@/api/SuperAdmin_auth";
 import Branch_api from "@/api/branch";
 import {
@@ -72,6 +77,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { CompanyAdminDialog } from "@/features/employees/components/CompanyAdminDialog";
+import { DeleteEmployeeDialog } from "@/features/employees/components/DeleteEmployeeDialog";
 import {
   canManageCompanyAdmins,
   companyIdFor,
@@ -165,13 +171,33 @@ function Employees() {
   const me = useCurrentUser();
   const session = useSessionStore();
   const roleUpper = String(session.role || me?.role || "").toUpperCase();
-  const isEmployeeRole = roleUpper === "EMPLOYEE";
-  // `permissions` from the backend: add / edit need "employee.edit" (module level), admins hold it by scope.
-  const canDo = useCan();
-  const canManagePeople =
-    (can(me.role, "employee.manage") || canCreateEmployee(session.role)) &&
-    !isEmployeeRole &&
-    canDo("employee.edit");
+  const canOnEmployeeScreen = useCanScreen();
+  const employeeScreenCode = (screenKey) => `employee.employee-management.${screenKey}`;
+  const canViewEmployeeScreen = (screenKey) =>
+    canOnEmployeeScreen(employeeScreenCode(screenKey), "View");
+  const employeeTabs = [
+    { value: "all", screen: "all-employees" },
+    { value: "promotions", screen: "employee-promotions" },
+    { value: "transfers", screen: "employee-transfers" },
+    { value: "resignations", screen: "employee-resignations" },
+    { value: "terminations", screen: "employee-terminations" },
+    { value: "warnings", screen: "employee-warnings" },
+    { value: "complaints", screen: "employee-complaints" },
+    { value: "referrals", screen: "employee-referrals" },
+    { value: "insurance", screen: "employee-insurance" },
+    { value: "retirement", screen: "employee-retirement" },
+  ];
+  const visibleEmployeeTabs = employeeTabs.filter((tab) => canViewEmployeeScreen(tab.screen));
+  // Employee actions are granted per screen by the role's permission matrix.
+  const canCreateOnAllEmployees =
+    canOnEmployeeScreen(employeeScreenCode("all-employees"), "Create");
+  const canEditOnAllEmployees =
+    canOnEmployeeScreen(employeeScreenCode("all-employees"), "Edit");
+  const canExportAllEmployees = canOnEmployeeScreen(employeeScreenCode("all-employees"), "Export");
+  const canBulkUploadEmployees = canOnEmployeeScreen(employeeScreenCode("all-employees"), "Bulk Upload");
+  const canDownloadEmployeeForm = canOnEmployeeScreen(employeeScreenCode("all-employees"), "Download");
+  // The row Delete button was removed from the list; the dialog below stays wired so it can be brought back.
+  const [deletingEmployee, setDeletingEmployee] = useState(null);
   const orgName = useOrgs().find((o) => o.id === orgId)?.name ?? "Organization";
   const directory = useDirectory();
   // Always show the live record — the dialog kept the row captured at click time, so a promotion / transfer made from
@@ -381,37 +407,41 @@ function Employees() {
         </div>
       </div>
 
-      <Tabs defaultValue="all">
+      <Tabs defaultValue={visibleEmployeeTabs[0]?.value ?? "all"}>
         <ScrollTabsList>
-          <TabsTrigger value="all">All</TabsTrigger>
-          <TabsTrigger value="promotions">Promotions</TabsTrigger>
-          <TabsTrigger value="transfers">Transfers</TabsTrigger>
-          <TabsTrigger value="resignations">Resignations</TabsTrigger>
-          <TabsTrigger value="terminations">Terminations</TabsTrigger>
-          <TabsTrigger value="warnings">Warnings</TabsTrigger>
-          <TabsTrigger value="complaints">Complaints</TabsTrigger>
-          <TabsTrigger value="referrals">Referrals</TabsTrigger>
-          <TabsTrigger value="insurance">Insurance</TabsTrigger>
-          <TabsTrigger value="retirement">Retirement</TabsTrigger>
+          {canViewEmployeeScreen("all-employees") && <TabsTrigger value="all">All</TabsTrigger>}
+          {canViewEmployeeScreen("employee-promotions") && <TabsTrigger value="promotions">Promotions</TabsTrigger>}
+          {canViewEmployeeScreen("employee-transfers") && <TabsTrigger value="transfers">Transfers</TabsTrigger>}
+          {canViewEmployeeScreen("employee-resignations") && <TabsTrigger value="resignations">Resignations</TabsTrigger>}
+          {canViewEmployeeScreen("employee-terminations") && <TabsTrigger value="terminations">Terminations</TabsTrigger>}
+          {canViewEmployeeScreen("employee-warnings") && <TabsTrigger value="warnings">Warnings</TabsTrigger>}
+          {canViewEmployeeScreen("employee-complaints") && <TabsTrigger value="complaints">Complaints</TabsTrigger>}
+          {canViewEmployeeScreen("employee-referrals") && <TabsTrigger value="referrals">Referrals</TabsTrigger>}
+          {canViewEmployeeScreen("employee-insurance") && <TabsTrigger value="insurance">Insurance</TabsTrigger>}
+          {canViewEmployeeScreen("employee-retirement") && <TabsTrigger value="retirement">Retirement</TabsTrigger>}
         </ScrollTabsList>
 
-        <TabsContent value="all" className="space-y-6 pt-4">
+        {canViewEmployeeScreen("all-employees") && <TabsContent value="all" className="space-y-6 pt-4">
           <div className="flex flex-wrap justify-end gap-2">
-            <Button variant="outline" size="sm" onClick={exportList}>
-              <Download className="h-4 w-4" /> Export
-              {chosen.length ? ` (${chosen.length} selected)` : ""}
-            </Button>
-            {canManagePeople && <HireEmployeeDialog />}
-            {canManagePeople && <BulkEmployeeImportDialog open={openBulk} onOpenChange={setOpenBulk} onCreated={fetchBackendEmployees} />}
+            {canExportAllEmployees && (
+              <Button variant="outline" size="sm" onClick={exportList}>
+                <Download className="h-4 w-4" /> Export
+                {chosen.length ? ` (${chosen.length} selected)` : ""}
+              </Button>
+            )}
+            {canCreateOnAllEmployees && <HireEmployeeDialog />}
+            {canBulkUploadEmployees && <BulkEmployeeImportDialog open={openBulk} onOpenChange={setOpenBulk} onCreated={fetchBackendEmployees} />}
             <Dialog open={openAdd} onOpenChange={setOpenAdd}>
-              {canManagePeople && (
+              {canCreateOnAllEmployees && (
                 <DialogTrigger asChild>
                   <Button size="sm" className="bg-gradient-emerald shadow-premium text-white">
                     <Plus className="h-4 w-4" /> Add Employee (Detailed Form)
                   </Button>
                 </DialogTrigger>
               )}
-              <AddEmployeeDialog onClose={() => setOpenAdd(false)} onCreated={() => fetchBackendEmployees()} />
+              {canCreateOnAllEmployees && (
+                <AddEmployeeDialog onClose={() => setOpenAdd(false)} onCreated={() => fetchBackendEmployees()} />
+              )}
             </Dialog>
           </div>
           <Card className="shadow-card">
@@ -647,7 +677,7 @@ function Employees() {
                         </td>
                         <td className="p-3 whitespace-nowrap" onClick={(ev) => ev.stopPropagation()}>
                           <div className="flex items-center gap-1">
-                            <Button
+                            {canDownloadEmployeeForm && <Button
                               variant="ghost"
                               size="icon"
                               className="h-7 w-7"
@@ -661,7 +691,7 @@ function Employees() {
                               ) : (
                                 <Download className="h-4 w-4" />
                               )}
-                            </Button>
+                            </Button>}
                             <Button
                               variant="ghost"
                               size="sm"
@@ -671,7 +701,7 @@ function Employees() {
                             >
                               <CalendarDays className="h-3.5 w-3.5 mr-1" /> Leave
                             </Button>
-                            {canManagePeople && (
+                            {canEditOnAllEmployees && (
                               <Button
                                 variant="ghost"
                                 size="sm"
@@ -786,35 +816,35 @@ function Employees() {
               </div>
             </div>
           </Card>
-        </TabsContent>
+        </TabsContent>}
 
-        <TabsContent value="promotions" className="pt-4">
+        {canViewEmployeeScreen("employee-promotions") && <TabsContent value="promotions" className="pt-4">
           <PromotionsTab />
-        </TabsContent>
-        <TabsContent value="transfers" className="pt-4">
+        </TabsContent>}
+        {canViewEmployeeScreen("employee-transfers") && <TabsContent value="transfers" className="pt-4">
           <TransfersTab />
-        </TabsContent>
-        <TabsContent value="resignations" className="pt-4">
+        </TabsContent>}
+        {canViewEmployeeScreen("employee-resignations") && <TabsContent value="resignations" className="pt-4">
           <ResignationsTab />
-        </TabsContent>
-        <TabsContent value="terminations" className="pt-4">
+        </TabsContent>}
+        {canViewEmployeeScreen("employee-terminations") && <TabsContent value="terminations" className="pt-4">
           <TerminationsTab />
-        </TabsContent>
-        <TabsContent value="warnings" className="pt-4">
+        </TabsContent>}
+        {canViewEmployeeScreen("employee-warnings") && <TabsContent value="warnings" className="pt-4">
           <WarningsTab />
-        </TabsContent>
-        <TabsContent value="complaints" className="pt-4">
+        </TabsContent>}
+        {canViewEmployeeScreen("employee-complaints") && <TabsContent value="complaints" className="pt-4">
           <ComplaintsTab />
-        </TabsContent>
-        <TabsContent value="referrals" className="pt-4">
+        </TabsContent>}
+        {canViewEmployeeScreen("employee-referrals") && <TabsContent value="referrals" className="pt-4">
           <ReferralsTab />
-        </TabsContent>
-        <TabsContent value="insurance" className="pt-4">
+        </TabsContent>}
+        {canViewEmployeeScreen("employee-insurance") && <TabsContent value="insurance" className="pt-4">
           <InsuranceTab />
-        </TabsContent>
-        <TabsContent value="retirement" className="pt-4">
+        </TabsContent>}
+        {canViewEmployeeScreen("employee-retirement") && <TabsContent value="retirement" className="pt-4">
           <RetirementTab />
-        </TabsContent>
+        </TabsContent>}
       </Tabs>
 
       <EmployeeLeaveSheet empId={leaveFor} onClose={() => setLeaveFor(null)} />
@@ -823,6 +853,22 @@ function Employees() {
         action={adminAction}
         onClose={() => setAdminAction(null)}
         onDone={() => fetchBackendEmployees()}
+      />
+
+      <DeleteEmployeeDialog
+        employee={deletingEmployee}
+        onClose={() => setDeletingEmployee(null)}
+        onDone={(gone) => {
+          setChecked((p) => {
+            const n = new Set(p);
+            n.delete(gone.id);
+            return n;
+          });
+          if (picked?.id === gone.id) setPicked(null);
+          // Deleting the last row of a page would leave an empty page behind.
+          if (rows.length === 1 && page > 1) setPage(page - 1);
+          else fetchBackendEmployees();
+        }}
       />
 
       {/* Details Dialog */}
@@ -879,6 +925,7 @@ const FORM_TO_API = {
   bloodGroup: "blood_group",
   personalEmail: "personal_email",
   workEmail: "work_email",
+  employeeCode: "employee_code",
   whatsapp: "whatsapp_number",
   emergencyName: "emergency_contact_name",
   emergencyPhone: "emergency_contact_phone",
@@ -941,7 +988,7 @@ const LEGAL_KEYS = new Set([
   "pan_number", "aadhaar_number", "uan_number", "esic_number", "pf_member_id", "driving_license_number", "passport_number",
   "nominee_name", "pension_scheme", "family_details", "service_book_number",
   "aadhaar_card", "pan_card", "driving_license", "passport", "resume", "offer_letter", "appointment_letter",
-  "educational_certificate", "address_proof", "passport_photo", "e_signature", "employer_signature",
+  "educational_certificate", "address_proof", "photo", "e_signature", "employer_signature",
 ]);
 const EDUCATION_KEYS = new Set(["qualification", "institution", "year_of_passing", "education_score"]);
 
@@ -1194,18 +1241,15 @@ function PrevEmploymentBlock({ index, onRemove, init, docFiles, onSelect, onRemo
 }
 
 
-/** Random temp password containing upper, lower, digit and symbol. */
-function makeTempPassword() {
-  const sets = ["ABCDEFGHJKLMNPQRSTUVWXYZ", "abcdefghijkmnpqrstuvwxyz", "23456789", "@#$!%*"];
-  const rnd = (n) => crypto.getRandomValues(new Uint32Array(1))[0] % n;
-  const all = sets.join("");
-  const chars = sets.map((s) => s[rnd(s.length)]);
-  while (chars.length < 12) chars.push(all[rnd(all.length)]);
-  for (let i = chars.length - 1; i > 0; i--) {
-    const j = rnd(i + 1);
-    [chars[i], chars[j]] = [chars[j], chars[i]];
-  }
-  return chars.join("");
+/**
+ * First-login password: the first four letters of the first name (as typed) + date of birth as DDMMYY.
+ * Suryakant, born 2003-03-29 -> "Sury290303". A first name shorter than four letters is used whole.
+ * `dob` is the date input's value (YYYY-MM-DD); the form requires both, so they are always present on create.
+ */
+function makeTempPassword(firstName, dob) {
+  const letters = (firstName ?? "").replace(/[^\p{L}]/gu, "").slice(0, 4);
+  const [yyyy, mm, dd] = String(dob ?? "").split("-");
+  return `${letters}${dd ?? ""}${mm ?? ""}${(yyyy ?? "").slice(-2)}`;
 }
 
 /** Employee form: onboarding when `employee` is absent, the same form pre-filled with the record when present. */
@@ -1225,10 +1269,14 @@ function AddEmployeeDialog({ onClose, onCreated, employee }) {
   } = session;
 
   const roleUpper = String(sessionRole || me?.backendRole || me?.role || "").toUpperCase();
+  const canOnEmployeeScreen = useCanScreen();
+  const canSaveEmployee = canOnEmployeeScreen(
+    "employee.employee-management.all-employees",
+    isEdit ? "Edit" : "Create",
+  );
   const isSuperAdmin = roleUpper === "SUPER_ADMIN" || roleUpper === "SUPERADMIN";
   const isCompanyAdmin = roleUpper === "COMPANY_ADMIN";
   const isBranchAdmin = roleUpper === "BRANCH_ADMIN" || roleUpper === "BRANCHADMIN";
-  const isEmployee = roleUpper === "EMPLOYEE";
 
   // Values the uncontrolled inputs start with when editing — the full record from GET /employees/{id}.
   const [init] = useState(() => {
@@ -1339,6 +1387,11 @@ function AddEmployeeDialog({ onClose, onCreated, employee }) {
   const [apiOrgName, setApiOrgName] = useState("");
   const [firstNameVal, setFirstNameVal] = useState(init.firstName ?? "");
   const [lastNameVal, setLastNameVal] = useState(init.lastName ?? "");
+  // Account holder name follows First + Last name until the admin types their own (e.g. a different bank spelling).
+  // A saved name counts as typed, so editing an employee never overwrites it; clearing the box resumes auto-fill.
+  const [bankHolderVal, setBankHolderVal] = useState(init.bankHolder ?? "");
+  const [bankHolderTyped, setBankHolderTyped] = useState(!!init.bankHolder);
+  const bankHolderShown = bankHolderTyped ? bankHolderVal : `${firstNameVal} ${lastNameVal}`.trim();
   const [emailAttempt, setEmailAttempt] = useState(0);
   useEffect(() => {
     if (isEdit) return undefined;
@@ -1351,10 +1404,36 @@ function AddEmployeeDialog({ onClose, onCreated, employee }) {
       alive = false;
     };
   }, [isEdit]);
+  // Work email domain of the company the employee joins ("@testcase.co.in"). Super Admin: the picked company;
+  // everyone else: their own company. Empty when no company / no prefix → falls back to the Gmail format.
+  const workEmailCompanyId = isSuperAdmin ? selectedCompanyId : sessionCompanyId;
+  const [fetchedWorkEmailPrefix, setFetchedWorkEmailPrefix] = useState({ id: "", prefix: "" });
+  const listedCompany = backendCompanies.find((c) => String(c.id) === String(workEmailCompanyId));
+  useEffect(() => {
+    if (isEdit || !workEmailCompanyId || !isUuid(workEmailCompanyId) || listedCompany) return undefined;
+    let alive = true;
+    Company_api.getCompany(workEmailCompanyId)
+      .then((res) => {
+        const c = res?.data?.data ?? res?.data ?? {};
+        if (alive) setFetchedWorkEmailPrefix({ id: workEmailCompanyId, prefix: c?.work_email_prefix || "" });
+      })
+      .catch(() => alive && setFetchedWorkEmailPrefix({ id: workEmailCompanyId, prefix: "" }));
+    return () => {
+      alive = false;
+    };
+  }, [isEdit, workEmailCompanyId, listedCompany]);
+  const companyWorkEmailPrefix = normalizeWorkEmailPrefix(
+    listedCompany
+      ? listedCompany.work_email_prefix
+      : fetchedWorkEmailPrefix.id === workEmailCompanyId
+        ? fetchedWorkEmailPrefix.prefix
+        : "",
+  );
   const generatedWorkEmail = generateWorkEmail({
     first: firstNameVal,
     last: lastNameVal,
     org: apiOrgName || localOrgName,
+    domain: companyWorkEmailPrefix,
     attempt: emailAttempt,
   });
   const [payComponents, setPayComponents] = useState([]);
@@ -1387,10 +1466,15 @@ function AddEmployeeDialog({ onClose, onCreated, employee }) {
   }, [isEdit, employee?.id]);
 
   // Signed view URLs expire (~15 min), so a fresh one is fetched each time a preview opens.
-  const previewExistingDoc = async (type, label) => {
+  const previewExistingDoc = async (type, label, directUrl) => {
     try {
       const res = await getEmployeeDocuments(employee.id);
       const d = (res?.documents ?? []).find((x) => x.document_type === type);
+      // The photo is not in the documents list; the employee record carries a signed image link instead.
+      if (!d && directUrl) {
+        setDocPreview({ title: label, src: resolveApiUrl(directUrl), isPdf: false });
+        return;
+      }
       const src = resolveApiUrl(d?.view_url);
       if (!src) {
         toast.error("This document is not available to preview.");
@@ -1528,8 +1612,8 @@ function AddEmployeeDialog({ onClose, onCreated, employee }) {
     const root = formRef.current;
     if (!root || submittingRef.current) return;
 
-    if (isEmployee) {
-      toast.error("Employees are not authorized to create or onboard employees.");
+    if (!canSaveEmployee) {
+      toast.error(`You do not have permission to ${isEdit ? "edit" : "create"} employees.`);
       return;
     }
 
@@ -1553,6 +1637,7 @@ function AddEmployeeDialog({ onClose, onCreated, employee }) {
       ["personalEmail", "Personal email"],
       ["phone", "Mobile number"],
       ["doj", "Date of joining"],
+      ...(isEdit ? [] : [["employeeCode", "Employee ID"]]),
     ];
     const missing = required.filter(([k]) => !v[k]?.trim()).map(([, l]) => l);
     if (wageType !== "Monthly" && wageType !== "Daily") missing.push("Wage type");
@@ -1610,7 +1695,9 @@ function AddEmployeeDialog({ onClose, onCreated, employee }) {
       dob: v.dob,
       doj: v.doj,
       ctc: localCtc,
-      workEmail: v.workEmail,
+      // Edit never sends the work email (it is locked on PATCH), so it is not checked either: the duplicate check
+      // found the employee's own address and blocked every edit with "… is already issued to another employee".
+      workEmail: isEdit ? "" : v.workEmail,
     });
     if (validationError) {
       return fail(
@@ -1642,11 +1729,13 @@ function AddEmployeeDialog({ onClose, onCreated, employee }) {
     const departmentIdParam = deptId;
     const selectedBranchName = backendBranches.find((b) => b.id === effectiveBranchId)?.name ?? "";
 
-    const tempPassword = isEdit ? "" : makeTempPassword();
+    const tempPassword = isEdit ? "" : makeTempPassword(v.firstName?.trim(), v.dob);
 
     const apiFields = {
       first_name: v.firstName.trim(),
       ...(isEdit ? {} : { password: tempPassword }),
+      // Employee ID typed by the admin (required on create, checked above). Not editable later.
+      ...(!isEdit && v.employeeCode?.trim() ? { employee_code: v.employeeCode.trim() } : {}),
       last_name: v.lastName?.trim() || "",
       work_email: workEmail,
       personal_email: v.personalEmail?.trim() || "",
@@ -1905,6 +1994,7 @@ function AddEmployeeDialog({ onClose, onCreated, employee }) {
               first: v.firstName,
               last: v.lastName,
               org: apiOrgName || localOrgName,
+              domain: companyWorkEmailPrefix,
               attempt,
             });
             formData.set("work_email", workEmail);
@@ -2254,8 +2344,9 @@ function AddEmployeeDialog({ onClose, onCreated, employee }) {
                         placeholder="Generated from the employee name"
                       />
                       <p className="text-muted-foreground mt-1 text-[11px]">
-                        Auto-generated — create this Gmail account for the employee. If it is already
-                        taken, a similar address is chosen on save.
+                        {companyWorkEmailPrefix
+                          ? `Auto-generated from the employee name and the company's work email domain (${companyWorkEmailPrefix}). If it is already taken, a similar address is chosen on save.`
+                          : "Auto-generated — create this Gmail account for the employee. If it is already taken, a similar address is chosen on save."}
                       </p>
                     </>
                   )}
@@ -2600,12 +2691,20 @@ function AddEmployeeDialog({ onClose, onCreated, employee }) {
                   onSelect={handleDocSelect}
                   onRemove={handleDocRemove}
                 />
+                {/* Sent as "photo": the backend saves it as the employee photo, which Form XIII prints in its
+                    photograph box (it ignored the old "passport_photo" name, so no photo was ever saved). */}
                 <FileUpload
-                  name="passport_photo"
+                  name="photo"
                   label="Passport Photo"
-                  existing={existingDocs["passport_photo"]}
-                  onPreviewExisting={() => previewExistingDoc("passport_photo", "passport_photo")}
-                  file={docFiles["passport_photo"]}
+                  hint="JPG, PNG or WEBP · max 2 MB"
+                  existing={
+                    existingDocs["photo"] ??
+                    (employee?.profile_photo_url ? { file_name: "Passport photo" } : undefined)
+                  }
+                  onPreviewExisting={() =>
+                    previewExistingDoc("photo", "Passport Photo", employee?.profile_photo_url)
+                  }
+                  file={docFiles["photo"]}
                   onSelect={handleDocSelect}
                   onRemove={handleDocRemove}
                 />
@@ -2666,7 +2765,15 @@ function AddEmployeeDialog({ onClose, onCreated, employee }) {
 
               <FieldRow>
                 <Field label="Account Holder Name" required>
-                  <Input name="bankHolder" defaultValue={init.bankHolder} placeholder="As per bank records" />
+                  <Input
+                    name="bankHolder"
+                    value={bankHolderShown}
+                    onChange={(e) => {
+                      setBankHolderVal(e.target.value);
+                      setBankHolderTyped(e.target.value.trim() !== "");
+                    }}
+                    placeholder="Filled from First + Last name"
+                  />
                 </Field>
                 <Field label="Bank Name" required>
                   <Input name="bankName" defaultValue={init.bankName} placeholder="HDFC Bank" />
@@ -2761,12 +2868,6 @@ function AddEmployeeDialog({ onClose, onCreated, employee }) {
 
               {/* Placement scope */}
               <div className="space-y-3 rounded-xl border border-emerald-100 bg-emerald-50/40 p-4 dark:border-emerald-950 dark:bg-emerald-950/20">
-                {isEmployee && (
-                  <p className="text-destructive text-xs font-medium">
-                    Access Restricted: Employees cannot create or onboard other employees.
-                  </p>
-                )}
-
                 {isSuperAdmin && (
                   <FieldRow>
                     <Field label="Company Placement">
@@ -2907,8 +3008,15 @@ function AddEmployeeDialog({ onClose, onCreated, employee }) {
               </div>
 
               <FieldRow>
-                <Field label="Employee ID">
-                  <Input placeholder="Auto-assigned on create" disabled />
+                <Field label="Employee ID" required={!isEdit}>
+                  {/* Required on create; fixed once the employee exists (the backend does not allow changing it). */}
+                  <Input
+                    name="employeeCode"
+                    defaultValue={employee?.employee_code ?? ""}
+                    placeholder={isEdit ? "—" : "e.g. 100243"}
+                    maxLength={50}
+                    disabled={isEdit}
+                  />
                 </Field>
                 <Field label="Date of Joining" required>
                   <Input name="doj" defaultValue={init.doj} type="date" />
@@ -3245,7 +3353,7 @@ function AddEmployeeDialog({ onClose, onCreated, employee }) {
           </Button>
           <Button
             type="submit"
-            disabled={submitting || isEmployee}
+            disabled={submitting || !canSaveEmployee}
             className="bg-gradient-emerald shadow-premium text-white flex items-center gap-2"
           >
             {submitting ? (

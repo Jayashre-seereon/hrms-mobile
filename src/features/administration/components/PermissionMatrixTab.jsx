@@ -5,7 +5,6 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Check, Minus, Grid3X3, Search, Layers, Loader2 } from "lucide-react";
 import { RBAC_MODULES, PERMISSION_ACTIONS, screenId } from "@/features/auth/data/rbac";
-import { useRoles } from "@/features/auth/data/rbac-store";
 import { rbacApi } from "@/api/rbacApi";
 import { cn } from "@/lib/utils";
 
@@ -28,9 +27,9 @@ function moduleActions(role, moduleKey) {
 }
 
 export function PermissionMatrixTab() {
-  const fallbackRoles = useRoles();
   const [matrixData, setMatrixData] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState(null);
   const [search, setSearch] = useState("");
   const [viewMode, setViewMode] = useState("screen"); // "screen" | "module"
 
@@ -42,9 +41,10 @@ export function PermissionMatrixTab() {
         const data = await rbacApi.getPermissionMatrix();
         if (mounted && data) {
           setMatrixData(data);
+          setLoadError(null);
         }
-      } catch {
-        // Fallback to local computed matrix
+      } catch (error) {
+        if (mounted) setLoadError(error?.response?.data?.detail || error?.message || "Could not load permissions.");
       } finally {
         if (mounted) setLoading(false);
       }
@@ -55,12 +55,7 @@ export function PermissionMatrixTab() {
     };
   }, []);
 
-  const roles = useMemo(() => {
-    if (matrixData?.roles && Array.isArray(matrixData.roles)) {
-      return matrixData.roles;
-    }
-    return fallbackRoles;
-  }, [matrixData, fallbackRoles]);
+  const roles = Array.isArray(matrixData?.roles) ? matrixData.roles : [];
 
   // Flattened screen list for granular screen view
   const allScreens = useMemo(() => {
@@ -130,6 +125,7 @@ export function PermissionMatrixTab() {
             </div>
           </div>
         </div>
+        {loadError && <div className="text-destructive rounded-md border p-3 text-sm">{loadError}</div>}
       </CardContent>
 
       <div className="border-border overflow-x-auto border-t">
@@ -223,8 +219,9 @@ export function PermissionMatrixTab() {
                     const canView = p?.View ?? p?.can_view ?? false;
                     const canEdit = p?.Edit ?? p?.can_edit ?? false;
                     const canDelete = p?.Delete ?? p?.can_delete ?? false;
+                    const extraActions = PERMISSION_ACTIONS.filter((action) => !["View", "Edit", "Delete"].includes(action) && Boolean(p?.[action]));
 
-                    const hasAny = canView || canEdit || canDelete;
+                    const hasAny = canView || canEdit || canDelete || extraActions.length > 0;
 
                     return (
                       <td key={r.id} className="p-2.5 text-center">
@@ -265,6 +262,7 @@ export function PermissionMatrixTab() {
                             >
                               D
                             </span>
+                            {extraActions.map((action) => <span key={action} className="h-5 min-w-5 px-1 rounded flex items-center justify-center text-[9px] font-bold font-mono bg-violet-100 text-violet-800" title={`Can ${action}`}>{action === "Bulk Upload" ? "BU" : action === "Create" ? "C" : action === "Approve" ? "AP" : "EX"}</span>)}
                           </div>
                         )}
                       </td>

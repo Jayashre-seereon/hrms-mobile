@@ -39,8 +39,7 @@ import {
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { payrollRunApi, detailText } from "@/api/payrollRunApi";
-import { useCan } from "@/features/auth/data/module-access";
-import { useSessionStore } from "@/features/auth/data/session-store";
+import { useScreenActions } from "@/features/auth/data/module-access";
 
 const STATUS_TONE = {
   Draft: "bg-muted text-muted-foreground border-border",
@@ -60,6 +59,24 @@ const SEVERITY_TONE = {
 const EDITABLE = ["Draft", "Checks Failed", "Checks Passed"];
 
 const normalizeHeader = (value) => String(value ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
+
+function paymentRecordRows(response, status) {
+  const rows = Array.isArray(response)
+    ? response
+    : response?.payment_records ?? response?.records ?? response?.items ?? response?.results ?? response?.rows ?? response?.employees ?? response?.data ?? [];
+  return (Array.isArray(rows) ? rows : []).map((record) => {
+    const employee = record.employee ?? record;
+    return {
+      ...record,
+      employeeCode: record.employee_code ?? record.employeeCode ?? employee.employee_code ?? employee.code ?? "",
+      employeeName: record.employee_name ?? record.employeeName ?? employee.employee_name ?? employee.name ?? "",
+      net: record.net ?? record.net_pay ?? record.amount ?? record.paid_amount ?? record.payment_amount,
+      bankAccount: record.bank_account ?? record.account_no ?? record.bank?.account_no ?? record.bank?.account_number ?? "",
+      ifsc: record.ifsc ?? record.ifsc_code ?? record.bank?.ifsc ?? record.bank?.ifsc_code ?? "",
+      status: String(record.status ?? record.payment_status ?? status).toLowerCase() === "paid" ? "Paid" : "Unpaid",
+    };
+  });
+}
 
 async function parsePaymentStatusExcel(file) {
   if (!file || !/\.xlsx?$/i.test(file.name)) throw new Error("Choose an Excel file (.xlsx or .xls).");
@@ -412,16 +429,17 @@ function Stepper({ run, showDecisionMessages = false }) {
 }
 
 function RunDetail({ runId, onBack, onChanged }) {
-  const can = useCan();
-  const roles = useSessionStore((s) => s.roles);
-  const currentRole = useSessionStore((s) => s.role);
+  const payrollAccess = useScreenActions("payroll.finance.payroll-run");
   const [run, setRun] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [view, setView] = useState("register");
   const [q, setQ] = useState("");
   const [state, setState] = useState("");
-  const [paymentRows, setPaymentRows] = useState([]);
+  const [paidRows, setPaidRows] = useState([]);
+  const [unpaidRows, setUnpaidRows] = useState([]);
+  const [paymentRowsLoading, setPaymentRowsLoading] = useState(false);
+  const [paymentRowsError, setPaymentRowsError] = useState("");
   const [uploadingPayments, setUploadingPayments] = useState(false);
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(20);
@@ -454,9 +472,7 @@ function RunDetail({ runId, onBack, onChanged }) {
     run?.payslips_published_at || run?.payslips_published || publishedRunId === run?.id,
   );
   const slipsAvailable = run?.status === "Paid" || slipsPublished;
-  const canUploadPayments = can("payroll.process") || can("finance.manage");
-  const paidRows = paymentRows.filter((row) => row.status === "Paid");
-  const unpaidRows = paymentRows.filter((row) => row.status === "Unpaid");
+  const canUploadPayments = payrollAccess.can("Bulk Upload");
   const registerLines = run?.lines ?? [];
   const totalPages = Math.max(1, Math.ceil(registerLines.length / limit));
   const pageLines = registerLines.slice((page - 1) * limit, page * limit);
@@ -464,16 +480,60 @@ function RunDetail({ runId, onBack, onChanged }) {
   useEffect(() => {
     setPage((current) => Math.min(current, totalPages));
   }, [totalPages]);
+
+  const loadPaymentRecords = useCallback(async () => {
+    if (!run?.id || !run?.period) return;
+    setPaymentRowsLoading(true);
+    setPaymentRowsError("");
+    try {
+      const [paid, unpaid] = await Promise.all([
+        payrollRunApi.paymentRecords(run.id, run.period, "paid"),
+        payrollRunApi.paymentRecords(run.id, run.period, "unpaid"),
+      ]);
+      setPaidRows(paymentRecordRows(paid, "paid"));
+      setUnpaidRows(paymentRecordRows(unpaid, "unpaid"));
+    } catch (e) {
+      setPaidRows([]);
+      setUnpaidRows([]);
+      setPaymentRowsError(detailText(e, "Could not load payment records."));
+    } finally {
+      setPaymentRowsLoading(false);
+    }
+  }, [run?.id, run?.period]);
+
+  useEffect(() => {
+    loadPaymentRecords();
+  }, [loadPaymentRecords]);
+
   const uploadPaymentWorkbook = async (file) => {
     if (!file) return;
     setUploadingPayments(true);
     try {
-      const rows = await parsePaymentStatusExcel(file);
-      setPaymentRows(rows);
+      const result = await payrollRunApi.uploadPaymentAdvice(run.id, run.period, file);
+      if (!result?.success || result.errors?.length) {
+        const details = (result.errors ?? []).slice(0, 3).map((item) => {
+          const row = item.row ? `Row ${item.row}${item.employee_code ? ` (${item.employee_code})` : ""}: ` : "";
+          return `${row}${item.error}`;
+        });
+        const remaining = (result.errors?.length ?? 0) - details.length;
+        throw new Error(
+          details.length
+            ? `${details.join("; ")}${remaining > 0 ? `; and ${remaining} more error(s)` : ""}`
+            : "The payment advice could not be processed.",
+        );
+      }
+
       setView("paid");
-      toast.success(`Loaded ${rows.length} payment rows from ${file.name}`);
+      await load({ q, state });
+      await loadPaymentRecords();
+      onChanged();
+      const employeeCount = result.paid_employees ?? result.validated_rows ?? 0;
+      const transactionCount = result.transaction_count ?? 0;
+      toast.success(
+        `Payment advice uploaded for ${employeeCount} employee(s) across ${transactionCount} transaction(s).`,
+      );
     } catch (e) {
-      toast.error(e?.message || "Could not read the payment workbook.");
+      toast.error(detailText(e, "Could not upload the payment workbook."));
     } finally {
       setUploadingPayments(false);
       if (paymentFileInput.current) paymentFileInput.current.value = "";
@@ -533,18 +593,11 @@ function RunDetail({ runId, onBack, onChanged }) {
   if (!run) return <Skeleton className="h-64 w-full" />;
 
   const s = run.status;
-  const canRun = can("payroll.run");
-  const canApproveP = can("payroll.approve");
-  const canProcess = can("payroll.process");
-  const isHrManager = roles.some((role) =>
-    String(typeof role === "string" ? role : role?.name ?? "").trim().toLowerCase() === "hr manager",
-  );
-  const isHrViewer = [currentRole, ...roles].some((role) =>
-    /\bhr\b|human resource|chro/i.test(
-      String(typeof role === "string" ? role : role?.name ?? "").trim(),
-    ),
-  );
-  const canPublishPayslips = isHrManager && can("payroll.view");
+  const canEditPayroll = payrollAccess.can("Edit");
+  const canApproveP = payrollAccess.can("Approve");
+  const canRejectPayroll = payrollAccess.can("Reject");
+  const canProcess = payrollAccess.can("Process");
+  const canPublishPayslips = payrollAccess.can("Publish");
   const next = run.next_action ?? {};
   const openWarnings = (run.checks ?? []).filter((c) => c.severity === "warning" && c.status === "open").length;
   const t = run.totals ?? {};
@@ -577,12 +630,12 @@ function RunDetail({ runId, onBack, onChanged }) {
       )}
 
       <div className="flex flex-wrap gap-2">
-        {canRun && EDITABLE.includes(s) && (
+        {canEditPayroll && EDITABLE.includes(s) && (
           <Button size="sm" disabled={busy} onClick={() => quiet(() => payrollRunApi.runChecks(run.id), "Checks completed")}>
             <ShieldAlert className="h-4 w-4" /> {s === "Draft" ? "Run checks" : "Re-run checks"}
           </Button>
         )}
-        {canRun && s === "Checks Passed" && (
+        {canEditPayroll && s === "Checks Passed" && (
           <>
             {openWarnings > 0 && (
               <Button size="sm" variant="outline" disabled={busy} onClick={() => quiet(() => payrollRunApi.acknowledgeWarnings(run.id), "Warnings acknowledged")}>
@@ -594,14 +647,14 @@ function RunDetail({ runId, onBack, onChanged }) {
             </Button>
           </>
         )}
-        {canRun && EDITABLE.includes(s) && (
+        {canEditPayroll && EDITABLE.includes(s) && (
           <Button size="sm" variant="outline" onClick={() => setAdjOpen(true)}>
             <Plus className="h-4 w-4" /> Adjustments
           </Button>
         )}
-        {s === "Pending Approval" && canApproveP && next.can_act && (
+        {s === "Pending Approval" && next.can_act && (
           <>
-            <Button
+            {canApproveP && <Button
               size="sm"
               disabled={busy}
               onClick={() =>
@@ -615,8 +668,8 @@ function RunDetail({ runId, onBack, onChanged }) {
               }
             >
               <Check className="h-4 w-4" /> Approve
-            </Button>
-            <Button
+            </Button>}
+            {canRejectPayroll && <Button
               size="sm"
               variant="destructive"
               disabled={busy}
@@ -631,7 +684,7 @@ function RunDetail({ runId, onBack, onChanged }) {
               }
             >
               <X className="h-4 w-4" /> Reject
-            </Button>
+            </Button>}
             {canApproveP && (
               <Button
                 size="sm"
@@ -674,7 +727,7 @@ function RunDetail({ runId, onBack, onChanged }) {
             <Check className="h-4 w-4" /> Mark paid
           </Button>
         )}
-        {canRun && ["Rejected", "Checks Failed", "Checks Passed"].includes(s) && (
+        {canEditPayroll && ["Rejected", "Checks Failed", "Checks Passed"].includes(s) && (
           <Button size="sm" variant="outline" disabled={busy} onClick={() => quiet(() => payrollRunApi.reopen(run.id), "Run reopened as draft")}>
             <RotateCcw className="h-4 w-4" /> Reopen
           </Button>
@@ -728,8 +781,8 @@ function RunDetail({ runId, onBack, onChanged }) {
               {slipsPublished ? "Salary slips generated" : "Generate salary slips"}
             </Button>
           )}
-          {isHrViewer && <Stepper run={run} showDecisionMessages />}
-          {["Processed", "Paid"].includes(s) && (
+          <Stepper run={run} showDecisionMessages />
+          {["Processed", "Paid"].includes(s) && payrollAccess.can("Export") && (
             <Button
               size="sm"
               variant="outline"
@@ -792,8 +845,9 @@ function RunDetail({ runId, onBack, onChanged }) {
         <Card className="shadow-card overflow-hidden">
           <CardContent className="flex items-center justify-between gap-3 border-b p-3">
             <div className="text-sm font-semibold">{view === "paid" ? "Paid employees" : "Unpaid employees"}</div>
-            <div className="text-muted-foreground text-xs">Uploaded from Excel · {view === "paid" ? paidRows.length : unpaidRows.length} rows</div>
+            <div className="text-muted-foreground text-xs">{view === "paid" ? paidRows.length : unpaidRows.length} rows for {run.period}</div>
           </CardContent>
+          {paymentRowsError && <p className="text-destructive px-4 py-3 text-sm">{paymentRowsError}</p>}
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="bg-muted/40 text-muted-foreground text-xs uppercase">
@@ -807,10 +861,14 @@ function RunDetail({ runId, onBack, onChanged }) {
                 </tr>
               </thead>
               <tbody className="divide-border divide-y">
-                {(view === "paid" ? paidRows : unpaidRows).length === 0 ? (
+                {paymentRowsLoading ? (
+                  <tr>
+                    <td colSpan={6} className="text-muted-foreground p-8 text-center">Loading payment records…</td>
+                  </tr>
+                ) : (view === "paid" ? paidRows : unpaidRows).length === 0 ? (
                   <tr>
                     <td colSpan={6} className="text-muted-foreground p-8 text-center">
-                      No {view} rows found in the uploaded workbook.
+                      No {view} payment records found for {run.period}.
                     </td>
                   </tr>
                 ) : (
@@ -964,7 +1022,7 @@ function RunDetail({ runId, onBack, onChanged }) {
                     Set the daily rate
                   </Link>
                 )}
-                {canRun && EDITABLE.includes(s) && ["open", "escalated"].includes(c.status) && (
+                {canEditPayroll && EDITABLE.includes(s) && ["open", "escalated"].includes(c.status) && (
                   <div className="flex gap-2">
                     <Button size="sm" variant="outline" disabled={busy} onClick={() => quiet(() => payrollRunApi.resolveCheck(run.id, c.id, { action: "fix", note: "" }), "Marked as fixed")}>
                       Fixed
@@ -1050,14 +1108,9 @@ function RunDetail({ runId, onBack, onChanged }) {
 }
 
 export function PayrollRunsTab() {
-  const can = useCan();
-  const currentRole = useSessionStore((s) => s.role);
-  const roles = useSessionStore((s) => s.roles);
-  const isHrViewer = [currentRole, ...roles].some((role) =>
-    /\bhr\b|human resource|\bchro\b/i.test(
-      String(typeof role === "string" ? role : role?.name ?? "").trim(),
-    ),
-  );
+  const payrollAccess = useScreenActions("payroll.finance.payroll-run");
+  const canCreatePayroll = payrollAccess.can("Create");
+  const canEditPayroll = payrollAccess.can("Edit");
   const [status, setStatus] = useState("");
   const [period, setPeriod] = useState("");
   const [defaultPeriodLoaded, setDefaultPeriodLoaded] = useState(false);
@@ -1137,7 +1190,7 @@ export function PayrollRunsTab() {
 
   return (
     <div className="space-y-5">
-      {can("payroll.run") && (
+      {canCreatePayroll && (
         <Card className="shadow-card">
           <CardContent className="flex flex-wrap items-end gap-3 p-4">
             <label className="text-xs">
@@ -1193,22 +1246,22 @@ export function PayrollRunsTab() {
                 <th className="p-3 text-right">Gross</th>
                 <th className="p-3 text-right">Net</th>
                 <th className="p-3 text-left">Prepared by</th>
-                {isHrViewer && <th className="p-3 text-right">Action</th>}
+                {canEditPayroll && <th className="p-3 text-right">Action</th>}
               </tr>
             </thead>
             <tbody className="divide-border divide-y">
               {loading &&
                 Array.from({ length: 4 }, (_, i) => (
                   <tr key={i}>
-                    <td colSpan={isHrViewer ? 8 : 7} className="p-3">
+                    <td colSpan={canEditPayroll ? 8 : 7} className="p-3">
                       <Skeleton className="h-6 w-full" />
                     </td>
                   </tr>
                 ))}
               {!loading && !(data?.items ?? []).length && (
                 <tr>
-                  <td colSpan={isHrViewer ? 8 : 7} className="text-muted-foreground p-8 text-center">
-                    No payroll runs yet.{can("payroll.run") ? " Lock the month's attendance, then create one above." : ""}
+                  <td colSpan={canEditPayroll ? 8 : 7} className="text-muted-foreground p-8 text-center">
+                    No payroll runs yet.{canCreatePayroll ? " Lock the month's attendance, then create one above." : ""}
                   </td>
                 </tr>
               )}
@@ -1224,9 +1277,9 @@ export function PayrollRunsTab() {
                     <td className="p-3 text-right tabular-nums">{money(r.gross)}</td>
                     <td className="p-3 text-right font-semibold tabular-nums">{money(r.net)}</td>
                     <td className="text-muted-foreground p-3">{r.prepared_by?.name ?? "—"}</td>
-                    {isHrViewer && (
+                    {canEditPayroll && (
                       <td className="p-3 text-right" onClick={(event) => event.stopPropagation()}>
-                        {can("payroll.run") && (EDITABLE.includes(r.status) || r.status === "Rejected") && (
+                        {(EDITABLE.includes(r.status) || r.status === "Rejected") && (
                           <Button size="sm" variant="outline" onClick={() => setSelected(r.id)}>
                             <Pencil className="h-3.5 w-3.5" /> Edit
                           </Button>

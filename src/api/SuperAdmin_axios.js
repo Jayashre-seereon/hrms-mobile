@@ -1,5 +1,6 @@
 import axios from "axios";
 import { applyScopeRules } from "@/services/api/scope";
+import { refreshSession } from "@/services/api/token-store";
 
 // NOTE: Do NOT set a default "Content-Type" here.
 // axios sets application/json automatically for plain objects, and the
@@ -69,21 +70,39 @@ if (import.meta.env.DEV) {
 
 /** Makes the open screen show the "module not available" / "no access" notice (see OrgShell, EmployeeShell). */
 function flagAccessError(reason, request, detailText) {
+  const requestKey = `${String(request?.method ?? "get").toUpperCase()} ${String(request?.url ?? "").split("?")[0]}`;
   const info = `${String(request?.method ?? "get").toUpperCase()} ${request?.url ?? ""} — ${detailText}`;
   import("@/features/auth/data/session-store").then((m) =>
-    m.useSessionStore.setState({ accessError: { reason, path: window.location.pathname, info } }),
+    m.useSessionStore.setState({ accessError: { reason, path: window.location.pathname, info, requestKey } }),
   );
 }
 
 /** Re-reads GET /me into the session store (roles, permissions, modules, branch scope). */
+let accessRefreshInFlight = null;
 function refreshAccess() {
-  Promise.all([import("@/api/meApi"), import("@/features/auth/data/session-store")])
+  if (accessRefreshInFlight) return accessRefreshInFlight;
+  accessRefreshInFlight = Promise.all([import("@/api/meApi"), import("@/features/auth/data/session-store")])
     .then(([api, store]) => api.getMe().then((me) => store.useSessionStore.getState().applyMe(me)))
-    .catch(() => {});
+    .catch(() => {})
+    .finally(() => { accessRefreshInFlight = null; });
+  return accessRefreshInFlight;
 }
 
 SuperAdmin_axios.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    // Clear a 403 only after that exact endpoint succeeds. An unrelated successful request must
+    // not uncover the denied screen and trigger its failed request again in a render loop.
+    if (typeof window !== "undefined") {
+      import("@/features/auth/data/session-store").then((m) => {
+        const config = response.config;
+        const requestKey = `${String(config?.method ?? "get").toUpperCase()} ${String(config?.url ?? "").split("?")[0]}`;
+        const accessError = m.useSessionStore.getState().accessError;
+        if (accessError?.path === window.location.pathname && accessError.requestKey === requestKey)
+          m.useSessionStore.setState({ accessError: null });
+      });
+    }
+    return response;
+  },
   async (error) => {
     const request = error.config;
     // Another device signed this session out: drop the tokens and go to login (no refresh attempt).
@@ -121,9 +140,11 @@ SuperAdmin_axios.interceptors.response.use(
     }
     if (error.response?.status === 403 && /permission denied/i.test(detailText)) {
       error.userMessage = "You do not have access to this";
-      flagAccessError("permission", request, detailText);
-      // Role changes reach the user through /me: pick up whatever was taken away (or given) meanwhile.
-      if (!/\/me(?:\?|$)/.test(request?.url ?? "")) refreshAccess();
+      if (!request?.suppressAccessError) {
+        flagAccessError("permission", request, detailText);
+        // Role changes reach the user through /me: pick up whatever was taken away (or given) meanwhile.
+        if (!/\/me(?:\?|$)/.test(request?.url ?? "")) refreshAccess();
+      }
       return Promise.reject(error);
     }
     const isAuthRequest = /\/auth\/(?:super-admins\/login|login|refresh)/.test(
@@ -144,38 +165,18 @@ SuperAdmin_axios.interceptors.response.use(
     }
 
     request._retry = true;
-    try {
-      const response = await axios.post(
-        `${import.meta.env.VITE_API_BASE_URL}/auth/refresh`,
-        { refresh_token: refreshToken },
-        { headers: { "Content-Type": "application/json" } },
-      );
-      const { access_token, refresh_token } = response.data;
-      if (!access_token) throw new Error("Refresh response has no access token.");
-
-      const superAdminSession = Boolean(
-        localStorage.getItem("super_admin_access_token") ||
-          localStorage.getItem("super_admin_refresh_token"),
-      );
-      const accessKey = superAdminSession
-        ? "super_admin_access_token"
-        : "access_token";
-      const refreshKey = superAdminSession
-        ? "super_admin_refresh_token"
-        : "refresh_token";
-      localStorage.setItem(accessKey, access_token);
-      if (refresh_token) localStorage.setItem(refreshKey, refresh_token);
-
+    // One refresh for the whole app (shared with the fetch client): the refresh token rotates, and sending an old
+    // one makes the backend sign every session out. Requests that got their 401 together wait for the same call.
+    const refreshed = await refreshSession(request.headers?.Authorization);
+    if (!refreshed?.access_token) return Promise.reject(error);
+    if (refreshed.fresh) {
       // The refresh response carries the current access fields; GET /me confirms them.
-      import("@/features/auth/data/session-store").then((m) => m.useSessionStore.getState().applyMe(response.data));
+      import("@/features/auth/data/session-store").then((m) => m.useSessionStore.getState().applyMe(refreshed));
       refreshAccess();
-
-      request.headers = request.headers || {};
-      request.headers.Authorization = `Bearer ${access_token}`;
-      return SuperAdmin_axios(request);
-    } catch (refreshError) {
-      return Promise.reject(refreshError);
     }
+    request.headers = request.headers || {};
+    request.headers.Authorization = `Bearer ${refreshed.access_token}`;
+    return SuperAdmin_axios(request);
   },
 );
 
