@@ -177,8 +177,8 @@ const BASE_MASTERS = [
     singular: 'Department',
     plural: 'departments',
     endpoint: '/departments',
-    // Newest first, so a department just added is on top (web).
-    listParams: { ...ALL_ROWS, sort_by: 'created_at', sort_order: 'desc' },
+    // The API answers A→Z and has no sort option: newest first here, so a department just added is on top (web).
+    sort: (a, b) => createdAt(b) - createdAt(a),
     canImport: true,
     module: 'organization',
     icon: 'business-outline',

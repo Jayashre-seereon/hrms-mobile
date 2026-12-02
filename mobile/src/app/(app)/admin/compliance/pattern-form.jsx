@@ -68,6 +68,7 @@ export default function PatternFormScreen() {
     if (!Number.isFinite(wd) || wd < 1 || wd > 31) return setError('Working days must be between 1 and 31.');
     if (!Number.isFinite(wo) || wo < 0) return setError('Weekly offs cannot be negative.');
     if (!Number.isFinite(pl) || pl < 0) return setError('Paid absences cannot be negative.');
+    if (!Number.isInteger(wd) || !Number.isInteger(wo)) return setError('Enter whole days.');
     if (wd + wo > 31) return setError('Working days plus weekly offs cannot exceed 31.');
     setError('');
     save.mutate(v);

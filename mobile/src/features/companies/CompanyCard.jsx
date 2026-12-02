@@ -1,12 +1,13 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Image, Pressable, Text, View } from 'react-native';
+import { Alert, Image, Pressable, Text, View } from 'react-native';
 import { moduleLabel, optionalOf } from '@/api/admin/companies';
 import { resolveApiUrl } from '@/api/documents';
 import { Card, Muted } from '@/ui/components';
 import { Badge } from '@/ui/kit';
 import { useColors } from '@/ui/theme';
+import { setActiveCompany } from '@/web/features/organization/data/tenancy';
 
 export const companyStatus = (co) =>
   co.is_active === false || String(co.status ?? 'ACTIVE').toUpperCase() !== 'ACTIVE' ? 'Inactive' : 'Active';
@@ -187,8 +188,17 @@ export function CompanyCard({ company: co, branches, branchesLoading, actions })
           <Muted style={{ fontSize: 12.5 }}>No modules activated. Tap Configure to enable HRMS modules.</Muted>
         )}
       </View>
-      <View style={{ flexDirection: 'row' }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
         <Action icon="key-outline" label="Reset company admin password" onPress={() => actions.resetCompany(co)} />
+        <Action
+          icon="grid-outline"
+          label="Dashboard"
+          onPress={() => {
+            setActiveCompany(String(co.id));
+            Alert.alert('Active company', `Active company set to ${co.name}`);
+            router.push('/');
+          }}
+        />
       </View>
       <View style={{ height: 1, backgroundColor: c.border }} />
       <View style={{ gap: 12 }}>

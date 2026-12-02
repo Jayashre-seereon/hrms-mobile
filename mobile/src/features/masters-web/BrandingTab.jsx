@@ -9,6 +9,7 @@ import { Select } from '@/ui/kit';
 import { useColors } from '@/ui/theme';
 import {
   DEFAULT_ORG_THEME,
+  fileToDataUrl,
   isValidHex,
   resetOrgTheme,
   setOrgTheme,
@@ -20,7 +21,6 @@ import { useCurrentUser } from '@/web/features/auth/data/auth-session';
 import { ColorField } from './ColorField';
 import { Body, Panel, SwitchRow, Title } from './parts';
 
-const MAX_LOGO_CHARS = 1_500_000;
 const RADII = [
   { value: 'compact', label: 'Compact' },
   { value: 'regular', label: 'Regular' },
@@ -190,17 +190,19 @@ export function BrandingTab({ orgId }) {
   };
   const upload = async () => {
     try {
-      const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.6, base64: true });
+      const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.3, base64: true });
       const a = res.canceled ? null : res.assets?.[0];
       if (!a) return;
       if (a.mimeType && !a.mimeType.startsWith('image/'))
         return Alert.alert('Company logo', 'Choose an image file (PNG, SVG or JPG)');
-      if (!a.base64) return Alert.alert('Company logo', 'Could not read that image');
-      if (a.base64.length > MAX_LOGO_CHARS)
-        return Alert.alert('Company logo', 'Choose a smaller image (about 1 MB or less).');
-      // The phone picker hands back JPEG data even for other formats; the web preview keeps the original type.
-      const mime = a.base64.startsWith('/9j/') ? 'image/jpeg' : (a.mimeType ?? 'image/jpeg');
-      saveBrand(orgId, { logo: `data:${mime};base64,${a.base64}` });
+      // In a browser the picture is shrunk exactly as on the web; the phone picker already hands back a JPEG.
+      if (a.file) {
+        saveBrand(orgId, { logo: await fileToDataUrl(a.file, 512, 0.9) });
+      } else {
+        if (!a.base64) return Alert.alert('Company logo', 'Could not read that image');
+        const mime = a.base64.startsWith('/9j/') ? 'image/jpeg' : (a.mimeType ?? 'image/jpeg');
+        saveBrand(orgId, { logo: `data:${mime};base64,${a.base64}` });
+      }
       Alert.alert('Company logo', 'Logo updated everywhere');
     } catch (e) {
       Alert.alert('Company logo', errorMessage(e, 'Could not read that image'));
