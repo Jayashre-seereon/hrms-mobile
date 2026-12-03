@@ -2,7 +2,7 @@ import { useInfiniteQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, Pressable, RefreshControl, Text, View } from 'react-native';
-import { CASE_TYPE_KEYS, CASE_TYPES } from '@/api/admin/cases';
+import { CASE_TYPES } from '@/api/admin/cases';
 import { getEmployees } from '@/api/admin/employees';
 import { ALL_EMPLOYEES, caseAccess, COMPLAINTS, PROMOTIONS, REFERRALS, TRANSFERS } from '@/features/employees/screens';
 import {
@@ -21,9 +21,9 @@ import { CheckBox, EmployeeRow } from '@/features/employees-list/parts';
 import { useAccess } from '@/lib/access';
 import { CompanyScopeNotice } from '@/lib/CompanyScopeNotice';
 import { errorMessage } from '@/lib/api';
-import { Button, Card, ErrorText, Field, Loading, Muted } from '@/ui/components';
-import { Fab, Header, MenuRow, Select } from '@/ui/kit';
-import { SectionLinks } from '@/ui/SectionLinks';
+import { Button, ErrorText, Field, Loading, Muted } from '@/ui/components';
+import { Fab, Header, Select } from '@/ui/kit';
+import { SectionGrid } from '@/ui/SectionLinks';
 import { useColors } from '@/ui/theme';
 import { canOpen, useCurrentUser } from '@/web/features/auth/data/auth-session';
 import { exportCsv } from '@/web/lib/export-utils';
@@ -44,15 +44,6 @@ function ImportButton() {
 }
 const PAGE_SIZE = 20;
 
-/** "Transfers, resignations & warnings" — the lifecycle registers the user may open. */
-function casesLabel(keys) {
-  const t = keys.map((k, i) => (i ? CASE_TYPES[k].title.toLowerCase() : CASE_TYPES[k].title));
-  if (t.length <= 1) return t[0];
-  if (t.length === 2) return `${t[0]} & ${t[1]}`;
-  if (t.length === 3) return `${t[0]}, ${t[1]} & ${t[2]}`;
-  return `${t[0]}, ${t[1]}, ${t[2]} & more`;
-}
-
 export default function EmployeesScreen() {
   const router = useRouter();
   const { canScreen, isOrgUser } = useAccess();
@@ -65,19 +56,34 @@ export default function EmployeesScreen() {
   const canDownload = canScreen(ALL_EMPLOYEES, 'Download');
   // Transfers → "Transfer to Group Company", for everyone who can open Employees and its Transfers tab.
   const seesGroupTransfers = isOrgUser && canOpen(me.role, '/org/employees') && canScreen(TRANSFERS, 'View');
-  const caseKeys = CASE_TYPE_KEYS.filter((k) => caseAccess(canScreen, k).view);
+  // Every tab of the web Employees page, in the web's order, each opening its own screen.
+  const caseLink = (key, tone, label = CASE_TYPES[key].title) =>
+    caseAccess(canScreen, key).view ? { icon: CASE_TYPES[key].icon, label, href: `/admin/cases/${key}`, tone } : null;
   const sectionLinks = [
-    { icon: 'trending-up-outline', label: 'Promotions', href: '/movements/manage', screen: PROMOTIONS },
-    caseKeys.length
+    canScreen(PROMOTIONS, 'View')
+      ? { icon: 'trending-up-outline', label: 'Promotions', href: '/movements/manage', tone: 'primary' }
+      : null,
+    caseLink('transfers', 'info'),
+    caseLink('resignations', 'orange'),
+    caseLink('terminations', 'danger'),
+    caseLink('warnings', 'warning'),
+    canScreen(COMPLAINTS, 'View')
+      ? { icon: 'chatbubbles-outline', label: 'Complaints', href: '/admin/grievances', module: 'helpdesk', tone: 'violet' }
+      : null,
+    canScreen(REFERRALS, 'View')
+      ? { icon: 'person-add-outline', label: 'Referrals', href: '/admin/referrals', module: 'recruitment', tone: 'primary' }
+      : null,
+    caseLink('insurance', 'info'),
+    caseLink('retirements', 'gold', 'Retirement'),
+    seesGroupTransfers
       ? {
-          icon: caseKeys.length === 1 ? CASE_TYPES[caseKeys[0]].icon : 'briefcase-outline',
-          label: casesLabel(caseKeys),
-          href: caseKeys.length === 1 ? `/admin/cases/${caseKeys[0]}` : '/admin/cases',
+          icon: 'git-compare-outline',
+          label: 'Transfer to Group Company',
+          href: '/admin/employees/records?view=group-transfers',
+          tone: 'violet',
         }
       : null,
-    { icon: 'person-add-outline', label: 'Referrals', href: '/admin/referrals', module: 'recruitment', screen: REFERRALS },
-    { icon: 'chatbubbles-outline', label: 'Complaints', href: '/admin/grievances', module: 'helpdesk', screen: COMPLAINTS },
-  ].filter((l) => l && (!l.screen || canScreen(l.screen, 'View')));
+  ].filter(Boolean);
   const [text, setText] = useState('');
   const [search, setSearch] = useState('');
   const [designation, setDesignation] = useState('all');
@@ -187,19 +193,10 @@ export default function EmployeesScreen() {
         ListHeaderComponent={
           <View style={{ gap: 12 }}>
             <CompanyScopeNotice />
-            <SectionLinks links={sectionLinks} />
-            {seesGroupTransfers ? (
-              <Card style={{ paddingVertical: 0, gap: 0 }}>
-                <MenuRow
-                  icon="swap-horizontal-outline"
-                  label="Transfer to Group Company"
-                  onPress={() => router.push('/admin/employees/records?view=group-transfers')}
-                />
-              </Card>
-            ) : null}
+            <SectionGrid links={sectionLinks} />
             {!canViewAll ? (
               <Muted>
-                {sectionLinks.length || seesGroupTransfers
+                {sectionLinks.length
                   ? 'You do not have access to the employee list.'
                   : 'You do not have access to any employee section.'}
               </Muted>

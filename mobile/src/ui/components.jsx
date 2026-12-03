@@ -31,8 +31,8 @@ export function Card({ children, style }) {
   const c = useColors();
   return <View style={[styles.card, { backgroundColor: c.panel, borderColor: c.border }, style]}>{children}</View>;
 }
-/** `size="sm"` is the web's small button; `icon` is an Ionicons name drawn before the text. */
-export function Button({ title, onPress, loading, disabled, variant = 'primary', size, icon }) {
+/** `size="sm"` is the web's small button; `icon` is an Ionicons name drawn before the text (after it with `iconAfter`). */
+export function Button({ title, onPress, loading, disabled, variant = 'primary', size, icon, iconAfter }) {
   const c = useColors();
   // Outline buttons get the panel colour over a wallpaper so they stay readable.
   const clear = c.screen === 'transparent' ? c.panel : 'transparent';
@@ -57,8 +57,9 @@ export function Button({ title, onPress, loading, disabled, variant = 'primary',
         <ActivityIndicator color={fg} size="small" />
       ) : (
         <>
-          {icon ? <Ionicons name={icon} size={small ? 15 : 18} color={fg} /> : null}
+          {icon && !iconAfter ? <Ionicons name={icon} size={small ? 15 : 18} color={fg} /> : null}
           <Text style={[styles.buttonText, small && { fontSize: 13.5 }, { color: fg }]}>{title}</Text>
+          {icon && iconAfter ? <Ionicons name={icon} size={small ? 15 : 18} color={fg} /> : null}
         </>
       )}
     </Pressable>

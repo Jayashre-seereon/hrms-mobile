@@ -177,7 +177,7 @@ export function tabOfField(key) {
   if (/^prev\d+_/.test(key) || EDUCATION_KEYS.has(key)) return 'previous';
   if (PERSONAL_KEYS.has(key)) return 'personal';
   if (LEGAL_KEYS.has(key)) return 'legal';
-  if (/^bank_|^ifsc_code$|^payment_mode$|^passbook$/.test(key)) return 'bank';
+  if (/^bank_|^ifsc_code$|^payment_mode$|^passbook$|^accountNo2$/.test(key)) return 'bank';
   return 'job';
 }
 

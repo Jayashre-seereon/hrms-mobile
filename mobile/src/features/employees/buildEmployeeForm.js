@@ -5,10 +5,57 @@
  * - edit   → PATCH /employees/{id}/form with ONLY the changed fields ("null" clears optional ones)
  */
 import { isUuid, NONE, PENSION_NONE } from './constants';
-import { makeTempPassword, validateHireInput } from './validation';
+import { makeTempPassword, nameError, validateHireInput } from './validation';
 
 const s = (x) => String(x ?? '').trim();
 const idOrEmpty = (x) => (x && x !== NONE ? x : '');
+const digits = (x) => String(x ?? '').replace(/\s+/g, '');
+
+/**
+ * Checks of one tab, run by "Next" so a mistake shows before moving on: [{ field, message }] in screen order
+ * (`field` is the form key). Legal and bank are the same checks Save runs; Save still checks everything.
+ */
+export function tabProblems(tab, v, employee) {
+  const out = [];
+  const add = (field, message) => out.push({ field, message });
+  if (tab === 'personal') {
+    [
+      ['firstName', 'First name'],
+      ['lastName', 'Last name'],
+      ['dob', 'Date of birth'],
+      ['personalEmail', 'Personal email'],
+      ['phone', 'Mobile number'],
+    ].forEach(([k, label]) => {
+      if (!s(v[k])) add(k, `${label} is required.`);
+    });
+    const first = nameError(v.firstName, 'First name');
+    if (first) add('firstName', first);
+    const last = nameError(v.lastName, 'Last name');
+    if (last) add('lastName', last);
+    if (s(v.personalEmail) && !/^\S+@\S+\.\S+$/.test(s(v.personalEmail))) add('personalEmail', 'Personal e-mail is not valid.');
+    if (s(v.phone) && s(v.phone).replace(/\D/g, '').length < 10) add('phone', 'Mobile number must have at least 10 digits.');
+  }
+  if (tab === 'legal') {
+    const pan = s(v.pan).toUpperCase();
+    const aadhaar = digits(v.aadhaar);
+    const uan = digits(v.uan);
+    const esic = digits(v.esiNo);
+    if (aadhaar && aadhaar !== employee?.aadhaar_number && !/^\d{12}$/.test(aadhaar))
+      add('aadhaar', 'Aadhaar number must be 12 digits');
+    if (pan && pan !== employee?.pan_number && !/^[A-Z]{5}\d{4}[A-Z]$/.test(pan)) add('pan', 'PAN must be in the format ABCDE1234F');
+    if (uan && uan !== employee?.uan_number && !/^\d{12}$/.test(uan)) add('uan', 'UAN must be 12 digits');
+    if (esic && esic !== employee?.esic_number && !/^\d{10}$/.test(esic)) add('esiNo', 'ESIC number must be 10 digits');
+  }
+  if (tab === 'bank') {
+    const acct = digits(v.accountNo);
+    const ifsc = s(v.ifsc).toUpperCase();
+    if (acct && acct !== employee?.bank_account_number && !/^\d{9,18}$/.test(acct))
+      add('accountNo', 'Account number must be 9–18 digits');
+    if (acct && acct !== digits(v.accountNo2)) add('accountNo2', 'The re-entered account number does not match');
+    if (ifsc && !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifsc)) add('ifsc', 'IFSC must look like HDFC0001234');
+  }
+  return out;
+}
 
 /** Values the inputs start with — from GET /employees/{id} when editing (web: `init`). */
 export function initialValues(employee, { sessionCompanyId, sessionBranchId } = {}) {
@@ -152,23 +199,16 @@ export function buildEmployeeForm(v, ctx) {
   const fail = (error, tab) => ({ error, tab });
 
   const pan = s(v.pan).toUpperCase();
-  const aadhaar = String(v.aadhaar ?? '').replace(/\s+/g, '');
-  const uan = String(v.uan ?? '').replace(/\s+/g, '');
-  const acct = String(v.accountNo ?? '').replace(/\s+/g, '');
+  const aadhaar = digits(v.aadhaar);
+  const uan = digits(v.uan);
+  const acct = digits(v.accountNo);
   const ifsc = s(v.ifsc).toUpperCase();
-  const esic = String(v.esiNo ?? '').replace(/\s+/g, '');
+  const esic = digits(v.esiNo);
 
-  if (aadhaar && aadhaar !== employee?.aadhaar_number && !/^\d{12}$/.test(aadhaar))
-    return fail('Aadhaar number must be 12 digits', 'legal');
-  if (pan && pan !== employee?.pan_number && !/^[A-Z]{5}\d{4}[A-Z]$/.test(pan))
-    return fail('PAN must be in the format ABCDE1234F', 'legal');
-  if (uan && uan !== employee?.uan_number && !/^\d{12}$/.test(uan)) return fail('UAN must be 12 digits', 'legal');
-  if (esic && esic !== employee?.esic_number && !/^\d{10}$/.test(esic)) return fail('ESIC number must be 10 digits', 'legal');
-  if (acct && acct !== employee?.bank_account_number && !/^\d{9,18}$/.test(acct))
-    return fail('Account number must be 9–18 digits', 'bank');
-  if (acct && acct !== String(v.accountNo2 ?? '').replace(/\s+/g, ''))
-    return fail('The re-entered account number does not match', 'bank');
-  if (ifsc && !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifsc)) return fail('IFSC must look like HDFC0001234', 'bank');
+  for (const t of ['legal', 'bank']) {
+    const problem = tabProblems(t, v, employee)[0];
+    if (problem) return fail(problem.message, t);
+  }
 
   const workEmail = (isEdit ? s(v.workEmail) : s(generatedWorkEmail)) || s(v.personalEmail);
   if (!workEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(workEmail)) return fail('Enter a valid work email address', 'personal');

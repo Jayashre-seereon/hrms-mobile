@@ -20,12 +20,9 @@ export function ProfileDetails({ record }) {
   const { merged: e, workEmail, phone } = record;
   return (
     <>
-      <Section title="Personal Information">
+      <Section title="Personal Information" icon="person-outline">
         <Row label="Date of birth" value={dt(e.date_of_birth)} />
         <Row label="Gender" value={e.gender} />
-        <Row label="Personal email" value={e.personal_email} />
-        <Row label="Work email" value={workEmail} />
-        <Row label="Phone" value={phone} />
         <Row label="Marital status" value={e.marital_status} />
         <Row label="Blood group" value={e.blood_group} />
         <Row label="Nationality" value={e.nationality} />
@@ -33,6 +30,12 @@ export function ProfileDetails({ record }) {
         <Row label="Father / Mother / Spouse" value={e.father_spouse_name} />
         <Row label="Place of birth" value={e.place_of_birth} />
         <Row label="Identification mark" value={e.identification_mark} />
+      </Section>
+
+      <Section title="Contact" icon="call-outline">
+        <Row label="Personal email" value={e.personal_email} />
+        <Row label="Work email" value={workEmail} />
+        <Row label="Phone" value={phone} />
         <Row label="WhatsApp" value={e.whatsapp_number} />
         <Row
           label="Emergency contact"
@@ -40,6 +43,9 @@ export function ProfileDetails({ record }) {
             .filter(Boolean)
             .join(' · ')}
         />
+      </Section>
+
+      <Section title="Address & Social" icon="location-outline">
         <Row label="Current address" value={e.current_address} />
         <Row label="Permanent address" value={e.permanent_address} />
         <Row label="LinkedIn" value={e.linkedin_url} />
@@ -48,7 +54,7 @@ export function ProfileDetails({ record }) {
         <Row label="Website" value={e.website_url} />
       </Section>
 
-      <Section title="Education">
+      <Section title="Education" icon="school-outline">
         <ListRows
           rows={e.education}
           empty="No education on record."
@@ -56,7 +62,7 @@ export function ProfileDetails({ record }) {
         />
       </Section>
 
-      <Section title="Previous Experience">
+      <Section title="Previous Experience" icon="briefcase-outline">
         <ListRows
           rows={e.previous_employments}
           empty="No previous employment on record."
@@ -74,7 +80,7 @@ export function EmploymentDetails({ record }) {
   const { merged: e, employee, companyName, branchName, dept, role, doj, grade, wageType, status } = record;
   const probation = record.probationMonths;
   return (
-    <Section title="Employment Details">
+    <Section title="Employment Details" icon="business-outline">
       <Row label="Employee code" value={e.employee_code} />
       <Row label="Employee profile ID" value={employee.id} />
       <Row label="Login user account ID" value={e.user_id} />
@@ -104,7 +110,7 @@ export function EmploymentDetails({ record }) {
 export function StatutoryDetails({ record }) {
   const { merged: e } = record;
   return (
-    <Section title="Statutory & Banking Details">
+    <Section title="Statutory & Banking Details" icon="shield-checkmark-outline">
       <Row label="PAN" value={e.pan_number} />
       <Row label="Aadhaar" value={masked(e.aadhaar_number)} />
       <Row label="UAN" value={e.uan_number} />
