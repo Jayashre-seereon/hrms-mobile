@@ -1,4 +1,5 @@
 /** Small building blocks shared by the employee record tabs (web: Section / Stat / progress cells). */
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { Switch, Text, View } from 'react-native';
 import { Card, Muted } from '@/ui/components';
 import { Progress, StatTile } from '@/ui/dashboard';
@@ -17,13 +18,23 @@ export function Heading({ children, right }) {
   );
 }
 
-/** Heading plus a card of rows. */
-export function Section({ title, right, children }) {
+/** A card of rows with its title (and optional icon, as on the web's record sections) at the top. */
+export function Section({ title, icon, right, children }) {
+  const c = useColors();
   return (
-    <>
-      <Heading right={right}>{title}</Heading>
-      <Card style={{ gap: 0 }}>{children}</Card>
-    </>
+    <Card style={{ gap: 0, paddingTop: 14 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingBottom: 6 }}>
+        {icon ? (
+          <View
+            style={{ width: 30, height: 30, borderRadius: 9, backgroundColor: c.primarySoft, alignItems: 'center', justifyContent: 'center' }}>
+            <Ionicons name={icon} size={16} color={c.primary} />
+          </View>
+        ) : null}
+        <Text style={{ color: c.text, fontSize: 15, fontWeight: '700', flex: 1 }}>{title}</Text>
+        {right}
+      </View>
+      {children}
+    </Card>
   );
 }
 

@@ -1,7 +1,8 @@
 /**
  * Employee Add / Edit form — mobile version of the web's AddEmployeeDialog
  * (src/features/employees/views/EmployeesView.jsx). Same tabs, fields, validation and API calls;
- * the tabs become a horizontal chip bar and the save button sits at the bottom of the screen.
+ * the tabs become a horizontal chip bar. Adding works step by step like the web's "Continue →" buttons: the bottom
+ * bar has Back / Next, Next checks the tab first, and the last tab has "Create employee". Editing keeps Save.
  */
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useQueryClient } from '@tanstack/react-query';
@@ -16,9 +17,9 @@ import { errorMessage } from '@/lib/api';
 import { useAccess, useScope } from '@/lib/access';
 import { useSession } from '@/store/session';
 import { Button, Card, ErrorText, Field, Muted } from '@/ui/components';
-import { DateField, Select } from '@/ui/kit';
+import { DateField, MonthField, Select } from '@/ui/kit';
 import { useColors } from '@/ui/theme';
-import { buildEmployeeForm, emptyPrevJob, initialValues, withWorkEmail } from './buildEmployeeForm';
+import { buildEmployeeForm, initialValues, tabProblems, withWorkEmail } from './buildEmployeeForm';
 import {
   ACCOUNT_TYPES,
   ALLOWED_FILE_TYPES,
@@ -166,8 +167,22 @@ export default function EmployeeForm({ employee, existingDocs = {} }) {
   const [bankHolderTyped, setBankHolderTyped] = useState(() => !!String(v.bankHolder ?? '').trim());
   const bankHolderShown = bankHolderTyped ? v.bankHolder : `${v.firstName ?? ''} ${v.lastName ?? ''}`.trim();
   const scrollRef = useRef(null);
+  const tabBarRef = useRef(null);
+  const tabX = useRef({});
 
-  const set = (key) => (value) => setV((p) => ({ ...p, [key]: value }));
+  /** Typing in a field clears its error. */
+  const clearError = (key) =>
+    setErrors((prev) => {
+      const k = FORM_TO_API[key] ?? key;
+      if (!(k in prev)) return prev;
+      const next = { ...prev };
+      delete next[k];
+      return next;
+    });
+  const set = (key) => (value) => {
+    setV((p) => ({ ...p, [key]: value }));
+    clearError(key);
+  };
   const companyScope = isSuperAdmin ? (v.placementMode === 'company' ? v.companyId : '') : sessionCompanyId;
   const workEmailCompanyId = isSuperAdmin ? v.companyId : sessionCompanyId;
 
@@ -216,13 +231,40 @@ export default function EmployeeForm({ employee, existingDocs = {} }) {
       else delete docFiles[name];
       return { ...p, docFiles };
     });
-  const setPrev = (i, patch) =>
+  const setPrev = (i, patch) => {
     setV((p) => ({ ...p, experience: p.experience.map((b, j) => (j === i ? { ...b, ...patch } : b)) }));
+    Object.keys(patch).forEach((k) => clearError(`prev${i + 1}_${k}`));
+  };
 
   const goTab = (t) => {
     setTab(t);
     scrollRef.current?.scrollTo?.({ y: 0, animated: false });
+    // Bring the tab's chip into view (Bank Details / Job & Role sit off screen on a phone).
+    tabBarRef.current?.scrollTo?.({ x: Math.max(0, (tabX.current[t] ?? 0) - 24), animated: true });
   };
+
+  const tabIndex = TABS.findIndex((t) => t.value === tab);
+  const isLastTab = tabIndex === TABS.length - 1;
+  /** "Next": check this tab, then open the next one (web: "Continue → …"). */
+  const next = () => {
+    const problems = tabProblems(tab, { ...v, bankHolder: bankHolderShown }, employee);
+    if (problems.length) {
+      const marked = {};
+      problems.forEach((p) => {
+        const k = FORM_TO_API[p.field] ?? p.field;
+        if (!marked[k]) marked[k] = p.message;
+      });
+      setErrors((prev) => ({ ...prev, ...marked }));
+      scrollRef.current?.scrollTo?.({ y: 0, animated: true });
+      Alert.alert(
+        TABS[tabIndex].label,
+        problems.length === 1 ? problems[0].message : problems.map((p) => `• ${p.message}`).join('\n'),
+      );
+      return;
+    }
+    goTab(TABS[tabIndex + 1].value);
+  };
+  const back = () => goTab(TABS[tabIndex - 1].value);
 
   async function save() {
     if (submitting) return;
@@ -325,7 +367,9 @@ export default function EmployeeForm({ employee, existingDocs = {} }) {
   }
 
   // Errors that have no field on screen (e.g. role_id, organization_id) are listed at the top.
-  const unplaced = Object.entries(errors).filter(([k]) => !API_TO_FORM[k] && !/^prev\d+_/.test(k) && !DOCUMENTS.some(([d]) => d === k));
+  const unplaced = Object.entries(errors).filter(
+    ([k]) => !API_TO_FORM[k] && !(k in v) && !/^prev\d+_/.test(k) && !DOCUMENTS.some(([d]) => d === k),
+  );
 
   const deptOptions = [{ label: '— None —', value: NONE }, ...options.departments.map((d) => ({ label: d.name, value: String(d.id) }))];
   const desigOptions = [{ label: '— None —', value: NONE }, ...options.designations.map((d) => ({ label: d.name, value: String(d.id) }))];
@@ -340,14 +384,21 @@ export default function EmployeeForm({ employee, existingDocs = {} }) {
     <SafeAreaView style={{ flex: 1, backgroundColor: c.screen }} edges={['bottom']}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={90}>
         <View style={{ borderBottomWidth: 1, borderBottomColor: c.border, backgroundColor: c.card }}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ padding: 10, gap: 8 }}>
-            {TABS.map((t) => {
+          <ScrollView
+            ref={tabBarRef}
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={{ padding: 10, gap: 8 }}>
+            {TABS.map((t, i) => {
               const active = t.value === tab;
               const bad = Object.keys(errors).some((k) => tabOfField(k) === t.value);
               return (
                 <Pressable
                   key={t.value}
                   onPress={() => goTab(t.value)}
+                  onLayout={(ev) => {
+                    tabX.current[t.value] = ev.nativeEvent.layout.x;
+                  }}
                   style={{
                     paddingHorizontal: 14,
                     paddingVertical: 8,
@@ -356,11 +407,21 @@ export default function EmployeeForm({ employee, existingDocs = {} }) {
                     borderWidth: 1,
                     borderColor: bad ? c.danger : active ? c.primary : c.border,
                   }}>
-                  <Text style={{ color: active ? '#fff' : bad ? c.danger : c.text, fontWeight: '600', fontSize: 13 }}>{t.label}</Text>
+                  <Text style={{ color: active ? '#fff' : bad ? c.danger : c.text, fontWeight: '600', fontSize: 13 }}>
+                    {isEdit ? t.label : `${i + 1}. ${t.label}`}
+                  </Text>
                 </Pressable>
               );
             })}
           </ScrollView>
+          {!isEdit ? (
+            // Step progress of the add wizard.
+            <View style={{ height: 3, backgroundColor: c.border }}>
+              <View
+                style={{ height: 3, width: `${((tabIndex + 1) / TABS.length) * 100}%`, backgroundColor: c.primary }}
+              />
+            </View>
+          ) : null}
         </View>
 
         <ScrollView ref={scrollRef} contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 32 }} keyboardShouldPersistTaps="handled">
@@ -430,8 +491,8 @@ export default function EmployeeForm({ employee, existingDocs = {} }) {
                   </View>
                   <Field label="Company Name *" value={b.company} onChangeText={(t) => setPrev(i, { company: t })} placeholder="e.g. Infosys Ltd." error={errors[`prev${i + 1}_company`]} />
                   <Field label="Designation *" value={b.role} onChangeText={(t) => setPrev(i, { role: t })} placeholder="e.g. Senior Engineer" error={errors[`prev${i + 1}_role`]} />
-                  <Field label="From (YYYY-MM)" value={b.from} onChangeText={(t) => setPrev(i, { from: t })} placeholder="2021-04" error={errors[`prev${i + 1}_from`]} />
-                  <Field label="To (YYYY-MM)" value={b.to} onChangeText={(t) => setPrev(i, { to: t })} placeholder="2023-08" error={errors[`prev${i + 1}_to`]} />
+                  <MonthField label="From" value={b.from} onChange={(t) => setPrev(i, { from: t })} error={errors[`prev${i + 1}_from`]} />
+                  <MonthField label="To" value={b.to} onChange={(t) => setPrev(i, { to: t })} error={errors[`prev${i + 1}_to`]} />
                   <Field label="CTC (Annual)" value={b.ctc} onChangeText={(t) => setPrev(i, { ctc: t })} keyboardType="numeric" placeholder="1200000" error={errors[`prev${i + 1}_ctc`]} />
                   <Field label="Reason for Leaving" value={b.reason} onChangeText={(t) => setPrev(i, { reason: t })} placeholder="Career growth" error={errors[`prev${i + 1}_reason`]} />
                   <Muted style={{ fontSize: 12, fontWeight: '600', textTransform: 'uppercase' }}>Documents</Muted>
@@ -451,7 +512,10 @@ export default function EmployeeForm({ employee, existingDocs = {} }) {
                   ))}
                 </Card>
               ))}
+              {/* HIDDEN on request (2026-12-03): "+ Add another employer" — one previous employer is entered here.
+                  To bring it back, import emptyPrevJob from './buildEmployeeForm' again.
               <Button title="+ Add another employer" variant="outline" onPress={() => setV((p) => ({ ...p, experience: [...p.experience, emptyPrevJob()] }))} />
+              */}
 
               <SectionTitle title="Education" />
               {f('qualification', 'Highest Qualification', { placeholder: 'B.Tech — Computer Science' })}
@@ -650,17 +714,38 @@ export default function EmployeeForm({ employee, existingDocs = {} }) {
           ) : null}
         </ScrollView>
 
-        <View style={{ padding: 12, borderTopWidth: 1, borderTopColor: c.border, backgroundColor: c.card, flexDirection: 'row', gap: 10 }}>
-          <View style={{ flex: 1 }}>
-            <Button title="Cancel" variant="outline" onPress={() => confirmLeave(router, initialRef.current !== JSON.stringify(v))} disabled={submitting} />
-          </View>
-          <View style={{ flex: 2 }}>
-            <Button
-              title={isEdit ? 'Save changes' : 'Create employee'}
-              onPress={save}
-              loading={submitting}
-              disabled={!canSaveEmployee}
-            />
+        <View style={{ padding: 12, borderTopWidth: 1, borderTopColor: c.border, backgroundColor: c.card, gap: 8 }}>
+          {!isEdit ? (
+            <Muted style={{ fontSize: 12, textAlign: 'center' }}>
+              Step {tabIndex + 1} of {TABS.length} · {TABS[tabIndex].label}
+              {isLastTab ? ' · Login credentials are emailed to the personal email automatically.' : ''}
+            </Muted>
+          ) : null}
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            <View style={{ flex: 1 }}>
+              {!isEdit && tabIndex > 0 ? (
+                <Button title="Back" icon="arrow-back" variant="outline" onPress={back} disabled={submitting} />
+              ) : (
+                <Button
+                  title="Cancel"
+                  variant="outline"
+                  onPress={() => confirmLeave(router, initialRef.current !== JSON.stringify(v))}
+                  disabled={submitting}
+                />
+              )}
+            </View>
+            <View style={{ flex: 2 }}>
+              {!isEdit && !isLastTab ? (
+                <Button title="Next" icon="arrow-forward" iconAfter onPress={next} />
+              ) : (
+                <Button
+                  title={isEdit ? 'Save changes' : 'Create employee'}
+                  onPress={save}
+                  loading={submitting}
+                  disabled={!canSaveEmployee}
+                />
+              )}
+            </View>
           </View>
         </View>
       </KeyboardAvoidingView>

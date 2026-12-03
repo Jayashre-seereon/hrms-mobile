@@ -41,7 +41,10 @@ function TabBody({ tab, id, record }) {
     case 'cases':
       return (
         <>
-          <Muted>Cases kept on the server are under Employees → Transfers, resignations, warnings & more.</Muted>
+          <Muted>
+            Cases kept on the server are under Employees → Transfers, Resignations, Terminations, Warnings, Insurance
+            and Retirement.
+          </Muted>
           <CasesTab empId={employee.id} />
         </>
       );
