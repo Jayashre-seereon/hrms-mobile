@@ -42,6 +42,8 @@ function ChangePassword() {
   const [confirm, setConfirm] = useState('');
   const [errors, setErrors] = useState({});
   const [error, setError] = useState('');
+  // Web MyProfileView SecurityCard: a 429 (too many wrong current passwords) locks the form and shows the reason.
+  const [locked, setLocked] = useState('');
   const nextError = policyError(policy.data, next);
   const confirmError = confirm && next !== confirm ? 'New password and confirmation do not match.' : '';
   const save = useMutation({
@@ -59,7 +61,11 @@ function ChangePassword() {
       Alert.alert('Password', res?.message || 'Password updated.');
     },
     onError: (err) => {
-      const { fields } = parseApiError(err);
+      const { status, fields, general } = parseApiError(err);
+      if (status === 429) {
+        setLocked(fields.current_password || general || errorMessage(err, 'Too many attempts. Try again later.'));
+        return;
+      }
       setErrors(fields);
       const shown = ['current_password', 'new_password', 'confirm_password'].some((k) => fields[k]);
       setError(shown ? '' : errorMessage(err, 'Could not change the password.'));
@@ -74,12 +80,27 @@ function ChangePassword() {
     <Card style={{ gap: 12 }}>
       <Text style={{ color: c.text, fontWeight: '700', fontSize: 16 }}>Change password</Text>
       <Muted>{policyHint(policy.data)}</Muted>
-      <Field label="Current password" value={cur} onChangeText={setCur} secureTextEntry error={errors.current_password} />
+      {locked ? (
+        <View
+          accessibilityRole="alert"
+          style={{ borderWidth: 1, borderColor: c.danger, backgroundColor: c.dangerSoft, borderRadius: 10, padding: 12 }}>
+          <Text style={{ color: c.danger, fontSize: 13 }}>{locked}</Text>
+        </View>
+      ) : null}
+      <Field
+        label="Current password"
+        value={cur}
+        onChangeText={setCur}
+        secureTextEntry
+        editable={!locked}
+        error={errors.current_password}
+      />
       <Field
         label="New password"
         value={next}
         onChangeText={setNext}
         secureTextEntry
+        editable={!locked}
         error={nextError || errors.new_password}
       />
       <Field
@@ -87,6 +108,7 @@ function ChangePassword() {
         value={confirm}
         onChangeText={setConfirm}
         secureTextEntry
+        editable={!locked}
         error={confirmError || errors.confirm_password}
       />
       <ErrorText>{error}</ErrorText>
@@ -94,7 +116,7 @@ function ChangePassword() {
         title="Change password"
         onPress={submit}
         loading={save.isPending}
-        disabled={!cur || !next || !confirm || !!nextError || !!confirmError}
+        disabled={!cur || !next || !confirm || !!nextError || !!confirmError || !!locked}
       />
     </Card>
   );

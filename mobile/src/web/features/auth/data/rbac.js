@@ -108,11 +108,11 @@ export const RBAC_MODULES = [
         { key: "workspace-settings", name: "Colours & Branding, Security & Notifications", actions: ["View", "Edit"] },
       ] },
       { key: "company-configuration", name: "Company Configuration", screens: [
-        { key: "department", name: "Department", actions: ["Create", "View", "Edit","Delete", "Export","Bulk Upload"] },
-        { key: "designation", name: "Designation", actions: ["Create", "View", "Edit","Delete", "Export","Bulk Upload"] },
         { key: "department-grade", name: "Department Grade", actions: ["Create", "View", "Edit","Delete", "Export","Bulk Upload"] },
         { key: "category", name: "Category", actions: ["Create", "View", "Edit","Delete", "Export","Bulk Upload"] },
         { key: "department-section", name: "Department Section", actions: ["Create", "View", "Edit","Delete", "Export","Bulk Upload"] },
+        { key: "department", name: "Department", actions: ["Create", "View", "Edit","Delete", "Export","Bulk Upload"] },
+        { key: "designation", name: "Designation", actions: ["Create", "View", "Edit","Delete", "Export","Bulk Upload"] },
       ] },
       { key: "documents", name: "Documents", screens: [
         { key: "doc-master", name: "Doc Master", actions: ["Create", "View", "Edit", "Delete"] },
@@ -194,6 +194,7 @@ export const RBAC_MODULES = [
         name: "Attendance & Shifts",
         screens: [
           { key: "attendance-log", name: "Attendance", actions: [ "View", "Edit", "Export"] },
+          { key: "attendance-upload", name: "Attendance Sheet Upload", actions: ["View", "Bulk Upload", "Edit", "Export"] },
           { key: "attendance-report", name: "Attendance Report", actions: ["View", "Export"] },
           { key: "work-hours-overtime", name: "Work Hours & Overtime", actions: ["View", "Edit", "Approve", "Export"] },
           { key: "daily-wages", name: "Daily Wages", actions: ["View", "Create", "Edit", "Approve", "Export"] },
@@ -234,7 +235,7 @@ export const RBAC_MODULES = [
       key: "finance",
       name: "Payroll, Payslips & Loans",
       screens: [
-        { key: "payroll-run", name: "Payroll", actions: ["Create", "View", "Edit", "Approve", "Reject", "Process", "Publish", "Export", "Bulk Upload"] },
+        { key: "payroll-run", name: "Payroll", actions: ["Create", "View", "Edit", "Approve", "Reject", "Process", "Salary Processed", "Mark as Paid", "Publish", "Export", "Bulk Upload"] },
         { key: "payslips", name: "Payslips", actions: ["View", "Edit", "Export"] },
         { key: "loan-requests", name: "Employee Loans", actions: ["Create", "View", "Edit", "Approve", "Reject", "Process", "Export"] },
         { key: "wage-statutory-policy", name: "Wage & Statutory Policy", actions: ["View", "Edit"] },

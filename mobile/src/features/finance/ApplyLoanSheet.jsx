@@ -5,29 +5,25 @@ import { Card, Field, Muted, Row } from '@/ui/components';
 import { Badge, Select } from '@/ui/kit';
 import { Sheet } from '@/ui/Sheet';
 import { useCurrentUser } from '@/web/features/auth/data/auth-session';
-import { getEmployeeProfile } from '@/web/features/employees/data/employee-directory';
+import { findEmployee, getEmployeeProfile } from '@/web/features/employees/data/employee-directory';
 import { applyLoan, buildSchedule, LOAN_RULES } from '@/web/features/payroll/data/loans-data';
 import { inr } from '@/web/lib/store';
-import { useScopedEmployees } from './access';
 import { LOAN_SCREEN } from './loans';
 import { NumberField, Strong, Wrap } from './parts';
 
 const PREVIEW_LIMIT = 36;
 
 /** Loan / salary advance application (web LoansTab ApplyDialog). Stays mounted so entries survive closing. */
-export function ApplyLoanSheet({ visible, onClose, mode }) {
+export function ApplyLoanSheet({ visible, onClose }) {
   const me = useCurrentUser();
   // Web ApplyDialog: "Submit application" needs Create on loan-requests.
   const canSubmit = useScreenAccess(LOAN_SCREEN).can('Create');
-  // Only the active company's people.
-  const emps = useScopedEmployees();
-  const [empId, setEmpId] = useState(mode === 'employee' ? me.id : '');
   const [kind, setKind] = useState('Loan');
   const [amount, setAmount] = useState(100000);
   const [tenure, setTenure] = useState(6);
   const [purpose, setPurpose] = useState('');
   const [advanceMode, setAdvanceMode] = useState('One-time');
-  const id = mode === 'employee' ? me.id : empId;
+  const id = me.id;
   const gross = id ? getEmployeeProfile(id).payroll.monthlyGross : 0;
   const maxAmt = kind === 'Loan' ? gross * LOAN_RULES.maxGrossMultiple : gross;
   const effTenure = kind === 'Salary advance' ? (advanceMode === 'One-time' ? 1 : Math.min(tenure, 3)) : tenure;
@@ -38,11 +34,10 @@ export function ApplyLoanSheet({ visible, onClose, mode }) {
     amount > 0 && effTenure > 0 ? buildSchedule(amount, Math.min(effTenure, 600), LOAN_RULES.interestPct, first) : [];
 
   const submit = () => {
-    const e = emps.find((x) => x.id === id);
     const r = applyLoan(
       {
         empId: id,
-        employee: e?.name ?? me.name,
+        employee: findEmployee(id)?.name ?? me.name,
         kind,
         amount,
         tenureMonths: effTenure,
@@ -64,15 +59,6 @@ export function ApplyLoanSheet({ visible, onClose, mode }) {
       disabled={!id || !purpose.trim()}
       onAction={submit}
       onClose={onClose}>
-      {mode === 'finance' ? (
-        <Select
-          label="Employee"
-          placeholder="Choose employee"
-          value={empId}
-          onChange={setEmpId}
-          options={emps.map((e) => ({ value: e.id, label: `${e.name} · ${e.id} · ${e.dept}` }))}
-        />
-      ) : null}
       <Select
         label="Type"
         value={kind}
@@ -92,7 +78,17 @@ export function ApplyLoanSheet({ visible, onClose, mode }) {
         error={amount > maxAmt ? `Above the maximum of ${inr(maxAmt)}` : undefined}
       />
       {kind === 'Loan' ? (
-        <NumberField label="Tenure (months)" value={tenure} onChange={setTenure} />
+        // Web LoansTab tenure input: min 1, max LOAN_RULES.maxTenureMonths (policy, 12 by default).
+        <NumberField
+          label={`Tenure (months) · 1–${LOAN_RULES.maxTenureMonths}`}
+          value={tenure}
+          onChange={(v) => setTenure(Math.min(v, LOAN_RULES.maxTenureMonths))}
+          error={
+            tenure < 1 || tenure > LOAN_RULES.maxTenureMonths
+              ? `Tenure must be 1–${LOAN_RULES.maxTenureMonths} months.`
+              : undefined
+          }
+        />
       ) : (
         <>
           <Select

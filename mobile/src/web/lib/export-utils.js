@@ -12,7 +12,7 @@ import { activeOrgStore } from "@/web/features/organization/data/group-data";
 import { getCurrentUser } from "@/web/features/auth/data/auth-session";
 
 // Quotes are escaped too: brand name / logo URL are interpolated into HTML attributes (alt="…", src="…").
-const esc = (v) =>
+export const esc = (v) =>
   String(v ?? "")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")

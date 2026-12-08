@@ -8,5 +8,5 @@ export default function MyLoansScreen() {
   const me = useCurrentUser();
   const access = useWebAccess('/emp/loans', 'payroll');
   if (!access.ok) return <NoAccess title="Loans & Advances" reason={access.reason} role={me.role} />;
-  return <LoansScreen mode="employee" />;
+  return <LoansScreen />;
 }

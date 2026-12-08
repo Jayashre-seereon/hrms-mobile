@@ -23,7 +23,7 @@ export function Gate({ path, module, title, children }) {
             : 'This module is not available for your company.'}
         </Muted>
         {moduleOk && ROLE_SUMMARY[me.role] ? <Muted>Access scope: {ROLE_SUMMARY[me.role].scope}</Muted> : null}
-        <Button title="Go to my dashboard" onPress={() => router.replace('/my-dashboard')} />
+        <Button title="Go to my dashboard" onPress={() => router.replace('/')} />
       </Card>
     </Page>
   );

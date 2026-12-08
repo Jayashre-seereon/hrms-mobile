@@ -9,7 +9,6 @@ import { canOpenPath, useCurrentUser, userById } from '@/web/features/auth/data/
 import { useCurrentEmployee } from '@/web/features/auth/data/emp-session';
 import { pushAlert } from '@/web/features/communications/data/employee-alerts';
 import { findEmployee, useDirectory } from '@/web/features/employees/data/employee-directory';
-import { useManagerMap } from '@/web/features/organization/data/manager-data';
 import { useScopeMatch } from '@/web/features/organization/data/tenancy';
 import { projectStore, useProjects, useProjectTasks } from '@/web/features/projects/data/project-data';
 import { addTask, useTasks } from '@/web/features/projects/data/task-data';
@@ -49,6 +48,13 @@ export const toneOf = (cls = '') =>
 
 /** Back to the screen that opened this one; a screen opened by a link goes to its list instead. */
 export const goBack = (router, fallback) => (router.canGoBack() ? router.back() : router.replace(fallback));
+/** Where the project screens live (web /emp/projects). */
+export const PROJECTS_BASE = '/my-projects';
+/** Create project / create task / edit project: the web opens them as dialogs. */
+export const NEW_PROJECT_HREF = `${PROJECTS_BASE}/new`;
+export const newProjectTaskHref = (projectId) =>
+  projectId ? { pathname: `${PROJECTS_BASE}/new-task`, params: { projectId } } : `${PROJECTS_BASE}/new-task`;
+export const editProjectHref = (id) => `${PROJECTS_BASE}/edit/${id}`;
 
 /** Employees of the working scope (company / branch) — never another company's people (web CasePieces). */
 export function useScopedEmployees() {
@@ -63,44 +69,24 @@ export const PROJECTS_SCREEN = 'workplace.projects.projects';
 export const TASKS_SCREEN = 'workplace.work.tasks';
 
 /**
- * The Projects & Assignments workspace: 'org' = web ProjectsView, 'emp' = web MyProjectsView.
- * Like the web ProjectsWorkspace every control follows its own action: the Projects tab needs View on the projects
- * screen, Tasks / Updates need View on the tasks screen, exports need Export; Create / Edit / Delete on projects and
- * Create / Approve / Reject on tasks show on both portals when the role grants them (the web's My Projects passes
- * canManage={false}, which ProjectsWorkspace now ignores). Task details stay in "self" mode on My Projects.
+ * The Projects & Assignments workspace (web MyProjectsView): the projects the person is part of and the tasks
+ * assigned to them. Like the web ProjectsWorkspace every control follows its own action: the Projects tab needs View
+ * on the projects screen, Tasks / Updates need View on the tasks screen, exports need Export; Create / Edit / Delete on
+ * projects and Create / Approve / Reject on tasks show when the role grants them. Task details stay in "self" mode.
  */
-export function useWorkspace(portal) {
+export function useWorkspace() {
   const me = useCurrentUser();
   const employee = useCurrentEmployee();
-  const managers = useManagerMap();
   const allProjects = useProjects();
   const allTasks = useProjectTasks();
-  const org = portal !== 'emp';
-  const scopeEmployeeId = org ? undefined : employee.id;
+  const scopeEmployeeId = employee.id;
   const projectAccess = useScreenAccess(PROJECTS_SCREEN);
   const taskAccess = useScreenAccess(TASKS_SCREEN);
   const canEditProject = projectAccess.can('Edit');
-  // A line manager sees the projects they run / belong to and their reporting line's tasks.
-  const isLineManager = org && me.role === 'Manager';
-  const scopeManagerId = isLineManager ? me.id : undefined;
-  const team = isLineManager ? Object.keys(managers).filter((id) => managers[id] === me.id) : undefined;
-
-  const scopeId = scopeEmployeeId ?? scopeManagerId;
-  const projects = scopeId
-    ? allProjects.filter((p) => p.members.some((m) => m.empId === scopeId) || p.managerId === scopeId)
-    : allProjects;
-  let tasks = allTasks;
-  if (scopeEmployeeId) tasks = allTasks.filter((t) => t.assignees.includes(scopeEmployeeId));
-  else if (scopeManagerId) {
-    const mine = new Set(allProjects.filter((p) => p.managerId === scopeManagerId).map((p) => p.id));
-    tasks = allTasks.filter(
-      (t) =>
-        (t.projectId && mine.has(t.projectId)) ||
-        t.createdById === scopeManagerId ||
-        t.concernedManagerId === scopeManagerId ||
-        t.assignees.some((a) => a === scopeManagerId || team?.includes(a)),
-    );
-  }
+  const projects = allProjects.filter(
+    (p) => p.members.some((m) => m.empId === scopeEmployeeId) || p.managerId === scopeEmployeeId,
+  );
+  const tasks = allTasks.filter((t) => t.assignees.includes(scopeEmployeeId));
   return {
     me,
     allProjects,
@@ -108,60 +94,27 @@ export function useWorkspace(portal) {
     projects,
     tasks,
     scopeEmployeeId,
-    scopeManagerId,
     canViewProjects: projectAccess.can('View'),
     canViewTasks: taskAccess.can('View'),
     canCreateProject: projectAccess.can('Create'),
     canDeleteProject: projectAccess.can('Delete'),
     canExportProjects: projectAccess.can('Export'),
     canCreateTask: taskAccess.can('Create'),
-    // Task details open in manage mode / with "Edit task" only off My Projects (routes check scopeEmployeeId).
-    canEditTask: taskAccess.can('Edit'),
     canApproveTask: taskAccess.can('Approve'),
     canRejectTask: taskAccess.can('Reject'),
     canExportTasks: taskAccess.can('Export'),
     // A line manager runs only the projects they manage — being a member does not let them edit or delete it.
     canManageProject: (p) => canEditProject && !!p && (me.role !== 'Manager' || p.managerId === me.id),
-    // Line managers assign within their own reporting line (same rule as the Tasks module).
-    assignable: scopeManagerId ? [scopeManagerId, ...(team ?? [])] : undefined,
   };
 }
 
-/** The task register: 'org' = web TasksView, 'emp' = web MyTasksView. */
-export function useBoard(portal) {
-  const me = useCurrentUser();
+/** The task register (web MyTasksView): the tasks assigned to the person. Exports need Export on the tasks screen. */
+export function useBoard() {
   const employee = useCurrentEmployee();
-  const managers = useManagerMap();
-  const all = useTasks();
-  const org = portal !== 'emp';
-  const scopeEmployeeId = org ? undefined : employee.id;
-  // Line managers see (and approve) their own reporting line only; HOD / HR / CXO / Admin see the whole register.
-  const isLineManager = org && me.role === 'Manager';
-  const restrictAssignees = isLineManager
-    ? [me.id, ...Object.keys(managers).filter((id) => managers[id] === me.id)]
-    : undefined;
-  const scopeManagerId = isLineManager ? me.id : undefined;
-  let tasks = all;
-  if (scopeEmployeeId) tasks = all.filter((t) => t.assignees.includes(scopeEmployeeId));
-  else if (scopeManagerId)
-    tasks = all.filter(
-      (t) =>
-        t.createdById === scopeManagerId ||
-        t.concernedManagerId === scopeManagerId ||
-        t.assignees.some((a) => a === scopeManagerId || restrictAssignees?.includes(a)),
-    );
-  // Web TaskBoard: New task needs Create, exports need Export, the detail manages the task only with Edit.
+  const scopeEmployeeId = employee.id;
+  const tasks = useTasks().filter((t) => t.assignees.includes(scopeEmployeeId));
   const taskAccess = useScreenAccess(TASKS_SCREEN);
-  return {
-    me,
-    all,
-    tasks,
-    scopeEmployeeId,
-    restrictAssignees,
-    canCreate: org && taskAccess.can('Create'),
-    canEdit: taskAccess.can('Edit'),
-    canExport: taskAccess.can('Export'),
-  };
+  return { tasks, scopeEmployeeId, canExport: taskAccess.can('Export') };
 }
 
 /* ---------------- Task drafts ---------------- */
@@ -286,35 +239,4 @@ export function createTaskFromDraft(d, by) {
       }),
     );
   return id;
-}
-
-/** Turn an existing task back into a draft so the same detailed fields can edit it. */
-export function draftFromTask(t) {
-  return {
-    name: t.name,
-    description: t.description,
-    details: t.details ?? '',
-    purpose: t.purpose ?? 'Client deliverable',
-    category: t.category ?? 'Development',
-    projectId: t.projectId,
-    assignees: t.assignees,
-    teamTask: !!t.teamTask,
-    teamName: t.teamName ?? '',
-    concernedManagerId: t.concernedManagerId ?? '',
-    concernedPersonId: t.concernedPersonId ?? '',
-    client: t.client ?? '',
-    priority: t.priority,
-    estimatedHours: String(t.estimatedHours),
-    startDate: t.startDate,
-    endDate: t.endDate,
-    dueDate: t.dueDate,
-    deadline: t.deadline,
-    deliverables: t.deliverables ?? '',
-    acceptanceCriteria: t.acceptanceCriteria ?? '',
-    checklist: t.checklist ?? [],
-    links: t.links ?? [],
-    attachments: t.attachments ?? (t.attachment ? [t.attachment] : []),
-    tags: (t.tags ?? []).join(', '),
-    billable: t.billable !== false,
-  };
 }

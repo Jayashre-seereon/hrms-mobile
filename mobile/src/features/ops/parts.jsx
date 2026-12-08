@@ -1,10 +1,8 @@
-/** Small pieces shared by the organisation screens ported from web tabs. */
-import Ionicons from '@expo/vector-icons/Ionicons';
+/** Small pieces shared by the helpdesk settings and catalog screens (ported from web tabs). */
 import { useState } from 'react';
 import { Pressable, Switch, Text, View } from 'react-native';
 import { Button, Card, Field, Muted } from '@/ui/components';
 import { useColors } from '@/ui/theme';
-import { viewAttachment } from './files';
 
 export function Heading({ children, style }) {
   const c = useColors();
@@ -56,40 +54,6 @@ export function ToggleRow({ label, hint, value, onValueChange, disabled }) {
   );
 }
 
-/** A selectable pill (marks, permissions, features). */
-export function ChoiceChip({ label, on, onPress, disabled, dim, color, strikeOff }) {
-  const c = useColors();
-  const tint = color ?? c.primary;
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={disabled}
-      accessibilityRole="button"
-      accessibilityState={{ selected: on, disabled: Boolean(disabled) }}
-      style={{
-        borderWidth: on ? 1.5 : 1,
-        borderColor: on ? tint : c.border,
-        backgroundColor: on ? c.mutedBg : 'transparent',
-        borderRadius: 999,
-        paddingHorizontal: 10,
-        paddingVertical: 6,
-        minWidth: 36,
-        alignItems: 'center',
-        opacity: disabled || dim ? 0.5 : 1,
-      }}>
-      <Text
-        style={{
-          color: on ? tint : c.muted,
-          fontSize: 12.5,
-          fontWeight: '700',
-          textDecorationLine: strikeOff && !on ? 'line-through' : 'none',
-        }}>
-        {label}
-      </Text>
-    </Pressable>
-  );
-}
-
 export function RemovableChip({ label, onRemove }) {
   const c = useColors();
   return (
@@ -101,44 +65,6 @@ export function RemovableChip({ label, onRemove }) {
       <Text style={{ color: c.text, fontSize: 12.5 }}>{onRemove ? `${label} ✕` : label}</Text>
     </Pressable>
   );
-}
-
-/** Uploaded file names: tap one to view it. */
-export function FileChips({ names, context }) {
-  const c = useColors();
-  const list = (Array.isArray(names) ? names : [names]).filter(Boolean);
-  if (!list.length) return null;
-  return (
-    <Wrap gap={6}>
-      {list.map((n) => (
-        <Pressable
-          key={n}
-          onPress={() => viewAttachment(n, context)}
-          accessibilityLabel={`View ${n}`}
-          style={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: 4,
-            borderWidth: 1,
-            borderColor: c.border,
-            borderRadius: 999,
-            paddingHorizontal: 10,
-            paddingVertical: 5,
-            maxWidth: '100%',
-          }}>
-          <Ionicons name="attach" size={14} color={c.primary} />
-          <Text numberOfLines={1} style={{ color: c.text, fontSize: 12, flexShrink: 1 }}>
-            {n}
-          </Text>
-        </Pressable>
-      ))}
-    </Wrap>
-  );
-}
-
-/** A value that cannot be edited right now, drawn like a field. */
-export function ReadOnly({ label, value }) {
-  return <Field label={label} value={value || '—'} editable={false} style={{ opacity: 0.6 }} />;
 }
 
 /** Numeric text field that lets decimals and an empty box be typed; reports a number ("" = 0, like the web). */
@@ -164,50 +90,5 @@ export function NumberField({ label, value, onChange, ...props }) {
         }
       }}
     />
-  );
-}
-
-const shiftMonth = (value, by) => {
-  const d = new Date(Number(value.slice(0, 4)), Number(value.slice(5, 7)) - 1 + by, 1);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-};
-
-export const monthLabel = (m) =>
-  new Date(`${m}-01T00:00:00`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
-
-/** Month picker ("YYYY-MM"): previous / next month, and by year. */
-export function MonthStepper({ label, value, onChange }) {
-  const c = useColors();
-  const arrow = (name, by, hint) => (
-    <Pressable onPress={() => onChange(shiftMonth(value, by))} hitSlop={8} accessibilityLabel={hint}>
-      <Ionicons name={name} size={22} color={c.primary} />
-    </Pressable>
-  );
-  return (
-    <View style={{ gap: 6 }}>
-      <Text style={{ color: c.text, fontWeight: '600', fontSize: 14 }}>{label}</Text>
-      <View
-        style={{
-          height: 48,
-          borderWidth: 1,
-          borderRadius: 12,
-          borderColor: c.border,
-          backgroundColor: c.card,
-          paddingHorizontal: 12,
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-        }}>
-        <View style={{ flexDirection: 'row', gap: 12 }}>
-          {arrow('play-back', -12, 'Previous year')}
-          {arrow('chevron-back', -1, 'Previous month')}
-        </View>
-        <Text style={{ color: c.text, fontSize: 16, fontWeight: '600' }}>{monthLabel(value)}</Text>
-        <View style={{ flexDirection: 'row', gap: 12 }}>
-          {arrow('chevron-forward', 1, 'Next month')}
-          {arrow('play-forward', 12, 'Next year')}
-        </View>
-      </View>
-    </View>
   );
 }

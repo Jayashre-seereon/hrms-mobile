@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Alert, View } from 'react-native';
+import { Alert, Platform, View } from 'react-native';
 import { Button, Muted } from '@/ui/components';
 import { ChipRow } from '@/ui/ChipRow';
 import { Badge, Header, ItemCard, Page } from '@/ui/kit';
@@ -23,10 +23,18 @@ const download = (a) =>
     signatory: { name: 'Human Resources', designation: 'People Operations' },
   });
 
+/**
+ * Web MyNoticesView toast "<file> ready — save as PDF". The browser opens the print window; a phone opens the share
+ * sheet. A failure (pop-ups blocked, no share sheet) is reported by the export helper itself.
+ */
+const readyText = (a) =>
+  `${a.document || a.subject} ready — ${Platform.OS === 'web' ? 'save as PDF' : 'save or share it from the share sheet'}`;
+
 /** Notices & Circulars (web /emp/notices). */
 export default function NoticesScreen() {
   const me = useCurrentEmployee();
   const [filter, setFilter] = useState('all');
+  const [ready, setReady] = useState({});
   // The signed-in person's company notices only, as in the web.
   const all = announcementsForEmployee(useAnnouncements(), me);
   const acks = useAcks();
@@ -48,7 +56,13 @@ export default function NoticesScreen() {
           <ItemCard
             key={a.id}
             title={a.subject}
-            badge={<Badge label={a.type} tone={TONES[a.type]} />}
+            badge={
+              // Web card header: type badge, then "Acknowledged" once done.
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, justifyContent: 'flex-end' }}>
+                <Badge label={a.type} tone={TONES[a.type]} />
+                {done ? <Badge label="✓ Acknowledged" tone="primary" /> : null}
+              </View>
+            }
             lines={[
               a.description,
               `${a.id} · ${a.from} → ${a.to}${a.document ? ` · ${a.document}` : ''}`,
@@ -56,7 +70,13 @@ export default function NoticesScreen() {
             ]}>
             <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
               <View style={{ flex: 1 }}>
-                <Button title="Download" variant="outline" onPress={() => download(a)} />
+                <Button
+                  title="Download"
+                  variant="outline"
+                  onPress={() => {
+                    if (download(a)) setReady((s) => ({ ...s, [a.id]: readyText(a) }));
+                  }}
+                />
               </View>
               <View style={{ flex: 1 }}>
                 <Button
@@ -64,11 +84,12 @@ export default function NoticesScreen() {
                   disabled={done}
                   onPress={() => {
                     acknowledge(a.id, me.id, me.name);
-                    Alert.alert('Notices', 'Acknowledgement recorded.');
+                    Alert.alert('Notices', 'Acknowledgement recorded and emailed to HR');
                   }}
                 />
               </View>
             </View>
+            {ready[a.id] ? <Muted style={{ fontSize: 12, marginTop: 4 }}>{ready[a.id]}</Muted> : null}
           </ItemCard>
         );
       })}

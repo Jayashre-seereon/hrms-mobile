@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter } from 'expo-router';
+import { useState } from 'react';
 import { Alert, Pressable, RefreshControl, Text, View } from 'react-native';
 import { getMyPunches, getTodayStatus, punchIn, punchOut } from '@/api/attendance';
 import { ShiftNotes } from '@/features/self/AttendanceExtras';
@@ -8,7 +9,7 @@ import { LinkText } from '@/features/self/parts';
 import { errorMessage } from '@/lib/api';
 import { useAccess } from '@/lib/access';
 import { TabHeader } from '@/ui/BackButton';
-import { Button, Card, ErrorText, Loading, Muted, Screen } from '@/ui/components';
+import { Button, Card, ErrorText, Field, Loading, Muted, Screen } from '@/ui/components';
 import { fmtDate, fmtTime } from '@/ui/format';
 import { isNoEmployeeProfile, NoEmployeeProfile } from '@/ui/NoEmployeeProfile';
 import { useColors } from '@/ui/theme';
@@ -20,6 +21,8 @@ const QUICK_LINKS = [
   { label: 'Timesheets', href: '/timesheets', icon: 'document-text-outline' },
   { label: 'History', href: '/attendance/history', icon: 'calendar-outline' },
 ];
+// Same manual-punch location text as attendance/punches.jsx (web MarkAttendanceCard: "Self-marked · Web portal").
+const MANUAL_LOCATION = 'Self-marked · Mobile app';
 export default function AttendanceScreen() {
   const c = useColors();
   const qc = useQueryClient();
@@ -34,13 +37,38 @@ export default function AttendanceScreen() {
     queryKey: ['attendance', 'punches', year, month],
     queryFn: () => getMyPunches({ month, year }),
   });
+  const [note, setNote] = useState('');
+  // Server `warning` of the last punch-in (web MarkAttendanceCard shows it until the punch-out).
+  const [warning, setWarning] = useState('');
   const refreshAll = () => qc.invalidateQueries({ queryKey: ['attendance'] });
-  const onError = (err) => {
-    const status = err.response?.status;
-    Alert.alert('Attendance', status === 423 ? 'Attendance for this month is locked.' : errorMessage(err));
+  const onError = (fallback) => (err) => {
+    const status = err?.response?.status;
+    Alert.alert('Attendance', status === 423 ? 'Attendance for this month is locked.' : errorMessage(err, fallback));
   };
-  const doPunchIn = useMutation({ mutationFn: () => punchIn(), onSuccess: refreshAll, onError });
-  const doPunchOut = useMutation({ mutationFn: () => punchOut(), onSuccess: refreshAll, onError });
+  // Same body and confirmation as attendance/punches.jsx (web MarkAttendanceCard punchIn / punchOut).
+  const doPunchIn = useMutation({
+    mutationFn: () => punchIn({ source: 'MANUAL', location_name: MANUAL_LOCATION, note: note.trim() || undefined }),
+    onSuccess: (rec) => {
+      setNote('');
+      setWarning(rec?.warning || '');
+      const at = String(rec?.in_time ?? '').slice(0, 5) || 'now';
+      Alert.alert('Attendance', `Punched in at ${at} · ${rec?.source || 'Manual'}`);
+      refreshAll();
+    },
+    onError: onError('Failed to punch in'),
+  });
+  const doPunchOut = useMutation({
+    mutationFn: () => punchOut({ note: note.trim() || undefined }),
+    onSuccess: (rec) => {
+      setNote('');
+      setWarning('');
+      const at = String(rec?.out_time ?? '').slice(0, 5) || 'now';
+      const hours = rec?.hours != null ? ` · ${Number(rec.hours).toFixed(2)} h` : '';
+      Alert.alert('Attendance', `Punched out at ${at}${hours}${rec?.verdict ? ` · ${rec.verdict}` : ''}`);
+      refreshAll();
+    },
+    onError: onError('Failed to punch out'),
+  });
   const t = today.data;
   const punchedIn = Boolean(t?.is_punched_in);
   const locked = Boolean(t?.locked);
@@ -69,6 +97,23 @@ export default function AttendanceScreen() {
               {locked ? ' · Month locked' : ''}
             </Muted>
             <ShiftNotes today={t} />
+            {warning ? (
+              <View
+                style={{
+                  alignSelf: 'stretch',
+                  borderWidth: 1,
+                  borderColor: c.warning,
+                  backgroundColor: c.warningSoft,
+                  borderRadius: 10,
+                  padding: 10,
+                }}>
+                <Text style={{ color: c.text, fontSize: 12.5 }}>{warning}</Text>
+              </View>
+            ) : null}
+            <View style={{ alignSelf: 'stretch', gap: 8 }}>
+              <Field label="Note (optional)" value={note} onChangeText={setNote} placeholder="Client visit, WFH…" />
+              {!punchedIn ? <Muted style={{ fontSize: 12 }}>📍 {MANUAL_LOCATION}</Muted> : null}
+            </View>
             <View style={{ alignSelf: 'stretch' }}>
               {punchedIn ? (
                 <Button

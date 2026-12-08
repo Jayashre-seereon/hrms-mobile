@@ -51,10 +51,11 @@ export default function ReferralDetailScreen() {
             <Row label="Pipeline stage" value={r.ats_stage} />
             <Row label="Interview" value={when(r.interview_date)} />
             <Row label="Email" value={r.email} />
-            <Row label="Phone" value={r.phone} />
+            {/* Web detail: "No phone provided" / "—" for an empty phone / skills. */}
+            <Row label="Phone" value={r.phone || 'No phone provided'} />
             <Row label="Relationship" value={r.relationship} />
             <Row label="Experience" value={r.experience_years != null ? `${Number(r.experience_years)} yrs` : ''} />
-            <Row label="Skills" value={r.skills} />
+            <Row label="Skills" value={r.skills || '—'} />
             <Row label="CV" value={r.cv_file_name} />
             <Muted>
               Referred for {r.job_title} on {fmtDate(r.created_on)}

@@ -1360,66 +1360,15 @@ export const escalateWarning = (id, by) =>
  * @property {string} createdOn
  * @property {Hist[]} history
  */
-export const referralStore = createPersistentStore("seereon.cases.referrals.v2", [
-  {
-    id: "REF-2026-001",
-    referrerId: "SRN-0006",
-    referrer: "Subham Das",
-    referrerDept: "Engineering",
-    candidate: "Priyanka Das",
-    email: "priyanka.d@mail.com",
-    phone: "+91 98610 44332",
-    relationship: "Ex-colleague",
-    jobId: "JP-1001",
-    jobTitle: "Senior Frontend Engineer",
-    cvFile: "Priyanka-Das-CV.pdf",
-    skills: "React, TypeScript, Next.js",
-    experienceYears: 7,
-    note: "Strong front-end lead; open to Bhubaneswar.",
-    applicantId: "CND-007",
-    bonusEligible: true,
-    bonusAmount: 25000,
-    status: "Screening",
-    createdOn: "2026-08-15",
-    history: [
-      {
-        at: "2026-08-15",
-        by: "Subham Das",
-        action: "Referred for JP-1001 · added to applicants as CND-007",
-      },
-    ],
-  },
-  {
-    id: "REF-2026-002",
-    referrerId: "SRN-0144",
-    referrer: "Priya Nair",
-    referrerDept: "HR",
-    candidate: "Arun Mahapatra",
-    email: "arun.m@mail.com",
-    phone: "+91 94370 22110",
-    relationship: "College batchmate",
-    jobId: "JP-1002",
-    jobTitle: "Business Analyst",
-    cvFile: "Arun-Mahapatra-CV.pdf",
-    skills: "SQL, Power BI, Requirements",
-    experienceYears: 4,
-    note: "Worked on RCU-type public-sector clients.",
-    bonusEligible: true,
-    bonusAmount: 15000,
-    bonusPaidOn: "2026-07-31",
-    status: "Bonus paid",
-    createdOn: "2026-05-02",
-    history: [
-      { at: "2026-05-02", by: "Priya Nair", action: "Referred for JP-1002" },
-      { at: "2026-06-15", by: "Ritu Bansal", action: "Hired" },
-      {
-        at: "2026-07-31",
-        by: "Saras Venkatesh",
-        action: "Bonus paid — ₹15,000 with July payroll (post 90-day retention)",
-      },
-    ],
-  },
-]);
+export const referralStore = createPersistentStore("seereon.cases.referrals.v2", []);
+// The sample referrals that used to be built in are still stored in older browsers.
+const SAMPLE_REFERRALS = {
+  "REF-2026-001": "priyanka.d@mail.com",
+  "REF-2026-002": "arun.m@mail.com",
+};
+const isSampleReferral = (r) => SAMPLE_REFERRALS[r.id] === r.email;
+if (referralStore.get().some(isSampleReferral))
+  referralStore.set((l) => l.filter((r) => !isSampleReferral(r)));
 export const useReferrals = () => referralStore.use();
 export function createReferral(input, by) {
   const e = findEmployee(input.referrerId);

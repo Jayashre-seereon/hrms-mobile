@@ -234,16 +234,18 @@ export function AppraisalOutcomeCard() {
 
 /** The web employee sidebar: [group, icon, [label, web path, mobile route, module]]. */
 const MODULES = [
-  ['My Dashboard', 'grid-outline', [['My Dashboard', '/emp/dashboard', '/my-dashboard']]],
+  ['My Dashboard', 'grid-outline', [['My Dashboard', '/emp/dashboard', '/']]],
   ['My Profile', 'person-circle-outline', [['My Profile', '/emp/profile', '/profile']]],
   [
     'Time & Attendance',
     'time-outline',
     [
       ['Attendance', '/emp/attendance', '/attendance', 'attendance'],
-      ['My Timesheets', '/emp/timesheets', '/timesheets', 'attendance'],
+      // Web: /emp/timesheets belongs to no module (module-routes.json), so it needs no module here either.
+      ['My Timesheets', '/emp/timesheets', '/timesheets'],
       ['Leave', '/emp/leave', '/leave', 'leave'],
-      ['Holiday Calendar', '/emp/holidays', '/holidays', ['attendance', 'leave']],
+      // Web module-routes.json: /emp/holidays needs the attendance module.
+      ['Holiday Calendar', '/emp/holidays', '/holidays', 'attendance'],
       ['Employee Handbook', '/emp/handbook', '/handbook'],
     ],
   ],

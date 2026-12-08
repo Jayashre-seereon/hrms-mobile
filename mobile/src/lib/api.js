@@ -8,8 +8,7 @@ import { tokens } from './tokens';
  * - 401 → one refresh attempt with the refresh token, then retry
  * - 401 "signed out" → session ended on another device → sign out
  * - 403 "password change required" → show the change-password screen
- * - Super Admin company scope: X-Company-Id header + scope keys stripped (lib/scope.ts)
- * - 400 "select a company" → open the company picker (Super Admin)
+ * - company scope keys stripped from the query (lib/scope.js)
  */
 export const api = axios.create({
   baseURL: API_URL,
@@ -19,7 +18,6 @@ export const api = axios.create({
 let handlers = {
   onSignedOut: () => {},
   onPasswordChangeRequired: () => {},
-  onNeedCompany: () => {},
   onAccessChanged: () => {},
 };
 export function setApiHandlers(h) {
@@ -31,7 +29,7 @@ api.interceptors.request.use((config) => {
   if (token && !isAuthUrl(config.url)) {
     config.headers.Authorization = `Bearer ${token}`;
   }
-  // Company isolation: Super Admin sends X-Company-Id once a company is picked; everyone else sends no scope.
+  // Company isolation: the server scopes employees from their token; no scope travels in the query.
   return applyScopeRules(config);
 });
 /** Shared refresh so several 401s at once trigger only one refresh call. */
@@ -96,12 +94,6 @@ api.interceptors.response.use(
     if (status === 403 && /permission denied/i.test(detail)) {
       error.userMessage = 'You do not have access to this';
       if (!/\/me(?:\?|$)/.test(request?.url ?? '')) handlers.onAccessChanged?.();
-      return Promise.reject(error);
-    }
-    // Super Admin acted on a company screen without a company: open the picker.
-    if (status === 400 && /select a company/i.test(detail)) {
-      error.userMessage = 'Select a company first';
-      handlers.onNeedCompany?.();
       return Promise.reject(error);
     }
     if (status !== 401 || !request || request._retry || isAuthUrl(request.url) || !tokens.getRefresh()) {

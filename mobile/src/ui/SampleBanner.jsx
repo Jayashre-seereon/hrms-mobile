@@ -24,33 +24,9 @@ const SAMPLE_SCREENS = [
   'my-tasks',
   'my-tours',
   'my-training',
-  'admin/asset-rollup',
-  'admin/claims',
-  'admin/comp-off',
-  'admin/configuration',
-  'admin/daily-wages',
-  'admin/leave-balance',
-  'admin/loans',
-  'admin/payslips',
-  'admin/projects',
-  'admin/recruitment',
-  'admin/tasks',
-  'admin/tours',
-  'admin/work-orders',
-  'admin/roles/substitutes',
-  'admin/roles/temporary-access',
-  'admin/masters/branding',
-  'admin/masters/doc-master',
-  'admin/masters/handbook-publishing',
-  'admin/masters/offer-template',
-  'admin/masters/pattern-assignments',
-  'admin/masters/penalty-rules',
-  'admin/masters/salary-config',
-  'admin/masters/state-policies',
-  'admin/masters/statutory',
 ];
 
-/** True for a route name such as "my-claims/[id]" or "admin/tours/index". */
+/** True for a route name such as "my-claims/[id]" or "my-tours/index". */
 export const isSampleScreen = (name) => SAMPLE_SCREENS.some((s) => name === s || name.startsWith(`${s}/`));
 
 /** Says plainly that figures here are not the company's records, so nobody acts on them. */

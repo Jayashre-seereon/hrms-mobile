@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { RefreshControl, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { getMyBalances, listMyLeaveRequests, loadEmployeeLeaveTypes } from '@/api/leave';
-import { CompOffCard, WithdrawLeaveSheet } from '@/features/self/LeaveParts';
+import { ClubbingCard, CompOffCard, WithdrawLeaveSheet } from '@/features/self/LeaveParts';
 import { errorMessage } from '@/lib/api';
 import { TabHeader } from '@/ui/BackButton';
 import { Button, Card, ErrorText, Loading, Muted } from '@/ui/components';
@@ -77,6 +77,7 @@ export default function LeaveTab() {
   const qc = useQueryClient();
   const onRefresh = () => {
     qc.invalidateQueries({ queryKey: ['attendance', 'comp-off'] });
+    qc.invalidateQueries({ queryKey: ['leave', 'clubbing'] });
     requests.refetch();
     types.refetch();
     balances.refetch();
@@ -106,6 +107,8 @@ export default function LeaveTab() {
           </ScrollView>
         )}
 
+        <ClubbingCard />
+
         <CompOffCard />
 
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -128,6 +131,7 @@ export default function LeaveTab() {
                 title={r.leaveType || 'Leave'}
                 badge={<Badge label={r.status} />}
                 lines={[
+                  r.clubbing ? `Clubbed · ${r.clubbing.summary}` : null,
                   `${fmtDate(r.from)}${r.to && r.to !== r.from ? ` → ${fmtDate(r.to)}` : ''} · ${r.days} day${r.days === 1 ? '' : 's'}`,
                   r.dayPart && !/full/i.test(r.dayPart) ? r.dayPart : null,
                   r.id ? `Ref ${r.id}` : null,

@@ -3,7 +3,8 @@
  * Copies the web app's sample-data logic into src/web, so the screens that have no server in the web behave the same
  * in mobile. Run `npm run sync:web` after the web changes. The web project is only read.
  *
- * Add a data module to ENTRIES when a new screen needs it; everything it imports comes along.
+ * ENTRIES are the web modules the employee screens import; everything they import comes along. Add a module when a
+ * new screen needs it.
  */
 const fs = require('fs');
 const path = require('path');
@@ -12,38 +13,29 @@ const WEB = path.resolve(__dirname, '../../../hrms-frontenddev/src');
 const OUT = path.resolve(__dirname, '../src/web');
 
 const ENTRIES = Object.entries({
-  administration: 'appearance approval-chain approval-data archive-data brand-config',
+  administration: 'appearance approval-data',
   assets: 'asset-data',
-  attendance: 'attendance-data attendance-live attendance-pattern attendance-self shift-timing',
-  auth: 'auth-session emp-session module-access rbac-store rbac user-store',
-  communications: 'announcement-data employee-alerts notifications-data ack-data',
-  employees: 'employee-directory hr-data people-cases probation-data wage-workers work-order-data',
+  attendance: 'attendance-data attendance-self',
+  auth: 'auth-session emp-session module-access rbac',
+  communications: 'ack-data announcement-data employee-alerts notifications-data',
+  employees: 'employee-directory people-cases',
   exit: 'exit-data hr-policy separation-data',
-  finance: 'claims-data finance-data',
+  finance: 'claims-data',
   helpdesk: 'helpdesk-data',
   leave: 'leave-engine',
-  organization:
-    'branch-session dept-data doc-master group-data handbook-data hr-masters hr-partner manager-data org-hierarchy tenancy',
+  organization: 'branch-session dept-data doc-master group-data handbook-data manager-data tenancy',
   payroll:
-    'contributions-data declaration-data form12b loans-data payroll-engine payroll-reports salary-engine statutory-data statutory-filings tax-data',
+    'contributions-data declaration-data form12b loans-data payroll-engine payroll-reports salary-engine statutory-data tax-data',
   performance:
     'appraisal-data appraisal-workflow-data goals-data hr-review-data performance-config performance-data pip-data self-appraisal training-assign',
-  platform: 'feature-catalog group-transfer-data integrations-config-data',
   projects: 'project-data task-data',
-  recruitment: 'recruitment-data recruitment-store',
-  reports: 'reporting',
   travel: 'compoff-data tour-data',
 })
   .flatMap(([area, names]) => names.split(' ').map((n) => `features/${area}/data/${n}.js`))
-  .concat('lib/attachments.js', 'lib/export-utils.js');
+  .concat('lib/attachments.js', 'lib/export-utils.js', 'lib/feature-gate.js', 'lib/store.js');
 
 /** Written by hand in src/web: they depend on the browser or on the web's own server client. */
-const OWN = new Set([
-  'features/auth/data/session-store.js',
-  'features/auth/hooks/usePermission.jsx',
-  'api/SuperAdmin_axios.js',
-  'api/meApi.js',
-]);
+const OWN = new Set(['features/auth/data/session-store.js', 'api/meApi.js']);
 
 /** Browser-only pieces of a copied file → the phone's version (src/web/lib/export-platform.js). */
 const PATCHES = {

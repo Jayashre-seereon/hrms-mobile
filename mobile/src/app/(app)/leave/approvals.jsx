@@ -1,5 +1,4 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Modal, StyleSheet, Text, TextInput, View } from 'react-native';
 import { decideLeaveApproval, listLeaveApprovals } from '@/api/leave';
@@ -7,7 +6,7 @@ import { errorMessage } from '@/lib/api';
 import { useAccess } from '@/lib/access';
 import { Button, Card, ErrorText, Muted } from '@/ui/components';
 import { fmtDate } from '@/ui/format';
-import { Badge, Header, ItemCard, MenuRow, Page, QueryList, Segments } from '@/ui/kit';
+import { Badge, Header, ItemCard, Page, QueryList, Segments } from '@/ui/kit';
 import { useColors } from '@/ui/theme';
 import { ExportBar } from '@/ui/ExportBar';
 /** The web "Leave Applications Register" export. */
@@ -54,20 +53,15 @@ function registerExport(rows) {
 /** Each part of the page is one screen of the "leave" module on the role permission screen (web LeaveView LEAVE_TABS). */
 const SCREEN = {
   applications: 'leave.leave.leave-requests',
-  balance: 'leave.leave.leave-balances',
-  compOff: 'leave.leave.comp-off-approvals',
 };
 
 export default function LeaveApprovalsScreen() {
   const c = useColors();
   const qc = useQueryClient();
-  const router = useRouter();
   // Web LeaveView: a tab shows with View on its screen; Approve / Reject / CSV (Export) / PDF (Print) are separate
   // actions on Leave Applications (web LeaveApplicationsTab).
   const { canScreen } = useAccess();
   const canApplications = canScreen(SCREEN.applications, 'View');
-  const canBalance = canScreen(SCREEN.balance, 'View');
-  const canCompOff = canScreen(SCREEN.compOff, 'View');
   const canApprove = canScreen(SCREEN.applications, 'Approve');
   const canReject = canScreen(SCREEN.applications, 'Reject');
   const formats = [
@@ -103,36 +97,13 @@ export default function LeaveApprovalsScreen() {
     setError('');
     setDecision({ row, action });
   };
-  const links =
-    canBalance || canCompOff ? (
-      <Card style={{ gap: 0, paddingVertical: 0 }}>
-        {canBalance ? (
-          <MenuRow
-            icon="wallet-outline"
-            label="Balance Leave"
-            hint="Balances credited to date, per employee"
-            onPress={() => router.push('/admin/leave-balance')}
-          />
-        ) : null}
-        {canCompOff ? (
-          <MenuRow
-            icon="repeat-outline"
-            label="Comp-off"
-            hint="Redemption requests and balances"
-            onPress={() => router.push('/admin/comp-off')}
-          />
-        ) : null}
-      </Card>
-    ) : null;
   if (!canApplications)
     return (
       <Page>
         <Header title="Leave approvals" />
-        {links ?? (
-          <Card>
-            <Muted>You do not have access to any Leave screen. Ask your administrator for permission.</Muted>
-          </Card>
-        )}
+        <Card>
+          <Muted>You do not have access to any Leave screen. Ask your administrator for permission.</Muted>
+        </Card>
       </Page>
     );
   const mayApprove = (r) => r.canApprove && canApprove;
@@ -146,7 +117,6 @@ export default function LeaveApprovalsScreen() {
         empty={tab === 'pending' ? 'No requests waiting for you.' : 'No decided requests yet.'}
         header={
           <View style={{ gap: 12, marginBottom: 4 }}>
-            {links}
             <Segments
               value={tab}
               onChange={(v) => setTab(v)}

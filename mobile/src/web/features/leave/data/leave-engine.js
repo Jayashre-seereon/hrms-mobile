@@ -39,14 +39,16 @@ export const LOP_TYPE = "Loss of Pay (LOP)";
 export const COMP_OFF_TYPE = "Comp Off";
 const isCompOffType = (name) =>
   name === COMP_OFF_TYPE || leaveMasterStore.get().some((m) => m.name === name && m.code === "CO");
-/** "Female employees" / "Male employees" master rows only apply to that gender (unknown gender: shown). */
-const appliesToGender = (applicableTo, gender) => {
-  const want = /female/i.test(applicableTo ?? "")
-    ? "female"
-    : /male/i.test(applicableTo ?? "")
-      ? "male"
-      : null;
-  return !want || !gender || gender.toLowerCase() === want;
+/**
+ * "Female employees" / "Male employees" master rows only apply to that gender. Maternity and female-only types need the
+ * gender recorded as female; paternity and male-only types are still shown while the gender is unknown (same rule as
+ * the server).
+ */
+const appliesToGender = ({ name, applicableTo }, gender) => {
+  const g = (gender ?? "").toLowerCase();
+  if (/female/i.test(applicableTo ?? "") || /maternity/i.test(name ?? "")) return g === "female";
+  const maleOnly = /male/i.test(applicableTo ?? "") || /paternity/i.test(name ?? "");
+  return !maleOnly || !g || g === "male";
 };
 /** Statuses that no longer hold dates or balance. */
 export const CLOSED_LEAVE_STATUSES = ["Rejected", "Cancelled"];
@@ -155,7 +157,7 @@ export function leaveBalances(empId, apps = readLeaveApplications()) {
         m.name !== LOP_TYPE &&
         !isCompOffType(m.name) &&
         !base.some((l) => l.type === m.name) &&
-        appliesToGender(m.applicableTo, profile.personal?.gender),
+        appliesToGender(m, profile.personal?.gender),
     )
     .map((m) => ({ type: m.name, used: 0, total: m.annual }));
   const lines = [...base.filter((l) => !isCompOffType(l.type)), ...extra].map((l0) => {

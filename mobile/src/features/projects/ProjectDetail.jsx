@@ -21,7 +21,7 @@ import { priorityClass, statusToneClass, todayIso, useTasks } from '@/web/featur
 import { useTabEnabled } from '@/web/lib/feature-gate';
 import { exportReportPdf } from '@/web/lib/export-utils';
 import { inr } from '@/web/lib/store';
-import { goBack, nameOf, toneOf } from './logic';
+import { editProjectHref, goBack, nameOf, newProjectTaskHref, PROJECTS_BASE, toneOf } from './logic';
 import {
   Buttons,
   Check,
@@ -68,10 +68,8 @@ function projectPdf(project, tasks, live, done, hours) {
  * `canManage` = may edit this project (Edit, and a line manager only their own); `canAddTask` = Create on tasks;
  * `canDelete` = Delete on projects; `canExport` = Export on projects (web ProjectDetail props).
  */
-export function ProjectDetailScreen({ portal, project, canManage, canAddTask = false, canDelete = false, canExport }) {
-  const org = portal !== 'emp';
-  const path = org ? '/org/projects' : '/emp/projects';
-  const base = org ? '/admin/projects' : '/my-projects';
+export function ProjectDetailScreen({ project, canManage, canAddTask = false, canDelete = false, canExport }) {
+  const path = '/emp/projects';
   const router = useRouter();
   const tasks = useTasks().filter((t) => t.projectId === project.id);
   const directory = useDirectory();
@@ -109,7 +107,7 @@ export function ProjectDetailScreen({ portal, project, canManage, canAddTask = f
         text: 'Delete',
         style: 'destructive',
         onPress: () => {
-          goBack(router, base);
+          goBack(router, PROJECTS_BASE);
           deleteProject(project.id);
           Alert.alert('Projects & Assignments', 'Project deleted — its tasks are now miscellaneous');
         },
@@ -141,7 +139,7 @@ export function ProjectDetailScreen({ portal, project, canManage, canAddTask = f
           <Button
             key="task"
             title="Add task"
-            onPress={() => router.push({ pathname: '/admin/projects/new-task', params: { projectId: project.id } })}
+            onPress={() => router.push(newProjectTaskHref(project.id))}
           />
         ) : null}
         {canManage ? (
@@ -149,7 +147,7 @@ export function ProjectDetailScreen({ portal, project, canManage, canAddTask = f
             key="edit"
             title="Edit"
             variant="outline"
-            onPress={() => router.push(`/admin/projects/${project.id}/edit`)}
+            onPress={() => router.push(editProjectHref(project.id))}
           />
         ) : null}
         {canExport ? (
@@ -230,7 +228,7 @@ export function ProjectDetailScreen({ portal, project, canManage, canAddTask = f
                 t.id,
                 `${t.assignees.map(nameOf).join(', ')} · due ${t.dueDate}${t.teamTask ? ' · team task' : ''}`,
               ]}
-              onPress={() => router.push(`${base}/task/${t.id}`)}>
+              onPress={() => router.push(`${PROJECTS_BASE}/task/${t.id}`)}>
               <View style={{ gap: 6, marginTop: 4 }}>
                 <ProgressLine value={t.progress} />
                 <Wrap>

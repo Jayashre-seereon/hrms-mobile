@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import { Text, View } from 'react-native';
-import { TicketCard } from '@/features/helpdesk/parts';
+import { DeskMenuRow, TicketCard, useAutoCloseResolved } from '@/features/helpdesk/parts';
 import { BarList, StackedBarList } from '@/ui/charts';
 import { Button, Card, Muted } from '@/ui/components';
 import { SectionHeader, StatTile } from '@/ui/dashboard';
@@ -38,9 +38,17 @@ export default function HelpdeskScreen() {
   const me = useCurrentUser();
   const tickets = useTickets();
   const cfg = useHelpdeskConfig();
+  useAutoCloseResolved();
   const depts = agentDepartments(me);
   const admin = isHelpdeskAdmin(me);
   const staff = admin || depts.length > 0;
+  // Web HelpdeskShell menu badges: my open tickets (raised or watched) and my departments' open queue.
+  const myOpen = tickets.filter(
+    (t) => (t.requesterId === me.id || t.watchers.some((w) => w.id === me.id)) && OPEN_STATUSES.includes(t.status),
+  ).length;
+  const queueOpen = tickets.filter(
+    (t) => depts.some((d) => d.id === t.departmentId) && OPEN_STATUSES.includes(t.status) && canViewTicket(me, t),
+  ).length;
   const mine = tickets.filter(
     (t) => t.requesterId === me.id || t.watchers.some((w) => w.id === me.id) || t.onBehalfOfId === me.id,
   );
@@ -76,10 +84,20 @@ export default function HelpdeskScreen() {
       </Muted>
       <Button title="Raise a Ticket" onPress={() => router.push('/helpdesk/new')} />
       <Card style={{ gap: 0, paddingVertical: 0 }}>
-        <MenuRow icon="ticket-outline" label="My Tickets" onPress={() => router.push('/helpdesk/tickets')} />
+        <DeskMenuRow
+          icon="ticket-outline"
+          label="My Tickets"
+          count={myOpen}
+          onPress={() => router.push('/helpdesk/tickets')}
+        />
         {staff ? (
           <>
-            <MenuRow icon="file-tray-full-outline" label="Team Queue" onPress={() => router.push('/helpdesk/queue')} />
+            <DeskMenuRow
+              icon="file-tray-full-outline"
+              label="Team Queue"
+              count={queueOpen}
+              onPress={() => router.push('/helpdesk/queue')}
+            />
             <MenuRow icon="people-outline" label="All Tickets" onPress={() => router.push('/helpdesk/all')} />
           </>
         ) : null}
@@ -165,7 +183,8 @@ export default function HelpdeskScreen() {
             key={d.id}
             icon="business-outline"
             label={d.name}
-            hint={`${openIn(d.id)} open · ${d.businessHours}`}
+            // Web HelpdeskHomeView: the department's description, then its open count and hours.
+            hint={[d.description, `${openIn(d.id)} open · ${d.businessHours}`].filter(Boolean).join('\n')}
             onPress={() => router.push({ pathname: '/helpdesk/new', params: { dept: d.id } })}
           />
         ))}

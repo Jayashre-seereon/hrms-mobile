@@ -3,7 +3,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { useRef, useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, RefreshControl, Text, View } from 'react-native';
 import { resolveApiUrl } from '@/api/documents';
-import { deleteMyPhoto, parseApiError, uploadMyPhoto } from '@/api/profile';
+import { deleteMyPhoto, downloadMyIdCard, parseApiError, uploadMyPhoto } from '@/api/profile';
 import { MyRecord } from '@/features/profile/MyRecord';
 import { Personalisation } from '@/features/profile/Personalisation';
 import { Security } from '@/features/profile/Security';
@@ -73,6 +73,12 @@ export default function ProfileScreen() {
     onError: (err) =>
       Alert.alert('Profile photo', parseApiError(err).fields.photo || errorMessage(err, 'Could not update the photo.')),
   });
+  // Own ID card (PDF, front + back) in the company's logo and colour (web MyProfileView "Download ID card").
+  const idCard = useMutation({
+    mutationFn: () => downloadMyIdCard(p.employee_code),
+    onSuccess: () => Alert.alert('ID card', 'ID card downloaded'),
+    onError: (err) => Alert.alert('ID card', errorMessage(err, 'Could not download your ID card.')),
+  });
   // The signed photo URL expires (~15 min): refetch /me once for a fresh one.
   const onPhotoError = () => {
     if (retried.current) return;
@@ -89,7 +95,13 @@ export default function ProfileScreen() {
           <Muted>{[p.designation, p.department, p.branch_name].filter(Boolean).join(' · ')}</Muted>
           <Muted>{[p.email, p.phone, p.employee_code].filter(Boolean).join(' · ')}</Muted>
           {p.employee_id ? (
-            <View style={{ flexDirection: 'row', gap: 8 }}>
+            <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
+              <Button
+                title="Download ID card"
+                variant="outline"
+                loading={idCard.isPending}
+                onPress={() => idCard.mutate()}
+              />
               <Button
                 title={photo ? 'Change photo' : 'Add photo'}
                 variant="outline"

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { TicketCard, TicketList } from '@/features/helpdesk/parts';
+import { TicketCard, TicketList, useAutoCloseResolved } from '@/features/helpdesk/parts';
 import { Muted } from '@/ui/components';
 import { ChipRow } from '@/ui/ChipRow';
 import { SectionHeader } from '@/ui/dashboard';
@@ -20,6 +20,7 @@ export default function QueueScreen() {
   const me = useCurrentUser();
   const cfg = useHelpdeskConfig();
   const all = useTickets();
+  useAutoCloseResolved();
   const [bucket, setBucket] = useState('mine');
   const depts = isHelpdeskAdmin(me) ? cfg.departments : agentDepartments(me);
   const open = all.filter(

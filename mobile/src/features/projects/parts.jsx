@@ -14,8 +14,8 @@ import { isWebUrl, nameOf, openLink, useScopedEmployees } from './logic';
 /** The web shells' route guard: company module first, then the role matrix (web AccessDenied texts). */
 export function Guard({ path, module, title, children }) {
   const me = useCurrentUser();
-  const { isOrgMode, hasModule } = useAccess();
-  const moduleOff = isOrgMode || (module && !hasModule(module));
+  const { hasModule } = useAccess();
+  const moduleOff = module && !hasModule(module);
   if (!moduleOff && canOpenPath(me.role, path)) return children;
   return (
     <Page>

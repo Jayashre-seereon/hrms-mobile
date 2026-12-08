@@ -7,7 +7,6 @@ import '@/web/setup';
 // "fit for the job" → finalised candidates → auto-generated, editable offer → send (candidate link).
 // -----------------------------------------------------------------------------
 import { createPersistentStore } from "@/web/lib/persist";
-import { JOB_POSTINGS, SEED_CANDIDATES } from "@/web/features/recruitment/data/recruitment-data";
 import {
   addScorecard,
   createOffer,
@@ -15,6 +14,7 @@ import {
   onOfferDecision,
   sendOffer,
 } from "@/web/features/recruitment/data/onboarding-data";
+import { useSessionStore } from "@/web/features/auth/data/session-store";
 import { useActiveOrgId } from "@/web/features/organization/data/group-data";
 import { useScope, useScopeMatch } from "@/web/features/organization/data/tenancy";
 
@@ -89,281 +89,38 @@ export const APPLICANT_STAGES = [
  */
 
 const today = () => new Date().toISOString().slice(0, 10);
-const money = (s) => Number(String(s).replace(/[^\d]/g, "")) || 0;
-const yrs = (s) => Number(String(s).replace(/[^\d.]/g, "")) || 0;
 
 /* ------------------------------ Job posts (extend the legacy postings with JD + status) ------------------------------ */
 /**
- * @typedef {JobPosting & { jdFile?: string, department?: string, grade?: string, status?: "Open" | "On hold" | "Closed", createdOn?: string, createdBy?: string, orgId?: string }} JobPost
+ * @typedef {JobPosting & { jdFile?: string, department?: string, grade?: string, status?: "Open" | "On Hold" | "Closed", createdOn?: string, createdBy?: string, orgId?: string }} JobPost
  */
 export const HQ_ORG = "ORG-SEEREON";
 export const jobOrgId = (j) => j?.orgId ?? HQ_ORG;
-const JOB_META = {
-  "JP-1001": { jdFile: "JD-Senior-Frontend-Engineer.pdf", department: "Engineering", grade: "G5" },
-  "JP-1002": { jdFile: "JD-Enterprise-AE.pdf", department: "Sales", grade: "G4" },
-  "JP-1003": { jdFile: "JD-Ops-Manager.pdf", department: "Operations", grade: "M1" },
-  "JP-1004": { jdFile: "JD-Financial-Analyst.pdf", department: "Finance", grade: "G3" },
-};
-export const jobPostStore = createPersistentStore(
-  "seereon.recruit.jobs",
-  JOB_POSTINGS.map((j) => ({
-    ...j,
-    ...(JOB_META[j.id] ?? { jdFile: "", department: "", grade: "G3" }),
-    status: "Open",
-    createdOn: "2026-08-01",
-    createdBy: "Varen Mishra",
-  })),
-);
+export const jobPostStore = createPersistentStore("seereon.recruit.jobs", []);
+// The sample jobs that used to be built in are still stored in browsers that opened the app before: remove them.
+const isSampleJob = (j) => j.source !== "api" && /^JP-100[1-4]$/.test(j.id);
+if (jobPostStore.get().some(isSampleJob)) jobPostStore.set((l) => l.filter((j) => !isSampleJob(j)));
 export const useJobPosts = () => jobPostStore.use();
-/** Id the next job post will get — highest existing number + 1 (a count-based id could repeat a surviving post's id). */
-export const nextJobPostId = (list = jobPostStore.get()) =>
-  `JP-${list.reduce((m, j) => Math.max(m, Number(j.id.replace(/\D/g, "")) || 0), 1000) + 1}`;
-export function addJobPost(input, by) {
-  const id = nextJobPostId();
-  const row = {
-    ...input,
-    id,
-    portalUrl: `https://careers.seereon.co.in/jobs/${id}`,
-    status: input.status ?? "Open",
-    createdOn: today(),
-    createdBy: by.name,
-    orgId: input.orgId ?? by.orgId ?? HQ_ORG,
-  };
-  jobPostStore.set((l) => [row, ...l]);
-  return row;
-}
-export const updateJobPost = (id, patch) =>
-  jobPostStore.set((l) => l.map((j) => (j.id === id ? { ...j, ...patch } : j)));
+/** Application form of each job, kept in this browser until the backend stores it. */
+export const jobFormStore = createPersistentStore("seereon.recruit.job-forms", {});
 
 /* ------------------------------------ Applicants ------------------------------------ */
-/** Pipeline position of the seeded candidates that already have a scorecard / offer (onboarding-data.ts), so Step 2 → Step 6 agree. */
-const SEED_PROGRESS = {
-  "CND-001": {
-    stage: "Offered",
-    offerId: "OFR-2026-014",
-    currentRound: "Technical Round 1",
-    finalisedOn: "2026-09-08",
-    finalisedBy: "Vivek Raman",
-    ats: {
-      score: 84,
-      remarks: "Strong match — recommend shortlisting",
-      reasons: [
-        "3/3 required skills matched (react, typescript, tailwind)",
-        "Experience 6 yrs within 5–9 yrs band",
-        "Expected CTC ₹24,00,000 within budget",
-      ],
-      ranAt: "2026-09-01",
-    },
-    shortlist: { by: "ATS (Varen Mishra)", how: "Auto", on: "2026-09-01" },
-    interviews: [
-      {
-        id: "INT-001-1",
-        round: "Technical Round 1",
-        type: "Technical",
-        mode: "Online",
-        date: "2026-09-08",
-        time: "11:00",
-        durationMin: 60,
-        panel: "Vivek Raman",
-        link: "https://meet.google.com/xyz-abcd",
-        venue: "",
-        status: "Completed",
-        scheduledBy: "Varen Mishra",
-        scheduledOn: "2026-09-02",
-        feedback: "Clear structured thinking; ready for client-facing work.",
-        result: "Fit for the job",
-        scorecardId: "SC-001",
-        completedOn: "2026-09-08",
-        completedBy: "Vivek Raman",
-      },
-    ],
-    history: [
-      { at: "2026-08-10", by: "LinkedIn", action: "Applied" },
-      { at: "2026-09-01", by: "Varen Mishra", action: "Auto-shortlisted · ATS 84" },
-      {
-        at: "2026-09-02",
-        by: "Varen Mishra",
-        action: "Technical Round 1 (Technical, Online) scheduled for 2026-09-08 11:00",
-      },
-      {
-        at: "2026-09-08",
-        by: "Vivek Raman",
-        action: "Fit for the job after Technical Round 1 — finalised",
-      },
-      {
-        at: "2026-09-10",
-        by: "Varen Mishra",
-        action: "Offer OFR-2026-014 sent by e-mail with candidate link",
-      },
-    ],
-  },
-  "CND-004": {
-    stage: "Offered",
-    offerId: "OFR-2026-015",
-    finalisedOn: "2026-09-12",
-    finalisedBy: "Kiran Shetty",
-    shortlist: { by: "Varen Mishra", how: "Manual", on: "2026-09-03" },
-    history: [
-      { at: "2026-08-13", by: "Career Portal", action: "Applied" },
-      { at: "2026-09-03", by: "Varen Mishra", action: "Shortlisted manually" },
-      {
-        at: "2026-09-12",
-        by: "Kiran Shetty",
-        action: "Fit for the job after Managerial — finalised",
-      },
-      {
-        at: "2026-09-14",
-        by: "Varen Mishra",
-        action: "Offer OFR-2026-015 sent by e-mail with candidate link",
-      },
-    ],
-  },
+export const applicantStore = createPersistentStore("seereon.recruit.applicants", []);
+// Sample applicants that used to be built in are still stored in older browsers. Matched by id AND e-mail: their ids are
+// free again, so a real applicant can have the same one.
+const SAMPLE_APPLICANTS = {
+  "CND-001": "meera.r@mail.com",
+  "CND-002": "sahil.b@mail.com",
+  "CND-003": "tanvi.s@mail.com",
+  "CND-004": "imran.q@mail.com",
+  "CND-005": "ananya.m@mail.com",
+  "CND-006": "rohan.p@mail.com",
+  "CND-007": "priyanka.d@mail.com",
+  "CND-008": "vikram.n@mail.com",
 };
-
-const seedApplicants = () => {
-  const base = SEED_CANDIDATES.map((c, i) => ({
-    id: c.id,
-    jobId: /engineer/i.test(c.position)
-      ? "JP-1001"
-      : /account|sales/i.test(c.position)
-        ? "JP-1002"
-        : /ops|operations/i.test(c.position)
-          ? "JP-1003"
-          : "JP-1004",
-    jobTitle: /engineer/i.test(c.position)
-      ? "Senior Frontend Engineer"
-      : /account|sales/i.test(c.position)
-        ? "Enterprise Account Executive"
-        : /ops|operations/i.test(c.position)
-          ? "Ops Manager"
-          : "Financial Analyst",
-    name: c.name,
-    email: c.email,
-    phone: c.phone,
-    source: c.source,
-    currentCompany: c.currentCompany,
-    experienceYears: yrs(c.experience),
-    currentCtc: money(c.currentCtc),
-    expectedCtc: money(c.expectedCtc),
-    skills: c.skills
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean),
-    education: c.education,
-    noticeDays: [30, 60, 15, 90][i % 4],
-    location: ["Bhubaneswar", "Mumbai", "Pune", "Hyderabad"][i % 4],
-    cvFile: `${c.name.replace(/\s+/g, "-")}-CV.pdf`,
-    coverNote: "",
-    appliedOn: `2026-08-${String(10 + i).padStart(2, "0")}`,
-    stage: "Applied",
-    interviews: [],
-    currentRound: "",
-    history: [
-      { at: `2026-08-${String(10 + i).padStart(2, "0")}`, by: c.source, action: "Applied" },
-    ],
-    ...SEED_PROGRESS[c.id],
-  }));
-  const extra = [
-    {
-      id: "CND-005",
-      jobId: "JP-1001",
-      jobTitle: "Senior Frontend Engineer",
-      name: "Ananya Mohapatra",
-      email: "ananya.m@mail.com",
-      phone: "+91 94370 22110",
-      source: "Career Portal",
-      currentCompany: "Mindfire Solutions",
-      experienceYears: 6,
-      currentCtc: 1650000,
-      expectedCtc: 2200000,
-      skills: ["React", "TypeScript", "Tailwind", "Node", "GraphQL"],
-      education: "B.Tech CSE, KIIT",
-      noticeDays: 30,
-      location: "Bhubaneswar",
-      cvFile: "Ananya-Mohapatra-CV.pdf",
-      coverNote: "Led the design-system migration at Mindfire; keen on product work at Seereon.",
-      appliedOn: "2026-08-12",
-      stage: "Applied",
-      interviews: [],
-      currentRound: "",
-      history: [{ at: "2026-08-12", by: "Career Portal", action: "Applied" }],
-    },
-    {
-      id: "CND-006",
-      jobId: "JP-1001",
-      jobTitle: "Senior Frontend Engineer",
-      name: "Rohan Patnaik",
-      email: "rohan.p@mail.com",
-      phone: "+91 99370 33221",
-      source: "LinkedIn",
-      currentCompany: "Infosys",
-      experienceYears: 4,
-      currentCtc: 1100000,
-      expectedCtc: 1600000,
-      skills: ["Angular", "TypeScript", "RxJS"],
-      education: "B.E. IT, BPUT",
-      noticeDays: 90,
-      location: "Bhubaneswar",
-      cvFile: "Rohan-Patnaik-CV.pdf",
-      coverNote: "",
-      appliedOn: "2026-08-14",
-      stage: "Applied",
-      interviews: [],
-      currentRound: "",
-      history: [{ at: "2026-08-14", by: "LinkedIn", action: "Applied" }],
-    },
-    {
-      id: "CND-007",
-      jobId: "JP-1001",
-      jobTitle: "Senior Frontend Engineer",
-      name: "Priyanka Das",
-      email: "priyanka.d@mail.com",
-      phone: "+91 98610 44332",
-      source: "Referral",
-      currentCompany: "Tata Consultancy Services",
-      experienceYears: 7,
-      currentCtc: 1900000,
-      expectedCtc: 2500000,
-      skills: ["React", "TypeScript", "Next.js", "Tailwind", "Testing Library"],
-      education: "M.Tech, NIT Rourkela",
-      noticeDays: 60,
-      location: "Pune",
-      cvFile: "Priyanka-Das-CV.pdf",
-      coverNote: "Referred by Subham Das.",
-      appliedOn: "2026-08-15",
-      stage: "Applied",
-      interviews: [],
-      currentRound: "",
-      history: [{ at: "2026-08-15", by: "Referral", action: "Applied" }],
-    },
-    {
-      id: "CND-008",
-      jobId: "JP-1002",
-      jobTitle: "Enterprise Account Executive",
-      name: "Vikram Nair",
-      email: "vikram.n@mail.com",
-      phone: "+91 98200 55443",
-      source: "Naukri",
-      currentCompany: "Freshworks",
-      experienceYears: 6,
-      currentCtc: 1500000,
-      expectedCtc: 1900000,
-      skills: ["B2B SaaS", "Enterprise sales", "Negotiation", "Salesforce"],
-      education: "MBA, NMIMS",
-      noticeDays: 60,
-      location: "Mumbai",
-      cvFile: "Vikram-Nair-CV.pdf",
-      coverNote: "",
-      appliedOn: "2026-08-16",
-      stage: "Applied",
-      interviews: [],
-      currentRound: "",
-      history: [{ at: "2026-08-16", by: "Naukri", action: "Applied" }],
-    },
-  ];
-  return [...base, ...extra];
-};
-export const applicantStore = createPersistentStore("seereon.recruit.applicants", seedApplicants());
+const isSampleApplicant = (a) => SAMPLE_APPLICANTS[a.id] === a.email;
+if (applicantStore.get().some(isSampleApplicant))
+  applicantStore.set((l) => l.filter((a) => !isSampleApplicant(a)));
 export const useApplicants = () => applicantStore.use();
 const patch = (id, fn) => applicantStore.set((l) => l.map((a) => (a.id === id ? fn(a) : a)));
 const log = (a, by, action) => ({ ...a, history: [...a.history, { at: today(), by, action }] });
@@ -380,7 +137,7 @@ export const findDuplicateApplicant = (email, jobId) =>
     ) ?? null;
 
 export function addApplicant(input, by) {
-  const id = `CND-${String(applicantStore.get().reduce((m, a) => Math.max(m, Number(a.id.replace(/\D/g, "")) || 0), 0) + 1).padStart(3, "0")}`;
+  const id = `CND-${String(applicantStore.get().reduce((m, a) => Math.max(m, Number(/^CND-(\d+)$/.exec(a.id)?.[1]) || 0), 0) + 1).padStart(3, "0")}`;
   const row = {
     ...input,
     id,
@@ -445,7 +202,7 @@ export function atsScore(a, job) {
     score >= 80
       ? "Strong match — recommend shortlisting"
       : score >= 65
-        ? "Good match — shortlist for screening"
+        ? "Good match — pass screening"
         : score >= 50
           ? "Partial match — consider if pipeline is thin"
           : "Weak match";
@@ -490,21 +247,21 @@ export function shortlistManually(id, by) {
   const a = applicantStore.get().find((x) => x.id === id);
   if (!a) return { ok: false, message: "Candidate not found." };
   if (a.stage !== "Applied")
-    return { ok: false, message: `${a.name} is already ${a.stage.toLowerCase()}.` };
+    return { ok: false, message: `${a.name} is already ${stageLabel(a.stage).toLowerCase()}.` };
   patch(id, (a) =>
     log(
       { ...a, stage: "Shortlisted", shortlist: { by: by.name, how: "Manual", on: today() } },
       by.name,
-      "Shortlisted manually",
+      "Passed screening",
     ),
   );
-  return { ok: true, message: "Shortlisted — schedule the interview from Step 3." };
+  return { ok: true, message: "Screening passed — schedule the interview from Step 3." };
 }
 export function rejectApplicant(id, by, reason) {
   patch(id, (a) =>
     log({ ...a, stage: "Rejected", rejectedReason: reason }, by.name, `Rejected — ${reason}`),
   );
-  return { ok: true, message: "Candidate rejected; regret e-mail queued." };
+  return { ok: true, message: "Candidate rejected." };
 }
 
 /* ------------------------------------ Interviews ------------------------------------ */
@@ -519,7 +276,7 @@ export function scheduleInterview(id, input, by) {
   if (cur.stage !== "Shortlisted" && cur.stage !== "Interviewing")
     return {
       ok: false,
-      message: `${cur.name} is ${cur.stage.toLowerCase()} — only shortlisted candidates can be interviewed.`,
+      message: `${cur.name} is ${stageLabel(cur.stage).toLowerCase()} — only candidates who passed screening can be interviewed.`,
     };
   if (cur.interviews.some((i) => i.status === "Scheduled"))
     return { ok: false, message: "An interview is already scheduled — record its feedback first." };
@@ -585,7 +342,7 @@ export function submitInterviewFeedback(id, interviewId, input, by) {
       return log(
         { ...x, interviews, stage: "Finalised", finalisedOn: today(), finalisedBy: by.name },
         by.name,
-        `Fit for the job after ${iv.round} — finalised`,
+        `Fit for the job after ${iv.round} — shortlisted`,
       );
     if (input.result === "Reject")
       return log(
@@ -603,7 +360,7 @@ export function submitInterviewFeedback(id, interviewId, input, by) {
     ok: true,
     message:
       input.result === "Fit for the job"
-        ? `${a.name} moved to Finalised candidates.`
+        ? `${a.name} is shortlisted: all rounds cleared.`
         : input.result === "Reject"
           ? "Candidate rejected."
           : `Feedback saved — schedule ${input.nextRound || "the next round"}.`,
@@ -618,7 +375,7 @@ export function createOfferForApplicant(id, input, by, send) {
   if (a.stage !== "Finalised" && a.stage !== "Interviewing")
     return {
       ok: false,
-      message: `${a.name} is ${a.stage.toLowerCase()} — an offer needs a finalised candidate.`,
+      message: `${a.name} is ${stageLabel(a.stage).toLowerCase()} — an offer needs a shortlisted candidate.`,
     };
   if (
     input.customComponents &&
@@ -732,18 +489,34 @@ export function useOrgScopeFilter() {
 export function useScopedJobPosts() {
   const all = useJobPosts();
   const inScope = useOrgScopeFilter();
+  const signedIn = useSessionStore((s) => s.isAuthenticated);
+  const company = useSessionStore(companyKeyOf);
+  // Signed in: only the posts read from the backend for this company (integration/useJobPostings.jsx).
+  if (signedIn) return all.filter((j) => j.source === "api" && j.companyId === company);
   return all.filter((j) => inScope(j.orgId));
 }
+/** Company the signed-in session works in. */
+export const companyKeyOf = (s) => s.scopeCompanyId || s.companyId || s.organizationId || "";
 /** Applicants whose job post belongs to the entity in scope (applicants without a post fall back to the head office). */
 export function useScopedApplicants() {
   const all = useApplicants();
   const jobs = useJobPosts();
   const inScope = useOrgScopeFilter();
+  const mine = useScopedJobPosts();
+  const signedIn = useSessionStore((s) => s.isAuthenticated);
+  if (signedIn) return all.filter((a) => mine.some((j) => j.id === a.jobId));
   return all.filter((a) => inScope(jobs.find((j) => j.id === a.jobId)?.orgId));
 }
 
+/**
+ * What the screens call a stage. The stored values stay as the backend has them: "Shortlisted" there means screening
+ * passed, and a candidate who cleared every round ("Finalised") is the shortlisted one.
+ */
+const STAGE_LABELS = { Shortlisted: "Screening passed", Finalised: "Shortlisted" };
+export const stageLabel = (s) => STAGE_LABELS[s] ?? s;
+
 export const stageTone = (s) =>
-  s === "Finalised" || s === "Offered" || s === "Onboarding"
+  s === "Finalised" || s === "Offered" || s === "Onboarding" || s === "Onboarded"
     ? "border-primary/30 bg-primary/10 text-primary"
     : s === "Rejected"
       ? "border-destructive/30 text-destructive"

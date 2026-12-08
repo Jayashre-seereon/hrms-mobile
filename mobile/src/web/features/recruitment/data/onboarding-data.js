@@ -148,28 +148,11 @@ export const removeAssessmentParam = (id) =>
  * @property {string} remarks
  */
 
-export const scorecardStore = createPersistentStore("seereon.recruitment.scorecards", [
-  {
-    id: "SC-001",
-    candidateId: "CND-001",
-    candidate: "Meera Raghavan",
-    round: "Technical Round 1",
-    assessor: "Vivek Raman",
-    assessedOn: "2026-09-08",
-    scores: [
-      { paramId: "AP-01", score: 8, note: "Solid React + system design" },
-      { paramId: "AP-02", score: 8, note: "" },
-      { paramId: "AP-03", score: 4, note: "" },
-      { paramId: "AP-04", score: 4, note: "" },
-      { paramId: "AP-05", score: 5, note: "" },
-      { paramId: "AP-06", score: 7, note: "" },
-      { paramId: "AP-07", score: 4, note: "" },
-    ],
-    weightedPct: 81,
-    recommendation: "Strong hire",
-    remarks: "Clear structured thinking; ready for client-facing work.",
-  },
-]);
+export const scorecardStore = createPersistentStore("seereon.recruitment.scorecards", []);
+// The sample scorecard that used to be built in is still stored in older browsers.
+const isSampleScorecard = (s) => s.id === "SC-001" && s.candidate === "Meera Raghavan";
+if (scorecardStore.get().some(isSampleScorecard))
+  scorecardStore.set((l) => l.filter((s) => !isSampleScorecard(s)));
 export const useScorecards = () => scorecardStore.use();
 
 export function weightedScore(scores, params) {
@@ -281,141 +264,11 @@ const token = () =>
 const PORTAL_BASE = "https://seereon.hrms.seereon.co.in/candidate/";
 export const offerUrl = (o) => `${PORTAL_BASE}${o.token}`;
 
-export const offerStore = createPersistentStore("seereon.recruitment.offers.v2", [
-  {
-    id: "OFR-2026-014",
-    candidateId: "CND-001",
-    candidate: "Meera Raghavan",
-    email: "meera.r@mail.com",
-    phone: "+91 98450 11223",
-    position: "Senior Frontend Engineer",
-    department: "Engineering",
-    grade: "G5",
-    branch: "Bhubaneswar HQ",
-    ctc: 2400000,
-    joiningDate: "2026-10-01",
-    expiryDate: "2026-09-25",
-    templateId: "TPL-OFFER-STD",
-    status: "Docs Submitted",
-    token: "k3m9x2p7q1w8e5r4",
-    sentAt: "2026-09-10T05:30:00.000Z",
-    viewedAt: "2026-09-10T09:12:00.000Z",
-    acceptedAt: "2026-09-11T04:05:00.000Z",
-    signature: "Meera Raghavan",
-    docs: [
-      {
-        key: "pan",
-        fileName: "pan-meera.pdf",
-        size: 210000,
-        uploadedAt: "2026-09-11T04:20:00.000Z",
-        status: "Uploaded",
-      },
-      {
-        key: "aadhaar",
-        fileName: "aadhaar-masked.pdf",
-        size: 340000,
-        uploadedAt: "2026-09-11T04:21:00.000Z",
-        status: "Uploaded",
-      },
-      {
-        key: "photo",
-        fileName: "photo.jpg",
-        size: 90000,
-        uploadedAt: "2026-09-11T04:21:00.000Z",
-        status: "Uploaded",
-      },
-      {
-        key: "edu",
-        fileName: "btech-degree.pdf",
-        size: 880000,
-        uploadedAt: "2026-09-11T04:25:00.000Z",
-        status: "Uploaded",
-      },
-      {
-        key: "bank",
-        fileName: "cheque.jpg",
-        size: 150000,
-        uploadedAt: "2026-09-11T04:26:00.000Z",
-        status: "Uploaded",
-      },
-      {
-        key: "address",
-        fileName: "electricity-bill.pdf",
-        size: 120000,
-        uploadedAt: "2026-09-11T04:27:00.000Z",
-        status: "Uploaded",
-      },
-      {
-        key: "form11",
-        fileName: "form11-signed.pdf",
-        size: 260000,
-        uploadedAt: "2026-09-11T04:30:00.000Z",
-        status: "Uploaded",
-      },
-      {
-        key: "relieving",
-        fileName: "relieving-tcs.pdf",
-        size: 190000,
-        uploadedAt: "2026-09-11T04:31:00.000Z",
-        status: "Uploaded",
-      },
-    ],
-    emails: [
-      {
-        at: "2026-09-10T05:30:00.000Z",
-        to: "meera.r@mail.com",
-        subject: "Offer of employment — Senior Frontend Engineer, Seereon",
-        body: "Dear Meera, we are delighted to offer you the position of Senior Frontend Engineer… Review and accept: https://seereon.hrms.seereon.co.in/candidate/k3m9x2p7q1w8e5r4 (valid till 25 Sep 2026).",
-        kind: "Offer",
-      },
-    ],
-    history: [
-      {
-        at: "2026-09-10T05:30:00.000Z",
-        by: "Varen Mishra",
-        action: "Offer sent by e-mail with candidate link",
-      },
-      { at: "2026-09-10T09:12:00.000Z", by: "Candidate", action: "Offer viewed" },
-      { at: "2026-09-11T04:05:00.000Z", by: "Candidate", action: "Offer accepted (e-signed)" },
-      { at: "2026-09-11T04:31:00.000Z", by: "Candidate", action: "8 documents uploaded" },
-    ],
-  },
-  {
-    id: "OFR-2026-015",
-    candidateId: "CND-004",
-    candidate: "Imran Qureshi",
-    email: "imran.q@mail.com",
-    phone: "+91 98111 40098",
-    position: "Ops Manager",
-    department: "Operations",
-    grade: "M1",
-    branch: "Bhubaneswar HQ",
-    ctc: 2700000,
-    joiningDate: "2026-10-15",
-    expiryDate: "2026-09-30",
-    templateId: "TPL-OFFER-STD",
-    status: "Sent",
-    token: "a8s7d6f5g4h3j2k1",
-    sentAt: "2026-09-14T06:00:00.000Z",
-    docs: [],
-    emails: [
-      {
-        at: "2026-09-14T06:00:00.000Z",
-        to: "imran.q@mail.com",
-        subject: "Offer of employment — Ops Manager, Seereon",
-        body: "Dear Imran, … Review and accept: https://seereon.hrms.seereon.co.in/candidate/a8s7d6f5g4h3j2k1 (valid till 30 Sep 2026).",
-        kind: "Offer",
-      },
-    ],
-    history: [
-      {
-        at: "2026-09-14T06:00:00.000Z",
-        by: "Varen Mishra",
-        action: "Offer sent by e-mail with candidate link",
-      },
-    ],
-  },
-]);
+export const offerStore = createPersistentStore("seereon.recruitment.offers.v2", []);
+// The sample offers that used to be built in are still stored in older browsers (tokens are unique to them).
+const SAMPLE_OFFER_TOKENS = ["k3m9x2p7q1w8e5r4", "a8s7d6f5g4h3j2k1"];
+const isSampleOffer = (o) => SAMPLE_OFFER_TOKENS.includes(o.token);
+if (offerStore.get().some(isSampleOffer)) offerStore.set((l) => l.filter((o) => !isSampleOffer(o)));
 export const useOffers = () => offerStore.use();
 export const offerById = (id) => offerStore.get().find((o) => o.id === id) ?? null;
 export const offerByToken = (t) => offerStore.get().find((o) => o.token === t) ?? null;

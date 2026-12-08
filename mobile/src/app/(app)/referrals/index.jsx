@@ -116,31 +116,37 @@ export default function ReferralsScreen() {
             />
           </View>
         }
-        renderItem={(r) => (
-          <ItemCard
-            onPress={r.id ? () => router.push(`/referrals/${encodeURIComponent(String(r.id))}`) : undefined}
-            title={r.candidate || r.candidate_name || r.candidateName || 'Candidate'}
-            badge={<Badge label={r.status} />}
-            lines={[
-              r.jobTitle || r.job_title,
-              r.email,
-              [
-                r.relationship,
-                (r.experienceYears ?? r.experience_years) != null && `${r.experienceYears ?? r.experience_years} yrs`,
-              ]
-                .filter(Boolean)
-                .join(' · '),
-              (r.createdOn || r.created_on) && `Referred ${fmtDate(r.createdOn || r.created_on)}`,
-              `Stage: ${r.ats_stage || 'Applied'}`,
-              r.interview_date
-                ? `Interview: ${String(r.interview_date).slice(0, 10)}`
-                : 'No interview scheduled',
-              r.bonusEligible !== false && r.bonus_eligible !== false
-                ? `Bonus ₹${Number(r.bonusAmount || r.bonus_amount || 25000).toLocaleString('en-IN')} ${r.status === 'Bonus paid' ? 'Paid' : 'Eligible'}`
-                : 'Bonus: Not eligible',
-            ]}
-          />
-        )}
+        renderItem={(r) => {
+          // Web handleOpenDetail opens a referral by `id || code`.
+          const refId = r.id || r.code;
+          return (
+            <ItemCard
+              onPress={refId ? () => router.push(`/referrals/${encodeURIComponent(String(refId))}`) : undefined}
+              title={r.candidate || r.candidate_name || r.candidateName || 'Candidate'}
+              badge={<Badge label={r.status} />}
+              lines={[
+                r.jobTitle || r.job_title,
+                // Web list row: the job id under the job title.
+                r.jobId || r.job_id,
+                r.email,
+                [
+                  r.relationship,
+                  (r.experienceYears ?? r.experience_years) != null && `${r.experienceYears ?? r.experience_years} yrs`,
+                ]
+                  .filter(Boolean)
+                  .join(' · '),
+                (r.createdOn || r.created_on) && `Referred ${fmtDate(r.createdOn || r.created_on)}`,
+                `Stage: ${r.ats_stage || 'Applied'}`,
+                r.interview_date
+                  ? `Interview: ${String(r.interview_date).slice(0, 10)}`
+                  : 'No interview scheduled',
+                r.bonusEligible !== false && r.bonus_eligible !== false
+                  ? `Bonus ₹${Number(r.bonusAmount || r.bonus_amount || 25000).toLocaleString('en-IN')} ${r.status === 'Bonus paid' ? 'Paid' : 'Eligible'}`
+                  : 'Bonus: Not eligible',
+              ]}
+            />
+          );
+        }}
       />
       <Fab onPress={() => router.push('/referrals/new')} />
     </View>

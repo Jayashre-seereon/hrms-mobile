@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { TicketList } from '@/features/helpdesk/parts';
+import { TicketList, useAutoCloseResolved } from '@/features/helpdesk/parts';
 import { Button, Muted } from '@/ui/components';
 import { Header, Page } from '@/ui/kit';
 import { useCurrentUser } from '@/web/features/auth/data/auth-session';
@@ -9,6 +9,7 @@ import { useTickets } from '@/web/features/helpdesk/data/helpdesk-data';
 export default function MyTicketsScreen() {
   const router = useRouter();
   const me = useCurrentUser();
+  useAutoCloseResolved();
   const tickets = useTickets().filter(
     (t) => t.requesterId === me.id || t.onBehalfOfId === me.id || t.watchers.some((w) => w.id === me.id),
   );

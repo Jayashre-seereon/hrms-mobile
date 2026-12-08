@@ -1,4 +1,4 @@
-/** The task register (web TaskBoard): Task Management (/org/tasks) and My Tasks (/emp/tasks). */
+/** The task register (web TaskBoard) as My Tasks (/emp/tasks). */
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Button, Field, Muted } from '@/ui/components';
@@ -35,19 +35,14 @@ const COLUMNS = [
   'Status',
 ];
 
-export function TaskBoardScreen({ portal }) {
+export function TaskBoardScreen() {
   const router = useRouter();
-  const org = portal !== 'emp';
-  const title = org ? 'Task Management' : 'My Tasks';
-  const { tasks, scopeEmployeeId, canCreate, canExport } = useBoard(portal);
+  const { tasks, scopeEmployeeId, canExport } = useBoard();
   const projects = useProjects();
   const [status, setStatus] = useState('all');
   const [priority, setPriority] = useState('all');
   const [project, setProject] = useState('all');
   const [q, setQ] = useState('');
-  // Web TaskBoard: New task needs Create on the tasks screen (organisation portal only).
-  const mayCreate = canCreate;
-  const base = org ? '/admin/tasks' : '/my-tasks';
 
   const rows = tasks.filter(
     (t) =>
@@ -64,7 +59,6 @@ export function TaskBoardScreen({ portal }) {
     active: tasks.filter((t) => t.status === 'In Progress').length,
     done: tasks.filter((t) => t.status === 'Completed').length,
     overdue: tasks.filter(isDelayed).length,
-    pending: tasks.filter((t) => t.approval === 'Pending').length,
   };
   const projectLabel = (t) => {
     const p = projects.find((x) => x.id === t.projectId);
@@ -92,9 +86,7 @@ export function TaskBoardScreen({ portal }) {
     exportReportPdf({
       // The web titles this register "Task Management" in both portals.
       title: 'Task Management — Register',
-      subtitle: scopeEmployeeId
-        ? `Tasks assigned to ${nameOf(scopeEmployeeId)}`
-        : 'All assigned tasks with effort and progress',
+      subtitle: `Tasks assigned to ${nameOf(scopeEmployeeId)}`,
       filters: [
         { label: 'Status', value: status === 'all' ? 'All statuses' : status },
         { label: 'Priority', value: priority === 'all' ? 'All priorities' : priority },
@@ -120,11 +112,9 @@ export function TaskBoardScreen({ portal }) {
 
   return (
     <Page>
-      <Header title={title} />
+      <Header title="My Tasks" />
       <Muted>
-        {org
-          ? 'Detailed tasks — what, why, who (individual or team), concerned project / manager / person, timeline, estimated delivery, deliverables and checklist. Tasks linked to a project also show in Projects & Assignments.'
-          : 'Tasks assigned to you. Update status, log hours and post progress notes.'}
+        Tasks assigned to you. Update status, log hours and post progress notes.
       </Muted>
       <Kpis
         items={[
@@ -133,13 +123,12 @@ export function TaskBoardScreen({ portal }) {
           { icon: 'checkmark-circle-outline', label: 'Completed', value: kpi.done },
           {
             icon: 'alarm-outline',
-            label: org ? `Overdue · ${kpi.pending} updates to approve` : 'Overdue',
+            label: 'Overdue',
             value: kpi.overdue,
             tone: kpi.overdue ? 'danger' : 'info',
           },
         ]}
       />
-      {mayCreate ? <Button title="New Task" onPress={() => router.push(`${base}/new`)} /> : null}
 
       <Field label="Search" value={q} onChangeText={setQ} placeholder="Search tasks, people, client…" />
       <Select
@@ -185,7 +174,7 @@ export function TaskBoardScreen({ portal }) {
             ...(t.attachment || t.attachments?.length ? [{ label: 'Attachment', tone: 'muted' }] : []),
             ...(t.approval === 'Pending' ? [{ label: 'Update pending', tone: 'warning' }] : []),
           ]}
-          onPress={() => router.push(`${base}/${t.id}`)}
+          onPress={() => router.push(`/my-tasks/${t.id}`)}
         />
       ))}
       {rows.length === 0 ? <Muted>No tasks match the current filters.</Muted> : null}

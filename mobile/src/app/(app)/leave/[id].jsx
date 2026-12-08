@@ -50,6 +50,7 @@ export default function LeaveDetailScreen() {
               <Row label="Contact" value={r.contactDuringLeave} />
               <Row label="Location" value={r.locationDuringLeave} />
               <Row label="Handover to" value={r.handoverTo} />
+              {r.deductedAs ? <Row label="Deducted as (clubbing)" value={r.deductedAs} /> : null}
             </Card>
 
             {r.description ? (

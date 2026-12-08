@@ -35,8 +35,8 @@ function printForm(view) {
 }
 
 /** Recovery schedule of one loan (web LoansTab "Schedule" dialog). */
-export function LoanSchedule({ id, mode }) {
-  const { me, rows, canProcess, canExport } = useLoanRows(mode);
+export function LoanSchedule({ id }) {
+  const { me, rows, canProcess, canExport } = useLoanRows();
   // How a manual recovery was received — only an actual payroll deduction may be recorded as "Payroll".
   const [recVia, setRecVia] = useState('Cash');
   const view = rows.find((l) => l.id === id);

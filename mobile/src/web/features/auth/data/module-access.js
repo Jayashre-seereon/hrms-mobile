@@ -12,12 +12,6 @@ import { SCREEN_ROUTES } from "@/web/features/auth/data/rbac-store";
 import { MASTER_DATA_TAB_BY_SCREEN, RBAC_MODULES, actionSlug, actionsForScreen, findScreen, resolveScreenCode } from "@/web/features/auth/data/rbac";
 import MODULE_ROUTES from "@/web/features/auth/data/module-routes.json";
 
-// Added by scripts/sync-web-logic.js: the web calls it without defining it.
-const moduleGrantedByRole = (moduleKey, modules, permissions) =>
-  (Array.isArray(modules) ? modules : []).some((module) => module.key === moduleKey &&
-    (module.submodules ?? []).some((submodule) => (submodule.screens ?? []).some((screen) => screen.view))) ||
-  (Array.isArray(permissions) && permissions.some((permission) => String(permission).startsWith(`${moduleKey}.`)));
-
 const ROUTE_MODULE = new Map(
   Object.entries(MODULE_ROUTES).flatMap(([key, routes]) => routes.map((r) => [r, key])),
 );
@@ -44,7 +38,7 @@ const isSuperRole = (role) =>
   ["SUPER_ADMIN", "SUPERADMIN"].includes(String(role ?? "").toUpperCase());
 
 // Modules every admin portal gets even when the Super Admin has not enabled them for the company (absent from
-// `permitted_modules`). Recruitment screens still run on the browser store, so no backend module guard applies yet.
+// `permitted_modules`). The backend still refuses the recruitment masters (job types, locations) when the module is off.
 // TODO: once the backend enables these by default for every company, drop this list.
 const DEFAULT_ADMIN_MODULES = ["recruitment"];
 
@@ -166,6 +160,16 @@ function warnIfNotInCatalog(screen, action) {
   console.warn(`[permissions] ${gap}; it cannot be granted from the role permission screen.`);
 }
 
+// Grants saved before a screen was renamed still count. Seeded roles ("Manager", "Reporting Manager") and roles saved
+// earlier hold "Leave Approvals" (leave.requests.leave-approvals); the matrix now calls it "Leave Applications".
+const LEGACY_GRANTS = {
+  "leave.leave.leave-requests": {
+    view: "leave.requests.leave-approvals.view",
+    approve: "leave.requests.leave-approvals.edit",
+    reject: "leave.requests.leave-approvals.edit",
+  },
+};
+
 /**
  * The single permission check every page uses. `screen` is a full screen_code or a bare screen key from RBAC_MODULES;
  * `action` is any action label that screen lists ("Create", "Bulk Upload", "Approve", or one added later).
@@ -191,10 +195,11 @@ function hasScreenAction(screenRef, action, s) {
     return true;
   }
 
-  // When the screen object is missing, accept only an exact screen/action permission string.
-  const exact = `${screenCode}.${slug}`.toLowerCase();
-  return (Array.isArray(s.permissions) ? s.permissions : []).some(
-    (permission) => String(permission).toLowerCase() === exact,
+  // When the screen object is missing, accept only an exact screen/action permission string
+  // (or the same grant under the screen's earlier code, see LEGACY_GRANTS).
+  const accepted = [`${screenCode}.${slug}`.toLowerCase(), LEGACY_GRANTS[screenCode]?.[slug]];
+  return (Array.isArray(s.permissions) ? s.permissions : []).some((permission) =>
+    accepted.includes(String(permission).toLowerCase()),
   );
 }
 
@@ -216,6 +221,22 @@ export function grantedModules(s = useSessionStore.getState()) {
   return new Set(
     (Array.isArray(s.permissions) ? s.permissions : []).map((p) => String(p).split(".")[0]),
   );
+}
+
+/** True when the user's role grants at least one screen in a module, even if the company
+ * has not included that module in `permitted_modules`. */
+function moduleGrantedByRole(moduleKey, assignedModules, permissions) {
+  const key = String(moduleKey ?? "").toLowerCase();
+  if (!key) return false;
+  const assigned = (Array.isArray(assignedModules) ? assignedModules : []).some((module) =>
+    String(module?.key ?? module?.module_key ?? "").toLowerCase() === key &&
+    (module.submodules ?? []).some((submodule) =>
+      (submodule.screens ?? []).some((screen) => screen.view === true),
+    ),
+  );
+  if (assigned) return true;
+  const permissionList = Array.isArray(permissions) ? permissions : [];
+  return permissionList.some((permission) => String(permission).toLowerCase().startsWith(`${key}.`));
 }
 
 /* ------------------------------------------------------------------ */

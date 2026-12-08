@@ -2,7 +2,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Pressable, Switch, Text, View } from 'react-native';
-import { PersonPicker, priorityBadge, slaLabel, statusBadge } from '@/features/helpdesk/parts';
+import { PersonPicker, priorityBadge, slaLabel, statusBadge, useAutoCloseResolved } from '@/features/helpdesk/parts';
 import { Button, Card, Field, Muted, Row } from '@/ui/components';
 import { Badge, Header, Page, Select } from '@/ui/kit';
 import { Sheet } from '@/ui/Sheet';
@@ -27,6 +27,7 @@ import {
   reopenTicket,
   setPriority,
   setStatus,
+  slaState,
   STATUSES,
   transferTicket,
   useHelpdeskConfig,
@@ -38,6 +39,35 @@ const opt = (list) => list.map((x) => ({ value: x, label: x }));
 function Heading({ children }) {
   const c = useColors();
   return <Text style={{ color: c.text, fontWeight: '800', fontSize: 15 }}>{children}</Text>;
+}
+
+/** One SLA clock box of the web ticket header (state on top, "<clock> · due <date>" below). */
+function SlaBox({ state, extra = '', caption, due }) {
+  const c = useColors();
+  // Web slaTone: breached red, at risk orange, met primary, otherwise muted.
+  const color =
+    state === 'Breached' ? c.danger : state === 'At risk' ? c.warning : state === 'Met' ? c.primary : c.muted;
+  return (
+    <View
+      style={{
+        flex: 1,
+        borderWidth: 1,
+        borderColor: c.border,
+        borderRadius: 10,
+        paddingVertical: 8,
+        paddingHorizontal: 10,
+        alignItems: 'center',
+        gap: 2,
+      }}>
+      <Text style={{ color, fontWeight: '700', fontSize: 14, textAlign: 'center' }}>
+        {state}
+        {extra}
+      </Text>
+      <Muted style={{ fontSize: 11, textAlign: 'center' }}>
+        {caption} · due {fmtDate(due)}
+      </Muted>
+    </View>
+  );
 }
 
 /** One conversation message, or one line of activity. */
@@ -83,6 +113,7 @@ export default function TicketScreen() {
   const [pick, setPick] = useState('');
   const [pick2, setPick2] = useState('');
   const [rating, setRating] = useState(5);
+  useAutoCloseResolved();
 
   if (!t || !canViewTicket(me, t))
     return (
@@ -103,6 +134,7 @@ export default function TicketScreen() {
   };
   const cat = dept.categories.find((c) => c.id === t.categoryId);
   const sla = slaLabel(t);
+  const clock = slaState(t);
   const closed = t.status === 'Closed';
   const settled = t.status === 'Resolved' || closed;
   const timeline = t.timeline.filter((e) => e.type !== 'internal' || agent);
@@ -160,9 +192,16 @@ export default function TicketScreen() {
           ))}
           {t.reopenCount > 0 ? <Badge label={`reopened ×${t.reopenCount}`} tone="danger" /> : null}
         </View>
-        <Muted style={{ fontSize: 12 }}>
-          First response due {fmtDate(t.firstResponseDue)} · resolution due {fmtDate(t.resolveDue)}
-        </Muted>
+        {/* Web HelpdeskTicketDetailView: first-response and resolution SLA boxes. */}
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          <SlaBox state={clock.response} caption="first response" due={t.firstResponseDue} />
+          <SlaBox
+            state={clock.resolve}
+            extra={clock.resolve === 'On track' || clock.resolve === 'At risk' ? ` · ${clock.hoursLeft} h` : ''}
+            caption="resolution"
+            due={t.resolveDue}
+          />
+        </View>
       </Card>
 
       {actions.length ? (
@@ -230,15 +269,23 @@ export default function TicketScreen() {
         )}
       </Card>
 
-      {t.resolution ? (
+      {/* Web: the resolution and the requester's rating are each shown whenever they exist. */}
+      {t.resolution || t.satisfaction ? (
         <Card style={{ gap: 6 }}>
-          <Heading>Resolution</Heading>
-          <Muted>{t.resolution}</Muted>
+          {t.resolution ? (
+            <>
+              <Heading>Resolution</Heading>
+              <Muted>{t.resolution}</Muted>
+            </>
+          ) : null}
           {t.satisfaction ? (
-            <Muted>
-              Requester rating {'★'.repeat(t.satisfaction.rating)}
-              {'☆'.repeat(5 - t.satisfaction.rating)} {t.satisfaction.comment}
-            </Muted>
+            <>
+              <Heading>
+                Requester rating {'★'.repeat(t.satisfaction.rating)}
+                {'☆'.repeat(Math.max(0, 5 - t.satisfaction.rating))}
+              </Heading>
+              {t.satisfaction.comment ? <Muted>{t.satisfaction.comment}</Muted> : null}
+            </>
           ) : null}
         </Card>
       ) : null}

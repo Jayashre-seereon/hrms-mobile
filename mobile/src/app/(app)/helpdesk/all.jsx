@@ -1,4 +1,4 @@
-import { TicketList } from '@/features/helpdesk/parts';
+import { TicketList, useAutoCloseResolved } from '@/features/helpdesk/parts';
 import { Muted } from '@/ui/components';
 import { ExportBar } from '@/ui/ExportBar';
 import { Header, Page } from '@/ui/kit';
@@ -33,6 +33,7 @@ export default function AllTicketsScreen() {
   const me = useCurrentUser();
   const cfg = useHelpdeskConfig();
   const all = useTickets();
+  useAutoCloseResolved();
   const admin = isHelpdeskAdmin(me);
   const depts = admin ? cfg.departments : agentDepartments(me);
   // Confidential (grievance) tickets only for the people allowed to see them.

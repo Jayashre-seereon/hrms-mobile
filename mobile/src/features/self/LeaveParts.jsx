@@ -2,9 +2,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
+import { Ionicons } from '@expo/vector-icons';
 import { Alert, Text, View } from 'react-native';
 import { getMyCompOffSummary, withdrawCompOffRedemption } from '@/api/attendance';
-import { withdrawLeaveRequest } from '@/api/leave';
+import { loadMyClubbing, withdrawLeaveRequest } from '@/api/leave';
 import { errorMessage } from '@/lib/api';
 import { Button, ErrorText, Field, Loading, Muted } from '@/ui/components';
 import { Badge } from '@/ui/kit';
@@ -180,5 +181,99 @@ export function CompOffCard() {
       </View>
       {ledger ? <LedgerSheet visible onClose={() => setLedger(false)} /> : null}
     </Section>
+  );
+}
+
+/**
+ * Web My Leave "CL / EL clubbing" card (GET /leave-requests/clubbing): how leave is deducted once Casual Leave is
+ * used up — Casual Leave, then Earned Leave, then Loss of Pay. Optional: hidden when the call fails or is disabled.
+ */
+export function ClubbingCard() {
+  const c = useColors();
+  const query = useQuery({ queryKey: ['leave', 'clubbing'], queryFn: () => loadMyClubbing().catch(() => null) });
+  const club = query.data;
+  if (!club?.enabled) return null;
+  const box = (soft) => ({
+    borderWidth: 1,
+    borderColor: soft ? c.danger : c.border,
+    backgroundColor: soft ? c.dangerSoft : c.card,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    gap: 2,
+  });
+  const arrow = <Ionicons name="arrow-down" size={14} color={c.muted} style={{ alignSelf: 'center' }} />;
+  return (
+    <View style={{ borderWidth: 1, borderColor: c.border, backgroundColor: c.card, borderRadius: 12, padding: 14, gap: 10 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        <Ionicons name="layers-outline" size={16} color={c.primary} />
+        <Text style={{ color: c.text, fontWeight: '700', fontSize: 15 }}>CL / EL clubbing</Text>
+        {club.rule ? <Badge label={club.rule} tone="primary" /> : null}
+      </View>
+      <Muted style={{ fontSize: 12 }}>Applied automatically when you apply</Muted>
+      {club.order.map((b, i) => (
+        <View key={b.code + b.leaveType} style={{ gap: 6 }}>
+          {i > 0 ? arrow : null}
+          <View style={box(false)}>
+            <Muted style={{ fontSize: 12 }}>
+              {i + 1}. {b.leaveType}
+            </Muted>
+            <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
+              <Text style={{ color: b.remaining <= 0 ? c.danger : c.text, fontSize: 20, fontWeight: '700' }}>
+                {b.remaining}
+              </Text>
+              <Muted style={{ fontSize: 12 }}>
+                of {b.total} {b.code} left
+              </Muted>
+            </View>
+            <Muted style={{ fontSize: 11 }}>
+              {b.used} used · {b.pending} on hold
+            </Muted>
+          </View>
+        </View>
+      ))}
+      {club.lopAvailable ? (
+        <View style={{ gap: 6 }}>
+          {club.order.length > 0 ? arrow : null}
+          <View style={box(true)}>
+            <Muted style={{ fontSize: 12 }}>{club.order.length + 1}. Loss of Pay (LOP)</Muted>
+            <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
+              <Text style={{ color: c.text, fontSize: 20, fontWeight: '700' }}>{club.lopUsed}</Text>
+              <Muted style={{ fontSize: 12 }}>LOP day(s) taken</Muted>
+            </View>
+            <Muted style={{ fontSize: 11 }}>{club.lopPending} on hold · unpaid</Muted>
+          </View>
+        </View>
+      ) : null}
+      {club.note ? <Muted style={{ fontSize: 12 }}>{club.note}</Muted> : null}
+    </View>
+  );
+}
+
+/**
+ * Web Apply-leave clubbing preview (GET /leave-requests/clubbing/preview): which leave types the selected dates are
+ * deducted from. Shown only when the leave is clubbed or (partly) Loss of Pay.
+ */
+export function ClubbingPreview({ preview }) {
+  const c = useColors();
+  if (!preview || !preview.parts.length || !(preview.clubbed || preview.lopDays > 0)) return null;
+  return (
+    <View style={{ borderWidth: 1, borderColor: c.gold, backgroundColor: c.goldSoft, borderRadius: 8, padding: 10, gap: 4 }}>
+      <Text style={{ color: c.text, fontWeight: '700', fontSize: 13 }}>
+        {preview.clubbed
+          ? `This leave will be clubbed: ${preview.summary}`
+          : `This leave will be Loss of Pay: ${preview.summary}`}
+      </Text>
+      {preview.parts.map((p) => (
+        <Text key={`${p.code}-${p.from}-${p.to}`} style={{ color: c.text, fontSize: 12 }}>
+          • {p.days} day{p.days === 1 ? '' : 's'} · {p.leaveType} · {p.from}
+          {p.to !== p.from ? ` → ${p.to}` : ''}
+          {p.paid ? '' : ' · unpaid, deducted from salary'}
+        </Text>
+      ))}
+      {preview.clubbed ? (
+        <Muted style={{ fontSize: 12 }}>One request is created per leave type and each follows its own approval.</Muted>
+      ) : null}
+    </View>
   );
 }

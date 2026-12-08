@@ -22,7 +22,7 @@ import {
 import { canDecideTaskUpdate, TASK_STATUSES } from '@/web/features/projects/data/task-data';
 import { useTabEnabled } from '@/web/lib/feature-gate';
 import { exportCsv, exportReportPdf } from '@/web/lib/export-utils';
-import { nameOf, toneOf, useWorkspace } from './logic';
+import { nameOf, NEW_PROJECT_HREF, newProjectTaskHref, PROJECTS_BASE, toneOf, useWorkspace } from './logic';
 import { Body, Buttons, Kpis, ProgressLine, Strong, Wrap } from './parts';
 import { TaskCard } from './TaskCard';
 
@@ -61,12 +61,11 @@ const PROJECT_COLUMNS = [
   'Budget',
 ];
 
-export function ProjectsScreen({ portal }) {
-  const org = portal !== 'emp';
-  const path = org ? '/org/projects' : '/emp/projects';
-  const base = org ? '/admin/projects' : '/my-projects';
+const path = '/emp/projects';
+
+export function ProjectsScreen() {
   const router = useRouter();
-  const ws = useWorkspace(portal);
+  const ws = useWorkspace();
   const { me, allProjects, allTasks, projects, tasks, scopeEmployeeId } = ws;
 
   const [picked, setTab] = useState('projects');
@@ -153,9 +152,7 @@ export function ProjectsScreen({ portal }) {
   const downloadTasksPdf = () =>
     exportReportPdf({
       title: 'Projects & Assignments — Task Register',
-      subtitle: scopeEmployeeId
-        ? `Tasks assigned to ${nameOf(scopeEmployeeId)}`
-        : 'All project and miscellaneous tasks',
+      subtitle: `Tasks assigned to ${nameOf(scopeEmployeeId)}`,
       filters: [
         { label: 'Status', value: taskStatusFilter === 'all' ? 'All statuses' : taskStatusFilter },
         {
@@ -180,9 +177,7 @@ export function ProjectsScreen({ portal }) {
   const downloadProjectsPdf = () =>
     exportReportPdf({
       title: 'Projects & Assignments — Project Register',
-      subtitle: scopeEmployeeId
-        ? `Projects ${nameOf(scopeEmployeeId)} is part of`
-        : 'All projects with owner, phase, timeline and progress',
+      subtitle: `Projects ${nameOf(scopeEmployeeId)} is part of`,
       filters: [{ label: 'Status', value: projectStatusFilter === 'all' ? 'All statuses' : projectStatusFilter }],
       summary: [
         { label: 'Projects', value: String(projectKpi.total) },
@@ -203,23 +198,17 @@ export function ProjectsScreen({ portal }) {
     },
   ].filter(Boolean);
   const tab = tabs.some((t) => t.value === picked) ? picked : tabs[0]?.value;
-  const openTask = (id) => router.push(`${base}/task/${id}`);
+  const openTask = (id) => router.push(`${PROJECTS_BASE}/task/${id}`);
   const newTask = () => {
     const locked = taskProjectFilter !== 'all' && taskProjectFilter !== 'misc';
-    router.push(
-      locked
-        ? { pathname: '/admin/projects/new-task', params: { projectId: taskProjectFilter } }
-        : '/admin/projects/new-task',
-    );
+    router.push(newProjectTaskHref(locked ? taskProjectFilter : undefined));
   };
 
   return (
     <Page>
       <Header title="Projects & Assignments" />
       <Muted>
-        {org
-          ? 'Detailed project set-up (purpose, scope, people, commercials, milestones) with tasks created under the project — every task also appears in the Tasks module and on the assignee’s portal.'
-          : 'Projects you’re part of and tasks assigned to you. Post updates for manager approval.'}
+        Projects you’re part of and tasks assigned to you. Post updates for manager approval.
       </Muted>
       <ChipRow value={tab} onChange={setTab} options={tabs} />
 
@@ -234,7 +223,7 @@ export function ProjectsScreen({ portal }) {
             ]}
           />
           {ws.canCreateProject ? (
-            <Button title="New Project" onPress={() => router.push('/admin/projects/new')} />
+            <Button title="New Project" onPress={() => router.push(NEW_PROJECT_HREF)} />
           ) : null}
           <Field
             label="Search"
@@ -274,7 +263,7 @@ export function ProjectsScreen({ portal }) {
                 title={p.name}
                 badge={<Badge label={p.status} tone={toneOf(projectStatusClass(p.status))} />}
                 lines={[`${p.code} · ${p.client}${p.type ? ` · ${p.type}` : ''}`]}
-                onPress={() => router.push(`${base}/${p.id}`)}>
+                onPress={() => router.push(`${PROJECTS_BASE}/${p.id}`)}>
                 <View style={{ gap: 6, marginTop: 4 }}>
                   {p.description ? (
                     <Muted style={{ fontSize: 12 }}>

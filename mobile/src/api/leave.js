@@ -44,6 +44,76 @@ export function leaveFromApi(r = {}) {
     decidedOn: r.decided_on ?? '',
     documents: docs.map((d) => d?.document_name ?? d?.name ?? '').filter(Boolean),
     canCancel: Boolean(r.actions?.can_cancel),
+    // Set when this request is one part of a clubbed leave (CL + EL + LOP), as in the web.
+    ...clubbingFields(r.clubbing),
+  };
+}
+const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+const clubbingPart = (p = {}) => ({
+  requestId: p.request_id ?? '',
+  leaveType: p.leave_type ?? '',
+  code: p.code ?? '',
+  paid: p.paid !== false,
+  days: num(p.days),
+  from: p.from_date ?? '',
+  to: p.to_date ?? '',
+});
+/** The split of a clubbed leave, e.g. { summary: '3 CL + 2 EL + 1 LOP', parts: [...] } (null when not clubbed). */
+export function clubbingFromApi(c) {
+  if (!c || typeof c !== 'object' || !Array.isArray(c.parts)) return null;
+  return {
+    requestedLeaveType: c.requested_leave_type ?? '',
+    totalDays: num(c.total_days),
+    summary: c.summary ?? '',
+    parts: c.parts.map(clubbingPart),
+  };
+}
+// `clubbing` is the structured split; `deductedAs` is the same as one readable line (web leaveRequestAdapter).
+function clubbingFields(raw) {
+  const clubbing = clubbingFromApi(raw);
+  if (!clubbing) return {};
+  const ids = clubbing.parts
+    .map((p) => p.requestId)
+    .filter(Boolean)
+    .join(', ');
+  return {
+    clubbing,
+    deductedAs: `${clubbing.summary} — ${clubbing.totalDays} day(s) applied as ${clubbing.requestedLeaveType}${ids ? ` (${ids})` : ''}`,
+  };
+}
+/** GET /leave-requests/clubbing — CL / EL clubbing position: Casual Leave first, then Earned Leave, then Loss of Pay. */
+export async function loadMyClubbing() {
+  const { data } = await api.get('/leave-requests/clubbing');
+  const d = unwrap(data) ?? {};
+  return {
+    enabled: Boolean(d.enabled),
+    rule: d.rule ?? '',
+    note: d.note ?? '',
+    order: (Array.isArray(d.order) ? d.order : []).map((b) => ({
+      code: b.code ?? '',
+      leaveType: b.leave_type ?? '',
+      total: num(b.total),
+      used: num(b.used),
+      pending: num(b.pending),
+      remaining: num(b.remaining),
+    })),
+    lopUsed: num(d.lop_used),
+    lopPending: num(d.lop_pending),
+    lopAvailable: d.lop_available !== false,
+  };
+}
+/** GET /leave-requests/clubbing/preview — how the selected dates would be deducted (nothing is saved). Throws when the leave cannot be applied. */
+export async function previewLeaveClubbing({ leaveType, from, to, dayPart }) {
+  const { data } = await api.get('/leave-requests/clubbing/preview', {
+    params: { leave_type: clean(leaveType), from_date: from, to_date: to, day_part: dayPartToApi(dayPart) },
+  });
+  const d = unwrap(data) ?? {};
+  return {
+    days: num(d.days),
+    clubbed: Boolean(d.clubbed),
+    summary: d.summary ?? '',
+    lopDays: num(d.lop_days),
+    parts: (Array.isArray(d.parts) ? d.parts : []).map(clubbingPart),
   };
 }
 /** GET /leave-requests — the logged-in employee's own requests. */
