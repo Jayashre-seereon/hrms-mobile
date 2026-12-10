@@ -1,6 +1,6 @@
 /**
- * Web addresses stored inside sample data (alerts, links) and role grants → the matching mobile screen. An address
- * with no mobile screen (the web's organisation pages) gives null, so nothing opens a missing page.
+ * Web addresses in role grants → the matching mobile screen. An address with no mobile screen (the web's
+ * organisation pages) gives null, so nothing opens a missing page.
  */
 const SCREENS = {
   '/emp/dashboard': '/',
@@ -32,12 +32,6 @@ const SCREENS = {
   '/emp/reviews': '/team-reviews',
   '/emp/training': '/my-training',
   '/helpdesk': '/helpdesk',
-  '/helpdesk/new': '/helpdesk/new',
-  '/helpdesk/tickets': '/helpdesk/tickets',
-  '/helpdesk/queue': '/helpdesk/queue',
-  '/helpdesk/all': '/helpdesk/all',
-  '/helpdesk/catalog': '/helpdesk/catalog',
-  '/helpdesk/settings': '/helpdesk/settings',
   // Organisation pages a manager's role may grant that this app has.
   '/org/leave': '/leave/approvals',
   '/org/timesheets': '/timesheets/approvals',
@@ -47,7 +41,5 @@ const SCREENS = {
 export function hrefForWeb(to) {
   if (!to) return null;
   const path = String(to).split('?')[0];
-  const ticket = path.match(/^\/helpdesk\/tickets\/(.+)$/);
-  if (ticket) return `/helpdesk/${encodeURIComponent(ticket[1])}`;
   return SCREENS[path] ?? null;
 }

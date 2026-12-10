@@ -11,9 +11,7 @@ import { Button, ErrorText, Field, Loading, Muted } from '@/ui/components';
 import { Badge } from '@/ui/kit';
 import { Sheet } from '@/ui/Sheet';
 import { useColors } from '@/ui/theme';
-import { useCurrentEmployee } from '@/web/features/auth/data/emp-session';
-import { useCompOffAutoAccrual, useCompOffLedgerOf } from '@/web/features/travel/data/compoff-data';
-import { LinkText, SampleNote, Section } from './parts';
+import { LinkText, Section } from './parts';
 
 /** Withdraw a pending request: a remark is required. `request` = null keeps it closed. */
 export function WithdrawLeaveSheet({ request, onClose }) {
@@ -65,31 +63,6 @@ export function WithdrawLeaveSheet({ request, onClose }) {
   );
 }
 
-/** Credits and debits kept by the web's comp-off store (the server has no ledger endpoint). */
-function LedgerSheet({ visible, onClose }) {
-  const c = useColors();
-  const me = useCurrentEmployee();
-  useCompOffAutoAccrual(me.id);
-  const ledger = useCompOffLedgerOf(me.id);
-  return (
-    <Sheet visible={visible} title="Comp-off ledger" hint="Every credit and debit, in order." onClose={onClose}>
-      <SampleNote />
-      {ledger.length === 0 ? <Muted>No comp-off activity yet.</Muted> : null}
-      {ledger.map((e) => (
-        <View key={e.id} style={{ borderWidth: 1, borderColor: c.border, borderRadius: 10, padding: 10, gap: 2 }}>
-          <Text style={{ color: e.type === 'Credit' ? c.primary : c.danger, fontWeight: '700' }}>
-            {e.type === 'Credit' ? '+' : '−'}
-            {e.days} day(s)
-          </Text>
-          <Muted style={{ fontSize: 12 }}>
-            {e.reason} · {e.createdOn}
-          </Muted>
-        </View>
-      ))}
-    </Sheet>
-  );
-}
-
 function Stat({ label, value }) {
   const c = useColors();
   return (
@@ -105,7 +78,6 @@ export function CompOffCard() {
   const c = useColors();
   const router = useRouter();
   const qc = useQueryClient();
-  const [ledger, setLedger] = useState(false);
   // Same query as the Comp-off screen.
   const query = useQuery({ queryKey: ['attendance', 'comp-off'], queryFn: getMyCompOffSummary });
   const withdraw = useMutation({
@@ -166,20 +138,12 @@ export function CompOffCard() {
           ) : null}
         </View>
       ))}
-      <View style={{ flexDirection: 'row', gap: 8 }}>
-        <View style={{ flex: 1 }}>
-          <Button title="Ledger" variant="outline" onPress={() => setLedger(true)} />
-        </View>
-        <View style={{ flex: 1 }}>
-          <Button
-            title="Redeem comp-off"
-            variant="outline"
-            disabled={!s || free <= 0}
-            onPress={() => router.push('/attendance/comp-off-new')}
-          />
-        </View>
-      </View>
-      {ledger ? <LedgerSheet visible onClose={() => setLedger(false)} /> : null}
+      <Button
+        title="Redeem comp-off"
+        variant="outline"
+        disabled={!s || free <= 0}
+        onPress={() => router.push('/attendance/comp-off-new')}
+      />
     </Section>
   );
 }

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Alert, Pressable, Text, View } from 'react-native';
+import { Alert, StyleSheet, Text, View } from 'react-native';
 import { changeMyPassword, getPasswordPolicy } from '@/api/auth';
 import {
   getLoginHistory,
@@ -11,10 +11,20 @@ import {
 } from '@/api/profile';
 import { errorMessage } from '@/lib/api';
 import { useSession } from '@/store/session';
-import { Button, Card, ErrorText, Field, Loading, Muted, Row } from '@/ui/components';
-import { Badge } from '@/ui/kit';
+import { Button, ErrorText, Field, Loading, Muted } from '@/ui/components';
 import { useColors } from '@/ui/theme';
-const dateTime = (v) => (v ? new Date(v).toLocaleString() : '—');
+import { Fields, join, Section } from './parts';
+
+const dateTime = (v) =>
+  v
+    ? new Date(v).toLocaleString([], {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit',
+      })
+    : '';
 const RULES = [
   ['require_upper', /[A-Z]/, 'an uppercase letter'],
   ['require_lowercase', /[a-z]/, 'a lowercase letter'],
@@ -32,7 +42,27 @@ function policyError(p, pw) {
   const failed = RULES.find(([k, re]) => p[k] && !re.test(pw));
   return failed ? `Add ${failed[2]}.` : '';
 }
-function ChangePassword() {
+
+/** One line of a list: title and muted detail on the left, `side` (a button or a word) on the right. */
+function Item({ title, sub, side, first }) {
+  const c = useColors();
+  return (
+    <View style={[styles.item, !first && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border }]}>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={{ color: c.text, fontSize: 14.5, fontWeight: '600' }}>{title}</Text>
+        {[].concat(sub ?? []).filter(Boolean).map((s, i) => (
+          <Muted key={i} style={{ fontSize: 13 }}>
+            {s}
+          </Muted>
+        ))}
+      </View>
+      {side}
+    </View>
+  );
+}
+
+/** The change-password form (web MyProfileView SecurityCard). `onDone` closes it. */
+function ChangePassword({ onDone }) {
   const c = useColors();
   const qc = useQueryClient();
   const passwordChanged = useSession((s) => s.passwordChanged);
@@ -42,7 +72,7 @@ function ChangePassword() {
   const [confirm, setConfirm] = useState('');
   const [errors, setErrors] = useState({});
   const [error, setError] = useState('');
-  // Web MyProfileView SecurityCard: a 429 (too many wrong current passwords) locks the form and shows the reason.
+  // A 429 (too many wrong current passwords) locks the form and shows the reason.
   const [locked, setLocked] = useState('');
   const nextError = policyError(policy.data, next);
   const confirmError = confirm && next !== confirm ? 'New password and confirmation do not match.' : '';
@@ -54,11 +84,9 @@ function ChangePassword() {
       return res;
     },
     onSuccess: (res) => {
-      setCur('');
-      setNext('');
-      setConfirm('');
       qc.invalidateQueries({ queryKey: ['me', 'security'] });
       Alert.alert('Password', res?.message || 'Password updated.');
+      onDone();
     },
     onError: (err) => {
       const { status, fields, general } = parseApiError(err);
@@ -77,9 +105,8 @@ function ChangePassword() {
     save.mutate();
   };
   return (
-    <Card style={{ gap: 12 }}>
-      <Text style={{ color: c.text, fontWeight: '700', fontSize: 16 }}>Change password</Text>
-      <Muted>{policyHint(policy.data)}</Muted>
+    <View style={{ gap: 12, marginTop: 8 }}>
+      {policy.data ? <Muted style={{ fontSize: 13 }}>{policyHint(policy.data)}</Muted> : null}
       {locked ? (
         <View
           accessibilityRole="alert"
@@ -112,20 +139,50 @@ function ChangePassword() {
         error={confirmError || errors.confirm_password}
       />
       <ErrorText>{error}</ErrorText>
-      <Button
-        title="Change password"
-        onPress={submit}
-        loading={save.isPending}
-        disabled={!cur || !next || !confirm || !!nextError || !!confirmError || !!locked}
-      />
-    </Card>
+      <View style={{ flexDirection: 'row', gap: 10 }}>
+        <View style={{ flex: 1 }}>
+          <Button title="Cancel" variant="outline" disabled={save.isPending} onPress={onDone} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Button
+            title="Update"
+            onPress={submit}
+            loading={save.isPending}
+            disabled={!cur || !next || !confirm || !!nextError || !!confirmError || !!locked}
+          />
+        </View>
+      </View>
+    </View>
   );
 }
-function Sessions() {
-  const c = useColors();
+
+/** When the password was changed, when it expires, and the form behind "Change password". */
+function Password({ sec }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Section title="Password">
+      <Fields
+        empty=""
+        items={[
+          ['Last changed', dateTime(sec?.password_last_changed_at)],
+          ['Expires', sec ? dateTime(sec.password_expires_at) || 'Never' : null],
+        ]}
+      />
+      {open ? (
+        <ChangePassword onDone={() => setOpen(false)} />
+      ) : (
+        <View style={{ marginTop: 8, alignSelf: 'flex-start' }}>
+          <Button title="Change password" icon="key-outline" size="sm" variant="outline" onPress={() => setOpen(true)} />
+        </View>
+      )}
+    </Section>
+  );
+}
+
+/** Devices signed in to this account (web SessionsCard). */
+function Sessions({ sessions }) {
   const qc = useQueryClient();
   const signOut = useSession((s) => s.signOut);
-  const q = useQuery({ queryKey: ['me', 'security'], queryFn: getMySecurity });
   const refresh = () => qc.invalidateQueries({ queryKey: ['me', 'security'] });
   const revoke = useMutation({
     mutationFn: (s) => revokeMySession(s.id),
@@ -137,93 +194,111 @@ function Sessions() {
     onSuccess: refresh,
     onError: (err) => Alert.alert('Sessions', errorMessage(err, 'Could not sign out the other devices.')),
   });
-  if (q.isLoading) return <Loading />;
-  if (!q.data) return <ErrorText>{errorMessage(q.error, 'Could not load the security details.')}</ErrorText>;
-  const sec = q.data;
-  const sessions = sec.active_sessions ?? [];
   const confirm = (title, message, onPress) =>
     Alert.alert(title, message, [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Sign out', style: 'destructive', onPress },
     ]);
   return (
-    <>
-      <Card style={{ gap: 0 }}>
-        <Row label="Login email" value={sec.login_email} />
-        <Row label="Password last changed" value={dateTime(sec.password_last_changed_at)} />
-        <Row label="Password expires" value={sec.password_expires_at ? dateTime(sec.password_expires_at) : 'Never'} />
-        <Row label="Last sign-in" value={dateTime(sec.last_login_at)} />
-        <Row label="Last sign-in IP" value={sec.last_login_ip} />
-        {sec.mfa?.enabled ? <Row label="Two-step verification" value={sec.mfa.method || 'On'} /> : null}
-      </Card>
-      <Card style={{ gap: 12 }}>
-        <Text style={{ color: c.text, fontWeight: '700', fontSize: 16 }}>Active sessions</Text>
-        {sessions.length ? null : <Muted>No active sessions.</Muted>}
-        {sessions.map((s) => (
-          <View key={s.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <View style={{ flex: 1 }}>
-              <Text style={{ color: c.text, fontWeight: '600' }}>
-                {[s.device, s.browser].filter(Boolean).join(' · ') || 'Device'}
-                {s.current ? ' (this device)' : ''}
-              </Text>
-              <Muted>{[s.ip, s.location, dateTime(s.last_active_at)].filter(Boolean).join(' · ')}</Muted>
-            </View>
-            <Pressable
-              hitSlop={8}
+    <Section title="Active sessions">
+      {sessions.length ? null : <Muted>No active sessions.</Muted>}
+      {sessions.map((s, i) => (
+        <Item
+          key={s.id}
+          first={i === 0}
+          title={`${join(s.device, s.browser) || 'Device'}${s.current ? ' (this device)' : ''}`}
+          sub={[join(s.ip, s.location), s.last_active_at ? `Active ${dateTime(s.last_active_at)}` : '']}
+          side={
+            <Button
+              title="Sign out"
+              size="sm"
+              variant="outline"
               disabled={revoke.isPending}
               onPress={() =>
                 confirm('Sign out', s.current ? 'Sign out of this device?' : 'Sign out of that device?', () =>
                   revoke.mutate(s),
                 )
-              }>
-              <Text style={{ color: c.danger, fontWeight: '600' }}>Sign out</Text>
-            </Pressable>
-          </View>
-        ))}
-        {sessions.some((s) => !s.current) ? (
+              }
+            />
+          }
+        />
+      ))}
+      {sessions.some((s) => !s.current) ? (
+        <View style={{ marginTop: 8 }}>
           <Button
             title="Sign out all other devices"
+            size="sm"
             variant="outline"
             loading={others.isPending}
             onPress={() => confirm('Other devices', 'Sign out of all other devices?', () => others.mutate())}
           />
-        ) : null}
-      </Card>
-    </>
+        </View>
+      ) : null}
+    </Section>
   );
 }
+
+/** The last ten sign-ins. Only a failed one gets a colour: it is the one worth noticing. */
 function History() {
   const c = useColors();
   const q = useQuery({ queryKey: ['me', 'security', 'history'], queryFn: () => getLoginHistory(10) });
   const rows = q.data ?? [];
   return (
-    <Card>
-      <Text style={{ color: c.text, fontWeight: '700', fontSize: 16 }}>Recent sign-in activity</Text>
+    <Section title="Recent sign-ins">
       {q.isLoading ? <Loading /> : null}
       {q.error ? <ErrorText>{errorMessage(q.error, 'Could not load the sign-in history.')}</ErrorText> : null}
       {!q.isLoading && !q.error && !rows.length ? <Muted>No sign-ins recorded.</Muted> : null}
       {rows.map((h, i) => (
-        <View key={i} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-          <View style={{ flex: 1 }}>
-            <Text style={{ color: c.text }}>{dateTime(h.at)}</Text>
-            <Muted>{[h.device, h.ip].filter(Boolean).join(' · ')}</Muted>
-          </View>
-          <Badge
-            label={h.status === 'success' ? 'Success' : 'Failed'}
-            tone={h.status === 'success' ? 'success' : 'danger'}
-          />
-        </View>
+        <Item
+          key={`${h.at}-${i}`}
+          first={i === 0}
+          title={dateTime(h.at) || 'Sign-in'}
+          sub={join(h.device, h.ip)}
+          side={
+            <Text style={{ color: h.status === 'success' ? c.muted : c.danger, fontSize: 13, fontWeight: '600' }}>
+              {h.status === 'success' ? 'Success' : 'Failed'}
+            </Text>
+          }
+        />
       ))}
-    </Card>
+    </Section>
   );
 }
-/** Sign-in & security tab (web MyProfileView SecurityCard + SessionsCard). */
+
+/** Security tab (web MyProfileView SecurityCard + SessionsCard): sign-in, password, devices, recent sign-ins. */
 export function Security() {
+  const q = useQuery({ queryKey: ['me', 'security'], queryFn: getMySecurity });
+  const sec = q.data;
   return (
     <View style={{ gap: 16 }}>
-      <ChangePassword />
-      <Sessions />
+      {q.isLoading ? <Loading /> : null}
+      {q.error && !sec ? (
+        <Section>
+          <ErrorText>{errorMessage(q.error, 'Could not load the security details.')}</ErrorText>
+          <View style={{ marginTop: 8, alignSelf: 'flex-start' }}>
+            <Button title="Try again" size="sm" variant="outline" onPress={() => q.refetch()} />
+          </View>
+        </Section>
+      ) : null}
+      {sec ? (
+        <Section title="Sign-in">
+          <Fields
+            items={[
+              ['Login email', sec.login_email],
+              ['Last sign-in', dateTime(sec.last_login_at)],
+              ['From', sec.last_login_ip],
+              ['Two-step verification', sec.mfa?.enabled ? sec.mfa.method || 'On' : null],
+            ]}
+          />
+        </Section>
+      ) : null}
+      <Password sec={sec} />
+      {sec ? <Sessions sessions={sec.active_sessions ?? []} /> : null}
       <History />
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  item: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10 },
+});

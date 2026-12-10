@@ -1,8 +1,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { useCurrentUser } from '@/web/features/auth/data/auth-session';
-import { useMyAlerts } from '@/web/features/communications/data/employee-alerts';
+import { getMyNotifications } from '@/api/notifications';
 
 function Icon({ name, label, onPress, count }) {
   return (
@@ -24,8 +24,9 @@ function Icon({ name, label, onPress, count }) {
 /** The Help and Alerts buttons of the web top bar, for the dashboard header. */
 export function HelpAlerts() {
   const router = useRouter();
-  const me = useCurrentUser();
-  const unread = useMyAlerts(me.id).filter((a) => !a.read).length;
+  // Same list as the Alerts screen, so opening one there updates this count.
+  const alerts = useQuery({ queryKey: ['notifications'], queryFn: () => getMyNotifications() });
+  const unread = (alerts.data ?? []).filter((a) => !a.read).length;
   return (
     <>
       <Icon name="help-circle-outline" label="Help" onPress={() => router.push('/helpdesk')} />

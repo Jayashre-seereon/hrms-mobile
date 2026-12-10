@@ -3,16 +3,10 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Pressable, Text, View } from 'react-native';
 import Panel from '@/features/dashboard/Panel';
 import { Muted } from '@/ui/components';
-import { Pill } from '@/ui/dashboard';
 import { useColors } from '@/ui/theme';
 
-export const SAMPLE_TEXT = 'Sample data — not from your server';
-
-/** Marks a section built from the web app's on-device sample records. */
-export const SampleNote = () => <Pill tone="warning" icon="flask-outline" label={SAMPLE_TEXT} />;
-
-/** Card with a title, an optional subtitle and "Open" style link, and the sample marker when needed. */
-export function Section({ title, subtitle, action, onAction, sample, right, children, style }) {
+/** Card with a title, an optional subtitle and an "Open" style link. */
+export function Section({ title, subtitle, action, onAction, right, children, style }) {
   const c = useColors();
   return (
     <Panel style={style}>
@@ -28,7 +22,6 @@ export function Section({ title, subtitle, action, onAction, sample, right, chil
           </Pressable>
         ) : null}
       </View>
-      {sample ? <SampleNote /> : null}
       {children}
     </Panel>
   );

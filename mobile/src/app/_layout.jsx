@@ -6,7 +6,6 @@ import { useEffect } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import '@/lib/webAlert';
 import '@/lib/web-session';
-import { usePrefs } from '@/lib/prefs';
 import { queryClient } from '@/lib/queryClient';
 import { useSession } from '@/store/session';
 import { AppDialog } from '@/ui/AppDialog';
@@ -19,7 +18,6 @@ const navTheme = (base, c) => ({
 });
 export default function RootLayout() {
   const scheme = useScheme();
-  const userId = useSession((s) => s.me?.id ?? s.me?.user?.id);
   const c = useColors();
   const status = useSession((s) => s.status);
   const mustChangePassword = useSession((s) => s.mustChangePassword);
@@ -27,10 +25,6 @@ export default function RootLayout() {
   useEffect(() => {
     bootstrap();
   }, [bootstrap]);
-  // Each person's light / dark, avatar and wallpaper choices.
-  useEffect(() => {
-    usePrefs.getState().load(userId);
-  }, [userId]);
   useEffect(() => {
     if (status !== 'loading') SplashScreen.hideAsync();
   }, [status]);

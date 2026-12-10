@@ -1,7 +1,6 @@
 /**
- * The parts of the web employee dashboard (MyDashboardView) around the server cards of SelfDashboard. Attendance, leave,
- * hours and pay use the server; salary composition, tasks, goals, appraisal, celebrations and notices run on the web's
- * on-device records, like the web, and say so.
+ * The parts of the web employee dashboard (MyDashboardView) around the server cards of SelfDashboard. Everything here
+ * comes from the server: attendance, leave, hours, the latest published payslip, promotions and the published notices.
  */
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useQuery } from '@tanstack/react-query';
@@ -10,39 +9,20 @@ import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { getMyCalendar, getMyPunches } from '@/api/attendance';
 import { getMyRecord } from '@/api/auth';
-import { getMyPayslipMonths, money } from '@/api/payslips';
-import { ToneBadge } from '@/features/performance/parts';
+import { getMyMovements } from '@/api/movements';
+import { getPoliciesCirculars } from '@/api/notices';
+import { getMyPayslip, getMyPayslipMonths, money } from '@/api/payslips';
 import { useAccess } from '@/lib/access';
 import { profileOf } from '@/store/session';
 import { BarList, StackedBarList } from '@/ui/charts';
 import { Muted } from '@/ui/components';
-import { Progress, StatTile } from '@/ui/dashboard';
+import { StatTile } from '@/ui/dashboard';
+import { fmtDate } from '@/ui/format';
 import { Badge } from '@/ui/kit';
 import { useColors } from '@/ui/theme';
-import { ATTENDANCE_MONTH } from '@/web/features/attendance/data/attendance-data';
 import { canOpen, useCurrentUser } from '@/web/features/auth/data/auth-session';
-import { useCurrentEmployee } from '@/web/features/auth/data/emp-session';
-import { announcementsForEmployee, useAnnouncements } from '@/web/features/communications/data/announcement-data';
-import {
-  useUpcomingAnniversaries,
-  useUpcomingBirthdays,
-} from '@/web/features/communications/data/notifications-data';
-import { usePromotions } from '@/web/features/employees/data/people-cases';
-import { useActiveOrgId } from '@/web/features/organization/data/group-data';
-import { computePayslipFor, periodLabel, usePayrollRuns } from '@/web/features/payroll/data/payroll-engine';
-import { useGoals } from '@/web/features/performance/data/goals-data';
-import { appraisalTone, stepForStage, useSelfAppraisals } from '@/web/features/performance/data/self-appraisal';
-import {
-  dueDateClass,
-  isDelayed,
-  priorityClass,
-  statusToneClass,
-  useTasks,
-} from '@/web/features/projects/data/task-data';
-import { inr } from '@/web/lib/store';
-import { SAMPLE_TEXT, Section } from './parts';
+import { Section } from './parts';
 
-const pad = (n) => String(n).padStart(2, '0');
 const number = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 const round = (v) => Math.round(v * 100) / 100;
 
@@ -75,17 +55,26 @@ export function useDashboardExtras({ me, enabled, hasModule }) {
     queryFn: () => getMyPayslipMonths(employeeId),
     enabled: pay,
   });
+  // The newest published month, for the salary composition chart.
+  const latestMonth = (payslips.data ?? []).map((p) => String(p.month ?? '')).filter(Boolean).sort().pop();
+  const slip = useQuery({
+    queryKey: ['payslips', 'one', latestMonth, employeeId],
+    queryFn: () => getMyPayslip(latestMonth, employeeId),
+    enabled: pay && Boolean(latestMonth),
+  });
   const record = useQuery({ queryKey: ['me', 'record'], queryFn: () => getMyRecord(), enabled });
   const rec = record.data?.record ?? record.data;
   return {
     queries: [
       ...(attendance ? [punches, previous, calendar] : []),
       ...(pay ? [payslips] : []),
+      ...(pay && latestMonth ? [slip] : []),
       ...(enabled ? [record] : []),
     ],
     punches: [...(previous.data ?? []), ...(punches.data ?? [])],
     calendar: calendar.data,
     payslips: payslips.data ?? [],
+    slip: slip.data ?? null,
     managerName: rec?.reporting_manager?.name ?? null,
     monthTitle: now.toLocaleDateString([], { month: 'long', year: 'numeric' }),
   };
@@ -105,16 +94,9 @@ const balanceLines = (balances) =>
     })
     .filter((l) => l.available < 999);
 
-function useMyTasks() {
-  const me = useCurrentEmployee();
-  const tasks = useTasks().filter((t) => t.assignees.includes(me.id));
-  return { tasks, open: tasks.filter((t) => t.status !== 'Completed') };
-}
-
 export function DashboardKpis({ summary, balances, payslips }) {
   const router = useRouter();
   const { hasModule } = useAccess();
-  const { tasks, open } = useMyTasks();
   const lines = balanceLines(balances);
   const total = lines.reduce((s, l) => s + l.entitled, 0);
   const used = lines.reduce((s, l) => s + l.used + l.pending, 0);
@@ -150,83 +132,47 @@ export function DashboardKpis({ summary, balances, payslips }) {
           onPress={() => router.push('/payslips')}
         />
       ) : null}
-      <StatTile
-        icon="list-outline"
-        label="Open tasks"
-        tone="info"
-        value={String(open.length)}
-        hint={`${tasks.length} assigned · ${SAMPLE_TEXT}`}
-        onPress={() => router.push('/my-tasks')}
-      />
     </View>
   );
 }
 
-/** Web AppraisalOutcomeCard: shows only when there is an appraisal or promotion to report. */
+const up = (v) => String(v ?? '').toUpperCase();
+
+/** Web AppraisalOutcomeCard, from the server's promotions (GET /emp/movements). Shows only when there is one. */
 export function AppraisalOutcomeCard() {
   const c = useColors();
-  const me = useCurrentEmployee();
-  const all = useSelfAppraisals().filter((a) => a.empId === me.id);
-  const promotions = usePromotions();
-  const live = all.find((a) => !['Applied', 'Rejected'].includes(a.stage));
-  const done = all
-    .filter((a) => a.outcome)
-    .sort((x, y) => (x.outcome.appliedOn < y.outcome.appliedOn ? 1 : -1))[0];
-  const promos = promotions.filter((p) => p.empId === me.id && p.status !== 'Rejected' && p.status !== 'Draft');
-  const promoLive = promos.find((p) => p.status === 'Pending approval' || p.status === 'Approved');
-  const promoDone = promos
-    .filter((p) => p.status === 'Effective')
-    .sort((x, y) => (x.effectiveFrom < y.effectiveFrom ? 1 : -1))[0];
-  if (!live && !done && !promoLive && !promoDone) return null;
-  const block = { backgroundColor: c.primarySoft, borderRadius: 10, padding: 10, gap: 2 };
+  const router = useRouter();
+  const query = useQuery({ queryKey: ['movements', 'mine'], queryFn: getMyMovements });
+  const promos = (query.data?.promotions ?? []).filter((p) => !['CANCELLED', 'REJECTED', 'DRAFT'].includes(up(p.status)));
+  const done = promos
+    .filter((p) => up(p.status) === 'EFFECTIVE')
+    .sort((x, y) => String(y.effective_from ?? '').localeCompare(String(x.effective_from ?? '')))[0];
+  const live = promos.find((p) => up(p.status) !== 'EFFECTIVE');
+  if (!done && !live) return null;
+  const block = { backgroundColor: c.mutedBg, borderRadius: 10, padding: 10, gap: 2 };
   const strong = { color: c.text, fontWeight: '700', fontSize: 13 };
   const body = { color: c.text, fontSize: 12.5 };
-  const waiting = stepForStage(live?.stage ?? 'Applied');
+  const grade = (p) => (p.from_grade || p.to_grade ? ` · grade ${p.from_grade ?? '—'} → ${p.to_grade ?? '—'}` : '');
   return (
-    <Section title="Appraisal & promotion" sample>
+    <Section title="Promotion" action="Open" onAction={() => router.push('/movements')}>
       {done ? (
         <View style={block}>
-          <Text style={strong}>Latest appraisal outcome · applied {done.outcome.appliedOn}</Text>
+          <Text style={strong}>Promotion · effective {fmtDate(done.effective_from)}</Text>
           <Text style={body}>
-            Grade {done.outcome.previousGrade} → {done.outcome.newGrade} · CTC {inr(done.outcome.previousCtc)} →{' '}
-            {inr(done.outcome.newCtc)} (+{done.outcome.hikePct} %) effective {done.outcome.effectiveFrom} ·{' '}
-            {done.outcome.letterType} {done.outcome.letterRef}
+            {done.from_designation ?? '—'} → {done.to_designation ?? '—'}
+            {grade(done)}
+            {done.letter_ref ? ` · ${done.letter_type ?? 'Letter'} ${done.letter_ref}` : ''}
           </Text>
-        </View>
-      ) : null}
-      {promoDone ? (
-        <View style={block}>
-          <Text style={strong}>Promotion · effective {promoDone.effectiveFrom}</Text>
-          <Text style={body}>
-            {promoDone.fromDesignation} → {promoDone.toDesignation} · grade {promoDone.fromGrade} → {promoDone.toGrade} ·
-            CTC {inr(promoDone.fromCtc)} → {inr(promoDone.toCtc)} (+{promoDone.hikePct} %) · {promoDone.letterType}{' '}
-            {promoDone.letterRef} — download on My Movements & Letters
-          </Text>
-        </View>
-      ) : null}
-      {promoLive ? (
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
-          <Text style={[body, { flex: 1 }]}>
-            Promotion to {promoLive.toDesignation} · {promoLive.purpose}
-          </Text>
-          <ToneBadge
-            label={promoLive.status}
-            cls={appraisalTone(promoLive.status === 'Approved' ? 'Approved' : 'HR Review')}
-          />
         </View>
       ) : null}
       {live ? (
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
           <Text style={[body, { flex: 1 }]}>
-            {live.purpose} · {live.quarter}
+            Promotion to {live.to_designation ?? '—'}
+            {live.purpose ? ` · ${live.purpose}` : ''}
           </Text>
-          <ToneBadge label={live.stage} cls={appraisalTone(live.stage)} />
+          <Badge label={live.status} />
         </View>
-      ) : null}
-      {waiting ? (
-        <Muted style={{ fontSize: 11.5 }}>Waiting on {waiting} approval</Muted>
-      ) : done ? (
-        <Muted style={{ fontSize: 11.5 }}>Reflected in your salary structure and payslips</Muted>
       ) : null}
     </Section>
   );
@@ -352,33 +298,10 @@ export function ModulesCard() {
   );
 }
 
-function Meter({ label, percent }) {
-  const c = useColors();
-  return (
-    <View style={{ gap: 4 }}>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
-        <Text numberOfLines={1} style={{ color: c.text, fontSize: 13, flexShrink: 1 }}>
-          {label}
-        </Text>
-        <Text style={{ color: c.text, fontSize: 12, fontWeight: '700' }}>{percent}%</Text>
-      </View>
-      <Progress value={number(percent) / 100} />
-    </View>
-  );
-}
-
-/** Leave balances, this month's attendance, salary composition, daily hours and goal progress. */
-export function DashboardCharts({ balances, summary, calendar, punches, monthTitle }) {
+/** Leave balances, this month's attendance, salary composition (latest payslip) and daily hours. */
+export function DashboardCharts({ balances, summary, calendar, punches, monthTitle, slip }) {
   const router = useRouter();
   const { hasModule } = useAccess();
-  const me = useCurrentEmployee();
-  usePayrollRuns();
-  // The month after the web's attendance register: the period the next payroll run covers.
-  const [y, m] = ATTENDANCE_MONTH.split('-').map(Number);
-  const slipPeriod = m === 12 ? `${y + 1}-01` : `${y}-${pad(m + 1)}`;
-  const slip = computePayslipFor(me.id, slipPeriod);
-  const goals = useGoals().filter((g) => g.ownerId === me.id || g.owner === me.name);
-
   const lines = balanceLines(balances);
   const weeklyOffs = Object.values(calendar?.days ?? {}).filter((s) => s === 'WO').length;
   const month = [
@@ -389,9 +312,9 @@ export function DashboardCharts({ balances, summary, calendar, punches, monthTit
   ].filter((d) => d.value);
   const salary = slip
     ? [
-        ...slip.earnings.map((e) => ({ name: e.label, value: e.amount })),
-        ...slip.deductions.map((d) => ({ name: d.label.replace(/ \(.*\)/, ''), value: d.amount })),
-      ]
+        ...(slip.earnings ?? []).map((e) => ({ name: e.label, value: number(e.amount) })),
+        ...(slip.deductions ?? []).map((d) => ({ name: String(d.label).replace(/ \(.*\)/, ''), value: number(d.amount) })),
+      ].filter((d) => d.value)
     : [];
   const hours = [...punches]
     .filter((p) => p.date)
@@ -438,11 +361,10 @@ export function DashboardCharts({ balances, summary, calendar, punches, monthTit
       {hasModule('payroll') ? (
         <Section
           title="Salary composition"
-          subtitle={slip ? `Projected net ${inr(slip.net)} · ${periodLabel(slipPeriod)}` : '—'}
+          subtitle={slip ? `Net ${money(slip.net_pay)} · ${slip.label ?? slip.month}` : 'From your latest published payslip'}
           action="Open"
-          onAction={() => router.push('/payslips')}
-          sample>
-          <BarList data={salary} format={inr} empty="No salary structure in the sample records for you." />
+          onAction={() => router.push('/payslips')}>
+          <BarList data={salary} format={money} empty="No published payslip yet." />
         </Section>
       ) : null}
 
@@ -456,98 +378,37 @@ export function DashboardCharts({ balances, summary, calendar, punches, monthTit
         </Section>
       ) : null}
 
-      {hasModule('performance') ? (
-        <Section
-          title="Goal progress"
-          subtitle={`${goals.length} goals this cycle`}
-          action="Open"
-          onAction={() => router.push('/my-goals')}
-          sample>
-          {goals.slice(0, 5).map((g) => (
-            <Meter key={g.id} label={g.title} percent={g.progress} />
-          ))}
-          {goals.length === 0 ? <Muted>No goals set.</Muted> : null}
-        </Section>
-      ) : null}
     </>
   );
 }
 
-export function MyTasksCard() {
-  const router = useRouter();
-  const c = useColors();
-  const { open } = useMyTasks();
-  return (
-    <Section title="My tasks" action="View all" onAction={() => router.push('/my-tasks')} sample>
-      {open.slice(0, 4).map((t) => (
-        <View key={t.id} style={{ borderWidth: 1, borderColor: c.border, borderRadius: 10, padding: 10, gap: 6 }}>
-          <Text style={{ color: c.text, fontWeight: '600', fontSize: 13.5 }}>{t.name}</Text>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
-            <ToneBadge label={t.priority} cls={priorityClass(t.priority)} />
-            <ToneBadge label={t.status} cls={statusToneClass(t)} />
-            <Text style={{ color: dueDateClass(t).includes('destructive') ? c.danger : c.muted, fontSize: 12 }}>
-              Due {t.dueDate}
-              {isDelayed(t) ? ' · delayed' : ''}
-            </Text>
-          </View>
-          <Meter label="Progress" percent={t.progress} />
-        </View>
-      ))}
-      {open.length === 0 ? <Muted>No open tasks. Nice work.</Muted> : null}
-    </Section>
-  );
-}
-
-/** Web MyTeamCelebrationsCard. */
-export function CelebrationsCard() {
-  const c = useColors();
-  const orgId = useActiveOrgId();
-  const birthdays = useUpcomingBirthdays(orgId, 7);
-  const anniversaries = useUpcomingAnniversaries(orgId, 7);
-  const rows = [
-    ...birthdays.map((b) => ({ ...b, label: `Birthday · turning ${b.turningAge}` })),
-    ...anniversaries.map((a) => ({ ...a, label: `${a.years}-year anniversary` })),
-  ].sort((a, b) => a.daysAway - b.daysAway);
-  return (
-    <Section title="This Week" sample>
-      {rows.length === 0 ? <Muted>Nothing to celebrate this week.</Muted> : null}
-      {rows.slice(0, 5).map((r) => (
-        <View
-          key={`${r.id}-${r.label}`}
-          style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-          <View style={{ flex: 1 }}>
-            <Text style={{ color: c.text, fontWeight: '600', fontSize: 13.5 }}>{r.name}</Text>
-            <Muted style={{ fontSize: 12 }}>{r.label}</Muted>
-          </View>
-          <Badge label={r.daysAway === 0 ? 'Today' : `${r.daysAway}d`} tone="muted" />
-        </View>
-      ))}
-    </Section>
-  );
-}
-
+/** The newest policies and circulars HR published (GET /documents/policies-circulars). Hidden when there are none. */
 export function NoticesCard() {
   const c = useColors();
   const router = useRouter();
   const { hasModule } = useAccess();
-  const me = useCurrentEmployee();
-  const notices = announcementsForEmployee(useAnnouncements(), me).slice(0, 4);
+  const query = useQuery({ queryKey: ['policies-circulars'], queryFn: () => getPoliciesCirculars() });
+  const notices = (query.data ?? []).slice(0, 4);
+  if (!notices.length) return null;
   return (
     <Section
       title="Notices & circulars"
       action={hasModule('engagement') ? 'View all' : undefined}
-      onAction={() => router.push('/notices')}
-      sample>
-      {notices.map((a) => (
-        <View key={a.id} style={{ borderWidth: 1, borderColor: c.border, borderRadius: 10, padding: 10, gap: 4 }}>
+      onAction={() => router.push('/notices')}>
+      {notices.map((d) => (
+        <View key={d.id} style={{ borderWidth: 1, borderColor: c.border, borderRadius: 10, padding: 10, gap: 4 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <Badge label={a.type} tone="muted" />
-            <Muted style={{ fontSize: 12, flex: 1, textAlign: 'right' }}>{a.from}</Muted>
+            <Badge label={d.category} tone="muted" />
+            <Muted style={{ fontSize: 12, flex: 1, textAlign: 'right' }}>
+              {d.effective_date ? fmtDate(d.effective_date) : ''}
+            </Muted>
           </View>
-          <Text style={{ color: c.text, fontWeight: '600', fontSize: 13.5 }}>{a.subject}</Text>
-          <Text numberOfLines={2} style={{ color: c.muted, fontSize: 12 }}>
-            {a.description}
-          </Text>
+          <Text style={{ color: c.text, fontWeight: '600', fontSize: 13.5 }}>{d.document_name}</Text>
+          {d.description ? (
+            <Text numberOfLines={2} style={{ color: c.muted, fontSize: 12 }}>
+              {d.description}
+            </Text>
+          ) : null}
         </View>
       ))}
     </Section>

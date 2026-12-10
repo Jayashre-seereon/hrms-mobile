@@ -5,7 +5,7 @@ import { useColors } from './theme';
 export function Screen({ children, scroll = true, refreshControl }) {
   const c = useColors();
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: c.screen }} edges={['top']}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: c.background }} edges={['top']}>
       {scroll ? (
         <ScrollView
           contentContainerStyle={styles.screen}
@@ -29,14 +29,12 @@ export function Muted({ children, style }) {
 }
 export function Card({ children, style }) {
   const c = useColors();
-  return <View style={[styles.card, { backgroundColor: c.panel, borderColor: c.border }, style]}>{children}</View>;
+  return <View style={[styles.card, { backgroundColor: c.card, borderColor: c.border }, style]}>{children}</View>;
 }
 /** `size="sm"` is the web's small button; `icon` is an Ionicons name drawn before the text (after it with `iconAfter`). */
 export function Button({ title, onPress, loading, disabled, variant = 'primary', size, icon, iconAfter }) {
   const c = useColors();
-  // Outline buttons get the panel colour over a wallpaper so they stay readable.
-  const clear = c.screen === 'transparent' ? c.panel : 'transparent';
-  const bg = variant === 'primary' ? c.primary : variant === 'danger' ? c.danger : clear;
+  const bg = variant === 'primary' ? c.primary : variant === 'danger' ? c.danger : 'transparent';
   const fg = variant === 'outline' ? c.text : c.primaryText;
   const small = size === 'sm';
   return (

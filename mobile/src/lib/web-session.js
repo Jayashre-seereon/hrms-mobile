@@ -1,6 +1,6 @@
 /**
- * Tells the copied web logic (src/web) who is signed in, as the web does after login. Its sample screens then show
- * each person what the web would show them.
+ * Tells the copied web logic (src/web) who is signed in, as the web does after login. Its menu and access rules then
+ * show each person what the web would show them.
  */
 import { useSession } from '@/store/session';
 import { ROLE_EMP_NAV, signInFromBackend, signOut } from '@/web/features/auth/data/auth-session';

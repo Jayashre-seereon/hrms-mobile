@@ -9,11 +9,9 @@ import { loadEmployeeHolidays } from '@/api/holidays';
 import { getMyBalances } from '@/api/leave';
 import {
   AppraisalOutcomeCard,
-  CelebrationsCard,
   DashboardCharts,
   DashboardKpis,
   ModulesCard,
-  MyTasksCard,
   NoticesCard,
   useDashboardExtras,
 } from '@/features/self/DashboardSections';
@@ -149,7 +147,7 @@ export default function SelfDashboard() {
   ].filter((a) => a.show);
 
   return (
-    <View style={{ flex: 1, backgroundColor: c.screen }}>
+    <View style={{ flex: 1, backgroundColor: c.background }}>
       <ScrollView
         contentContainerStyle={{ paddingBottom: 32 }}
         refreshControl={
@@ -274,8 +272,8 @@ export default function SelfDashboard() {
             calendar={extras.calendar}
             punches={extras.punches}
             monthTitle={extras.monthTitle}
+            slip={extras.slip}
           />
-          <MyTasksCard />
 
           {/* Leave balance */}
           {hasModule('leave') && leaveLines.length ? (
@@ -304,7 +302,6 @@ export default function SelfDashboard() {
             </>
           ) : null}
 
-          <CelebrationsCard />
           <NoticesCard />
 
           {/* Upcoming holidays */}

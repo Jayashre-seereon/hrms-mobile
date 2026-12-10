@@ -1,6 +1,6 @@
-import { ProjectsRoute } from '@/features/projects/routes';
+import { NotAvailable } from '@/ui/NotAvailable';
 
-/** My Projects & Assignments (web /emp/projects). */
-export default function MyProjectsPage() {
-  return <ProjectsRoute />;
+/** Projects & Assignments: the server has no API for it yet, so nothing is shown. */
+export default function ProjectsAndAssignmentsScreen() {
+  return <NotAvailable title="Projects & Assignments" icon="folder-open-outline" />;
 }

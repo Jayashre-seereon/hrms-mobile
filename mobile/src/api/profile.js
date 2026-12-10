@@ -44,7 +44,15 @@ export async function downloadMyIdCard(employeeCode) {
   await saveBytes(res.data, filename, 'application/pdf');
   return filename;
 }
-export const getMyHierarchy = async () => (await api.get('/me/hierarchy')).data;
+/**
+ * Edit Profile loads and saves like the HR edit, on the employee's own id (web employeeApi): GET /employees/{id} (every
+ * field, the employee's own ID numbers in full), GET /employees/{id}/documents (signed links) and PUT
+ * /employees/{id}/form (multipart; for their own id the backend accepts only the fields an employee may change).
+ */
+export const getEmployeeById = async (id) => (await api.get(`/employees/${encodeURIComponent(id)}`)).data;
+export const getEmployeeDocuments = async (id) => (await api.get(`/employees/${encodeURIComponent(id)}/documents`)).data;
+export const putEmployeeForm = async (id, formData) =>
+  (await api.put(`/employees/${encodeURIComponent(id)}/form`, formData, MULTIPART)).data;
 export const getMySecurity = async () => (await api.get('/me/security')).data;
 export const revokeMySession = async (id) => (await api.delete(`/me/sessions/${encodeURIComponent(id)}`)).data;
 export const revokeOtherSessions = async () => (await api.post('/me/sessions/revoke-others')).data;

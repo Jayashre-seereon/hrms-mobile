@@ -11,14 +11,11 @@ import {
   queryMyPromotion,
   uploadQueryAttachments,
 } from '@/api/movements';
-import { EmployeeCases } from '@/features/self/EmployeeCases';
-import { SampleNote } from '@/features/self/parts';
 import { errorMessage } from '@/lib/api';
 import { Button, Card, ErrorText, Field, Loading, Muted, Row } from '@/ui/components';
 import { fmtDate } from '@/ui/format';
 import { Badge, Header, ItemCard, Page } from '@/ui/kit';
 import { useColors } from '@/ui/theme';
-import { useCurrentEmployee } from '@/web/features/auth/data/emp-session';
 const money = (v) => {
   const n = Number(v);
   return v === null || v === undefined || v === '' || !Number.isFinite(n) ? '—' : `₹${n.toLocaleString('en-IN')}`;
@@ -255,7 +252,6 @@ function OtherMovements({ data }) {
 export default function MovementsScreen() {
   const c = useColors();
   const qc = useQueryClient();
-  const me = useCurrentEmployee();
   const query = useQuery({ queryKey: ['movements', 'mine'], queryFn: getMyMovements });
   const promotions = query.data?.promotions ?? [];
   const refresh = () => qc.invalidateQueries({ queryKey: ['movements'] });
@@ -278,12 +274,6 @@ export default function MovementsScreen() {
           <OtherMovements data={query.data ?? {}} />
         </>
       )}
-      <Text style={heading}>My Movements & Letters</Text>
-      <Muted>
-        Your promotion letters, transfers, warnings, and other employee movement records are available below.
-      </Muted>
-      <SampleNote />
-      <EmployeeCases empId={me.id} />
     </Page>
   );
 }
