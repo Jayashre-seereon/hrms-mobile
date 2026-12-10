@@ -1,8 +1,7 @@
-import { useMasterGroups } from '@/features/masters-web/useMasterGroups';
 import { hrefForWeb } from '@/features/nav/web-links';
-import { canScreen, isAdminRole, permissionsOf, roleOf, useAccess } from '@/lib/access';
-import { canOpen, ROLE_NAV, useCurrentUser } from '@/web/features/auth/data/auth-session';
-// Importing this also registers the web's rule that opens admin screens from a person's roles and modules.
+import { hasModule, isAdminRole, permissionsOf, roleOf, useAccess } from '@/lib/access';
+import { canOpen, useCurrentUser } from '@/web/features/auth/data/auth-session';
+// Importing this also registers the web's rule that opens screens from a person's roles and modules.
 import {
   assignedScreens,
   grantedModules,
@@ -11,141 +10,13 @@ import {
 } from '@/web/features/auth/data/module-access';
 
 const item = (icon, label, href, show = true) => ({ icon, label, href, show });
-const visible = (groups) =>
-  groups.map((g) => ({ ...g, items: g.items.filter((i) => i.show !== false) })).filter((g) => g.items.length);
-
-/** Web OrgSidebar (ORG_NAV_GROUPS): same groups, labels and order. `web` is the web address that gates the item. */
-const entry = (web, icon, label, href, superOnly = false) => ({ web, icon, label, href, superOnly });
-const ORG_NAV = [
-  {
-    key: 'overview',
-    label: 'Overview',
-    items: [
-      entry('/org/dashboard', 'grid-outline', 'Dashboard', '/'),
-      entry('/org/masters', 'business-outline', 'Master Data', '/admin/masters'),
-    ],
-  },
-  {
-    key: 'admin',
-    label: 'Administration',
-    items: [entry('/org/roles', 'shield-checkmark-outline', 'Roles & Permissions', '/admin/roles')],
-  },
-  {
-    key: 'org',
-    label: 'Organisation',
-    items: [
-      entry('/org/organisation-setup', 'options-outline', 'Organisation Setup', '/admin/organisation', true),
-      entry('/org/groups', 'git-network-outline', 'Companies & Branches', '/admin/companies', true),
-      entry('/org/configuration', 'toggle-outline', 'Configuration', '/admin/configuration', true),
-      entry('/org/asset-rollup', 'pie-chart-outline', 'Group Asset Rollup', '/admin/asset-rollup', true),
-    ],
-  },
-  {
-    key: 'people',
-    label: 'People',
-    items: [
-      entry('/org/employees', 'people-outline', 'Employees', '/admin/employees'),
-      entry('/org/recruitment', 'funnel-outline', 'Recruitment', '/admin/recruitment'),
-    ],
-  },
-  // The web's "Time & Leave" group, split on request into Attendance & time and Leave (each with its masters).
-  {
-    key: 'time-admin',
-    label: 'Attendance & time',
-    items: [
-      entry('/org/attendance', 'time-outline', 'Attendance & Shifts', '/admin/attendance'),
-      entry('/org/tours', 'map-outline', 'Tours & Travel', '/admin/tours'),
-    ],
-  },
-  {
-    key: 'leave-admin',
-    label: 'Leave',
-    items: [entry('/org/leave', 'airplane-outline', 'Leave & Comp-off', '/leave/approvals')],
-  },
-  {
-    key: 'payroll-admin',
-    label: 'Payroll & Finance',
-    items: [
-      entry('/org/finance', 'cash-outline', 'Payroll, Payslips & Loans', '/admin/payroll-runs'),
-      entry('/org/claims', 'receipt-outline', 'Claims & Insurance', '/admin/claims'),
-    ],
-  },
-  {
-    key: 'projects',
-    label: 'Projects & Tasks',
-    items: [
-      entry('/org/projects', 'folder-open-outline', 'Projects & Assignments', '/admin/projects'),
-      entry('/org/tasks', 'checkbox-outline', 'Tasks', '/admin/tasks'),
-    ],
-  },
-  {
-    key: 'self',
-    label: 'My Workspace',
-    items: [
-      entry('/emp/dashboard', 'person-circle-outline', 'My Self-Service', '/my-dashboard'),
-      entry('/org/team', 'people-circle-outline', 'My Team', '/team'),
-      entry('/emp/attendance', 'finger-print-outline', 'My Attendance', '/attendance'),
-      entry('/emp/leave', 'airplane-outline', 'My Leave', '/leave'),
-      entry('/emp/payslips', 'wallet-outline', 'My Payslips', '/payslips'),
-      entry('/emp/handbook', 'book-outline', 'Employee Handbook', '/handbook'),
-      entry('/helpdesk/tickets', 'ticket-outline', 'My Helpdesk Tickets', '/helpdesk/tickets'),
-    ],
-  },
-];
-
-/** Web OrgSidebar for a Super Admin with no company picked (ORG_MODE_GROUPS). */
-const ORG_MODE = [
-  {
-    key: 'org',
-    label: 'Organisation',
-    items: [
-      item('grid-outline', 'Dashboard', '/'),
-      item('business-outline', 'Companies', '/admin/companies'),
-      item('cube-outline', 'Company Modules', '/admin/companies/modules'),
-      item('bar-chart-outline', 'Reports & Analytics', '/admin/org-reports'),
-      item('settings-outline', 'Organisation Profile', '/admin/organisation'),
-    ],
-  },
-];
-
 /**
- * The web's single Master Data entry is spread over the side menu (sections.js `nav`): a Master Data heading after
- * Overview, the attendance masters under Attendance & time, the leave masters under Leave, payroll & statutory under
- * Payroll & Finance, an Assets heading after Payroll & Finance, and an
- * Exit, cases & grievance heading after Projects & Tasks. Shown only to people who may open Master Data.
+ * A collapsible menu entry with pages inside (web EmpSidebar group: closed until one of its pages is open). `href` is
+ * only its key: it is not a screen, so menus open its `children`.
  */
-const MASTERS_WEB = '/org/masters';
-const MASTER_HEADINGS = [
-  { nav: 'masters', label: 'Master Data', after: 'overview' },
-  { nav: 'assets', label: 'Assets', after: 'payroll-admin' },
-  { nav: 'exit', label: 'Exit, cases & grievance', after: 'projects' },
-];
-const masterItems = (masterGroups, nav) =>
-  masterGroups
-    .filter((g) => g.nav === nav)
-    .flatMap(({ group, items }) =>
-      items.flatMap((i) => i.rows.map((r) => ({ id: `${group}|${r.key}`, icon: r.icon, label: r.label, href: r.href }))),
-    );
-
-const orgGroups = (shown, masterGroups = []) => {
-  const mastersEntry = ORG_NAV.flatMap((g) => g.items).find((i) => i.web === MASTERS_WEB);
-  const masters = mastersEntry && shown(mastersEntry) ? masterGroups : [];
-  return ORG_NAV.flatMap((g) => [
-    {
-      key: g.key,
-      label: g.label,
-      items: [
-        ...g.items.filter((i) => i.web !== MASTERS_WEB && shown(i)).map(({ icon, label, href }) => ({ icon, label, href })),
-        ...masterItems(masters, g.key),
-      ],
-    },
-    ...MASTER_HEADINGS.filter((h) => h.after === g.key).map((h) => ({
-      key: `masters-${h.nav}`,
-      label: h.label,
-      items: masterItems(masters, h.nav),
-    })),
-  ]).filter((g) => g.items.length);
-};
+const folder = (key, icon, label, children) => ({ id: `group:${key}`, href: `group:${key}`, icon, label, children });
+/** True for a menu entry that is a real screen (not a collapsible group). */
+export const isScreenItem = (i) => !i.children?.length;
 
 /** Web DEFAULT_ADMIN_MODULES: every admin portal gets these even when the company has not enabled them. */
 const DEFAULT_ADMIN_MODULES = ['recruitment'];
@@ -177,18 +48,6 @@ function moduleOn(me, webPath) {
   return true;
 }
 
-/** Web orgNavVisible: the role may open it, and "Super Admin only" items need to be listed for the role. */
-const orgNavVisible = (webRole, { web, superOnly }) =>
-  canOpen(webRole, web) &&
-  (!superOnly || webRole === 'SuperAdmin' || (Array.isArray(ROLE_NAV[webRole]) && ROLE_NAV[webRole].includes(web)));
-
-/**
- * Screens of the web employee portal: an admin there sees the employee menu, as in the web.
- * (Profile is left out: it is a bottom tab of the admin app too.)
- */
-const PORTAL =
-  /^\/(my-[a-z-]+|attendance|leave(?!\/approvals)|payslips|handbook|timesheets(?!\/approvals)|holidays|documents|movements(?!\/manage)|resignation|complaints|referrals|ytd|it-statement|it-declaration|proof-of-investment|team-reviews|notices)(\/|$)/;
-
 /** Icon of an assigned module, by Permission Matrix module key (web EmpSidebar ASSIGNED_ICONS). */
 const ASSIGNED_ICONS = {
   overview: 'grid-outline',
@@ -204,11 +63,16 @@ const ASSIGNED_ICONS = {
   configuration: 'business-outline',
 };
 const pageOf = (to) => String(to).split(/[?#]/)[0];
+/** Organisation pages an older backend (no `assigned_modules`) may grant that have a screen in this app. */
+const GRANTED_ORG_PAGES = [
+  { web: '/org/leave', label: 'Leave & Comp-off' },
+  { web: '/org/team', label: 'My Team' },
+];
 
 /**
  * Web "Assigned modules": what a plain employee's roles grant, listed in the employee menu, one entry per module
- * (as in the web EmpSidebar). Employees is one entry (its screens are tabs of the Employees page); a module whose
- * screens live on several pages opens its first page, the other pages follow as indented links.
+ * (as in the web EmpSidebar). Only pages this app has are listed (leave / timesheet approvals and My Team for
+ * managers): the other organisation pages are in the web portal.
  */
 function assignedGroup(me, webRole) {
   const roles = Array.isArray(me?.roles) ? me.roles : [];
@@ -216,11 +80,11 @@ function assignedGroup(me, webRole) {
     roles.length > 0 && roles.every((r) => /^employee[\s-]*self[\s-]*service$/i.test(String(r?.name ?? '').trim()));
   if (String(webRole ?? '').trim().toLowerCase() !== 'employee' || selfServiceOnly) return null;
   const seen = new Set();
-  const link = (to, label, section, icon, id, sub = false) => {
+  const link = (to, label, icon, id) => {
     const href = hrefForWeb(to);
     if (!href || href === '/' || seen.has(`${id}|${href}`)) return [];
     seen.add(`${id}|${href}`);
-    return [{ icon, label, href, section, id: `${id}|${href}`, ...(sub ? { sub: true } : {}) }];
+    return [{ icon, label, href, id: `${id}|${href}` }];
   };
 
   let items;
@@ -236,133 +100,98 @@ function assignedGroup(me, webRole) {
       const label = list[0].moduleLabel ?? list[0].label;
       if (moduleKey === 'employee') {
         const main = list.find((sc) => pageOf(sc.to) === '/org/employees') ?? list[0];
-        return link(main.to, label, main.section, icon, moduleKey);
+        return link(main.to, label, icon, moduleKey);
       }
       if (new Set(list.map((sc) => pageOf(sc.to))).size === 1)
-        return link(list[0].to, label, list[0].section, icon, moduleKey);
+        return link(list[0].to, label, icon, moduleKey);
       return [
-        ...link(list[0].to, label, list[0].section, icon, moduleKey),
-        ...list.slice(1).flatMap((sc) => link(sc.to, sc.label, list[0].section, icon, sc.id ?? sc.label, true)),
+        ...link(list[0].to, label, icon, moduleKey),
+        ...list.slice(1).flatMap((sc) => link(sc.to, sc.label, icon, sc.id ?? sc.label)),
       ];
     });
   } else {
-    // An older backend without `assigned_modules`: the admin menu entries of the modules the roles grant.
+    // An older backend without `assigned_modules`: the organisation pages of the modules the roles grant.
     const granted = grantedModules({ permissions: permissionsOf(me) });
-    items = ORG_NAV.flatMap((g) => g.items)
-      .filter((i) => i.web.startsWith('/org') && !i.superOnly && granted.has(moduleOfRoute(i.web)))
+    items = GRANTED_ORG_PAGES.filter((i) => granted.has(moduleOfRoute(i.web)))
       .filter((i) => canOpen(webRole, i.web) && moduleOn(me, i.web))
-      .flatMap((i) => link(i.web, i.label, undefined, 'apps-outline', i.label));
+      .flatMap((i) => link(i.web, i.label, 'apps-outline', i.label));
   }
-  return items.length ? { key: 'assigned', label: 'Assigned modules', items } : null;
+  return items.length ? { label: 'Assigned modules', items } : null;
 }
 
 /**
- * The menu of the signed-in person, one source for the side menu, search and the dashboard shortcuts. As in the web,
- * admin roles get the OrgSidebar; everyone with the Employee role (admin-portal staff too) gets the EmpSidebar.
- * Pass the current `path` (side menu only) to switch an admin to the employee menu inside the employee portal.
+ * The menu of the signed-in person (web EmpSidebar), one source for the side menu, search and the More page:
+ * My Dashboard, My Profile, then the web's collapsible groups (no section titles, as in the web employee sidebar).
  */
-export function useMenuGroups({ path } = {}) {
-  const { me, isOrgUser, isSuperAdmin, isOrgMode, hasModule } = useAccess();
+export function useMenuItems() {
+  const { me } = useAccess();
   const webRole = useCurrentUser().role;
-  const masterGroups = useMasterGroups();
-  const att = hasModule('attendance');
-  if (isSuperAdmin && isOrgMode) return ORG_MODE;
-  const adminMenu = isOrgUser && webRole !== 'Employee';
-  const portal = adminMenu && Boolean(path) && PORTAL.test(path);
-  if (isSuperAdmin && !portal) return orgGroups(() => true, masterGroups);
-  if (adminMenu && !portal) return orgGroups((i) => orgNavVisible(webRole, i) && moduleOn(me, i.web), masterGroups);
-
   const assigned = assignedGroup(me, webRole);
-  // Web: an own-data link is dropped only when "Assigned modules" opens that very page.
+  // Web: an own-data link is dropped only when "Assigned modules" opens that very page; an emptied group goes too.
   const assignedPages = new Set((assigned?.items ?? []).map((i) => i.href));
-  const notAssigned = (groups) =>
-    groups.map((g) => ({ ...g, items: g.items.filter((i) => !assignedPages.has(i.href)) }));
-  return visible([
-    ...notAssigned(
-      employeeGroups(adminMenu, isOrgUser, att, hasModule, webRole, canScreen(me, 'attendance.daily.attendance-log', 'Edit')),
-    ),
-    ...[assigned].filter(Boolean),
-  ]);
+  const keep = (i) => i.show !== false && !assignedPages.has(i.href);
+  const items = employeeItems(me, webRole)
+    .map((i) => (i.children ? { ...i, children: i.children.filter(keep) } : i))
+    .filter((i) => (i.children ? i.children.length > 0 : keep(i)));
+  // Web: "Assigned modules" is one more collapsible entry under the employee groups.
+  if (assigned) items.push(folder('assigned', 'business-outline', assigned.label, assigned.items));
+  return items;
 }
 
-/** The web EmpSidebar groups (before "Assigned modules"). */
-function employeeGroups(adminMenu, isOrgUser, att, hasModule, webRole, canCorrect) {
+/**
+ * The web EmpSidebar (EMP_NAV_ITEMS), drawn the web way: My Dashboard and My Profile, then each web group as one
+ * collapsible entry ("Time & Attendance", "Payroll & Payslips", …) that stays closed until one of its pages is open,
+ * with exactly the web's pages inside. Each page is shown the web way: `canOpen(role, page) && moduleOn(me, page)`.
+ */
+function employeeItems(me, webRole) {
+  // The web skips the module check for admins; here a module the company switched off stays hidden for them too,
+  // like its screen (lib/access hasModule), because the backend answers 403 "Module not enabled" for it.
+  const moduleShown = (web) => {
+    if (!moduleOn(me, web)) return false;
+    const key = moduleOfRoute(web);
+    return !key || !isAdminRole(roleOf(me)) || hasModule(me, key);
+  };
+  const emp = (web, icon, label, href) => item(icon, label, href, canOpen(webRole, web) && moduleShown(web));
   return [
-    {
-      key: 'overview',
-      label: 'Overview',
-      items: [
-        ...(adminMenu ? [item('swap-horizontal-outline', 'Admin portal', '/')] : []),
-        item('grid-outline', isOrgUser ? 'My Dashboard' : 'Dashboard', isOrgUser ? '/my-dashboard' : '/'),
-        item('person-circle-outline', 'My Profile', '/profile'),
-      ],
-    },
-    {
-      key: 'time',
-      label: 'Time & Attendance',
-      items: [
-        item('finger-print-outline', 'Attendance', '/attendance', att),
-        item('calendar-outline', 'Attendance history', '/attendance/history', att),
-        item('list-outline', 'My punches', '/attendance/punches', att),
-        item('time-outline', 'Regularisation', '/attendance/regularisation', att),
-        // Punch corrections are an Edit grant on the Attendance screen (web attendance-log).
-        item('create-outline', 'Punch corrections', '/attendance/corrections', att && canCorrect),
-        item('swap-horizontal-outline', 'Comp-off', '/attendance/comp-off', att),
-        item('document-text-outline', 'My timesheets', '/timesheets', att),
-        item('airplane-outline', 'Leave', '/leave', hasModule('leave')),
-        item('sunny-outline', 'Holiday calendar', '/holidays', hasModule('attendance', 'leave')),
-        item('book-outline', 'Employee Handbook', '/handbook'),
-      ],
-    },
-    {
-      key: 'pay',
-      label: 'Payroll & Payslips',
-      items: [
-        item('cash-outline', 'Salary & payslips', '/payslips', hasModule('payroll')),
-        item('bar-chart-outline', 'My Reports', '/my-reports', hasModule('payroll')),
-        item('stats-chart-outline', 'YTD Reports', '/ytd', hasModule('payroll')),
-        item('document-text-outline', 'IT Statement', '/it-statement', hasModule('payroll')),
-        item('create-outline', 'IT Declaration', '/it-declaration', hasModule('payroll')),
-        item('shield-checkmark-outline', 'Proof of Investment', '/proof-of-investment', hasModule('payroll')),
-        item('receipt-outline', 'Claims & Insurance', '/my-claims', hasModule('expense')),
-        item('card-outline', 'Loans & Advances', '/my-loans', hasModule('payroll')),
-      ],
-    },
-    {
-      key: 'work',
-      label: 'My Work & Growth',
-      items: [
-        item('flag-outline', 'My Goals', '/my-goals', hasModule('performance')),
-        item('checkbox-outline', 'My Tasks', '/my-tasks'),
-        item('folder-open-outline', 'Projects & Assignments', '/my-projects'),
-        item('cube-outline', 'My Assets', '/my-assets', hasModule('assets')),
-        item('map-outline', 'My Tours', '/my-tours', hasModule('tours')),
-        item('ribbon-outline', 'My Appraisals', '/my-appraisals', hasModule('performance')),
-        item('people-outline', 'Team Reviews', '/team-reviews', webRole !== 'Employee' && hasModule('performance')),
-        item('school-outline', 'My Trainings', '/my-training', hasModule('learning')),
-      ],
-    },
-    {
-      key: 'workplace',
-      label: 'Workplace',
-      items: [
-        item('folder-open-outline', 'My documents', '/documents', hasModule('documents')),
-        item('speedometer-outline', 'Performance indicators', '/performance', hasModule('performance')),
-        // Web: notices need the engagement module; the handbook and my tickets are always offered.
-        item('megaphone-outline', 'Notices & Circulars', '/notices', hasModule('engagement')),
-        item('help-buoy-outline', 'Helpdesk', '/helpdesk', hasModule('helpdesk')),
-        item('ticket-outline', 'My Helpdesk Tickets', '/helpdesk/tickets'),
-        item('chatbubble-ellipses-outline', 'Raise a grievance', '/complaints', hasModule('helpdesk')),
-        item('person-add-outline', 'Refer a candidate', '/referrals', hasModule('recruitment')),
-      ],
-    },
-    {
-      key: 'career',
-      label: 'Career & Exit',
-      items: [
-        item('git-compare-outline', 'My movements & letters', '/movements'),
-        item('exit-outline', 'Resignation & exit', '/resignation', hasModule('exit')),
-      ],
-    },
+    emp('/emp/dashboard', 'grid-outline', 'My Dashboard', '/'),
+    emp('/emp/profile', 'person-circle-outline', 'My Profile', '/profile'),
+    folder('time', 'time-outline', 'Time & Attendance', [
+      emp('/emp/attendance', 'finger-print-outline', 'Attendance', '/attendance'),
+      emp('/emp/timesheets', 'document-text-outline', 'My Timesheets', '/timesheets'),
+      emp('/emp/leave', 'airplane-outline', 'Leave', '/leave'),
+      emp('/emp/holidays', 'sunny-outline', 'Holiday Calendar', '/holidays'),
+      emp('/emp/handbook', 'book-outline', 'Employee Handbook', '/handbook'),
+    ]),
+    folder('pay', 'wallet-outline', 'Payroll & Payslips', [
+      emp('/emp/payslips', 'cash-outline', 'Salary & Payslips', '/payslips'),
+      emp('/emp/reports', 'bar-chart-outline', 'My Reports', '/my-reports'),
+      emp('/emp/ytd', 'stats-chart-outline', 'YTD Reports', '/ytd'),
+      emp('/emp/it-statement', 'document-text-outline', 'IT Statement', '/it-statement'),
+      emp('/emp/it-declaration', 'create-outline', 'IT Declaration', '/it-declaration'),
+      emp('/emp/tax', 'shield-checkmark-outline', 'Proof of Investment', '/proof-of-investment'),
+      emp('/emp/reimbursements', 'receipt-outline', 'Claims & Insurance', '/my-claims'),
+      emp('/emp/loans', 'card-outline', 'Loans & Advances', '/my-loans'),
+    ]),
+    folder('work', 'locate-outline', 'Performance & Growth', [
+      emp('/emp/goals', 'flag-outline', 'My Goals', '/my-goals'),
+      emp('/emp/tasks', 'checkbox-outline', 'My Tasks', '/my-tasks'),
+      emp('/emp/projects', 'folder-open-outline', 'Projects & Assignments', '/my-projects'),
+      emp('/emp/assets', 'cube-outline', 'My Assets', '/my-assets'),
+      emp('/emp/tours', 'map-outline', 'My Tours', '/my-tours'),
+      emp('/emp/appraisals', 'ribbon-outline', 'My Appraisals', '/my-appraisals'),
+      // Web ROLE_EMP_NAV: only the admin / CXO / HR / HOD / Manager roles list /emp/reviews.
+      emp('/emp/reviews', 'people-outline', 'Team Reviews', '/team-reviews'),
+      emp('/emp/training', 'school-outline', 'My Trainings', '/my-training'),
+    ]),
+    folder('workplace', 'megaphone-outline', 'Workplace', [
+      emp('/emp/notices', 'megaphone-outline', 'Notices & Circulars', '/notices'),
+      emp('/helpdesk', 'help-buoy-outline', 'Helpdesk', '/helpdesk'),
+      emp('/emp/complaints', 'chatbubble-ellipses-outline', 'Raise a Grievance', '/complaints'),
+      emp('/emp/referrals', 'person-add-outline', 'Refer a Candidate', '/referrals'),
+    ]),
+    folder('career', 'exit-outline', 'Career & Exit', [
+      emp('/emp/movements', 'git-compare-outline', 'My Movements & Letters', '/movements'),
+      emp('/emp/resignation', 'exit-outline', 'Resignation & Exit', '/resignation'),
+    ]),
   ];
 }

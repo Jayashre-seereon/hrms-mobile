@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { Alert, Text, View } from 'react-native';
-import { deleteDraft, getMyTimesheetSummary, getMyTimesheetYtd, submitDraft } from '@/api/timesheets';
+import { getMyTimesheetSummary, getMyTimesheetYtd, submitDraft } from '@/api/timesheets';
 import { CONTRACTED_HOURS } from '@/features/self/TimesheetRow';
 import { errorMessage } from '@/lib/api';
 import { Button, Card, ErrorText, Loading, Muted } from '@/ui/components';
@@ -111,11 +111,6 @@ export default function TimesheetsScreen() {
     },
     onError: (err) => Alert.alert('Timesheets', errorMessage(err)),
   });
-  const remove = useMutation({
-    mutationFn: (id) => deleteDraft(id),
-    onSuccess: refresh,
-    onError: (err) => Alert.alert('Timesheets', errorMessage(err)),
-  });
   const kpis = query.data?.kpis ?? {};
   const groups = query.data?.grouped_history ?? [];
   return (
@@ -168,11 +163,12 @@ export default function TimesheetsScreen() {
                       e.description,
                       e.remarks ? `Remarks: ${e.remarks}` : null,
                     ]}>
-                    {e.status === 'Draft' || e.status === 'Rejected' ? (
+                    {/* Web MyTimesheetsView: a Rejected entry is corrected and resubmitted (PUT …/me/entries/{id}). */}
+                    {e.status === 'Rejected' ? (
                       <View style={{ flexDirection: 'row', gap: 8, marginTop: 6 }}>
                         <View style={{ flex: 1 }}>
                           <Button
-                            title={e.status === 'Rejected' ? 'Correct & resubmit' : 'Edit'}
+                            title="Correct & resubmit"
                             variant="outline"
                             onPress={() =>
                               router.push({
@@ -182,30 +178,16 @@ export default function TimesheetsScreen() {
                             }
                           />
                         </View>
-                        {e.status === 'Draft' ? (
-                          <>
-                            <View style={{ flex: 1 }}>
-                              <Button
-                                title="Submit"
-                                loading={submit.isPending && submit.variables === e.id}
-                                onPress={() => submit.mutate(e.id)}
-                              />
-                            </View>
-                            <View style={{ flex: 1 }}>
-                              <Button
-                                title="Delete"
-                                variant="danger"
-                                loading={remove.isPending && remove.variables === e.id}
-                                onPress={() =>
-                                  Alert.alert('Delete draft', 'Delete this draft entry?', [
-                                    { text: 'Cancel', style: 'cancel' },
-                                    { text: 'Delete', style: 'destructive', onPress: () => remove.mutate(e.id) },
-                                  ])
-                                }
-                              />
-                            </View>
-                          </>
-                        ) : null}
+                      </View>
+                    ) : null}
+                    {/* Web MyTimesheetsView: a Draft offers only "Submit" (POST …/me/entries/{id}/submit). */}
+                    {e.status === 'Draft' ? (
+                      <View style={{ marginTop: 6 }}>
+                        <Button
+                          title="Submit"
+                          loading={submit.isPending && submit.variables === e.id}
+                          onPress={() => submit.mutate(e.id)}
+                        />
                       </View>
                     ) : null}
                   </ItemCard>

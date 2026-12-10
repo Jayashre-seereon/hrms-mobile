@@ -1,17 +1,18 @@
 /**
- * The files under src/web are copied from the web app (`npm run sync:web`). The web keeps its sample data in the
- * browser's localStorage; phones have none, so this gives them the same interface, kept in a file on the device.
+ * The files under src/web are copied from the web app (`npm run sync:web`). The web keeps its session and settings
+ * in the browser's localStorage; phones have none, so this gives them the same interface, kept in a file on the device.
+ * (The file was renamed from sample-data.json when the sample screens were removed, so old sample records are dropped.)
  */
 import { File, Paths } from 'expo-file-system';
 import { Platform } from 'react-native';
 
 function deviceStorage() {
-  const file = new File(Paths.document, 'sample-data.json');
+  const file = new File(Paths.document, 'web-state.json');
   let data = {};
   try {
     if (file.exists) data = JSON.parse(file.textSync()) ?? {};
   } catch {
-    // unreadable file: start again from the sample data
+    // unreadable file: start again empty
   }
   let timer = null;
   const saveSoon = () => {
@@ -22,7 +23,7 @@ function deviceStorage() {
         if (!file.exists) file.create();
         file.writeSync(JSON.stringify(data));
       } catch (e) {
-        console.warn('Sample data could not be saved on this device.', e);
+        console.warn('Settings could not be saved on this device.', e);
       }
     }, 250);
   };

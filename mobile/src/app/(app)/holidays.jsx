@@ -11,8 +11,8 @@ export default function HolidaysScreen() {
   // The backend scopes calendars to the employee's company / branch from the token (same as web).
   const query = useQuery({ queryKey: ['holidays', 'employee'], queryFn: () => loadEmployeeHolidays() });
   const today = toISODate(new Date());
-  const year = String(new Date().getFullYear());
-  const rows = (query.data ?? []).filter((h) => (show === 'upcoming' ? h.date >= today : h.date.startsWith(year)));
+  // Web MyHolidaysView "All holidays": every holiday the server returns, across calendars and years (oldest first).
+  const rows = (query.data ?? []).filter((h) => show !== 'upcoming' || h.date >= today);
   const view = { ...query, data: rows };
   return (
     <>
@@ -22,9 +22,7 @@ export default function HolidaysScreen() {
         empty={
           !query.data?.length
             ? 'No holiday calendar has been published for your branch yet.'
-            : show === 'upcoming'
-              ? 'No upcoming holidays.'
-              : `No holidays for ${year}.`
+            : 'No upcoming holidays.'
         }
         header={
           <View style={{ gap: 8, marginBottom: 4 }}>
@@ -39,7 +37,7 @@ export default function HolidaysScreen() {
               onChange={(v) => setShow(v)}
               options={[
                 { label: 'Upcoming', value: 'upcoming' },
-                { label: `All holidays ${year}`, value: 'all' },
+                { label: 'All holidays', value: 'all' },
               ]}
             />
           </View>

@@ -3,9 +3,12 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { employeeIdOf, getMyPayslipMonths, money } from '@/api/payslips';
+import { useWebAccess } from '@/features/finance/access';
+import { NoAccess } from '@/features/finance/parts';
 import { useSession } from '@/store/session';
 import { Muted } from '@/ui/components';
 import { Header, ItemCard, QueryList, Select } from '@/ui/kit';
+import { useCurrentUser } from '@/web/features/auth/data/auth-session';
 
 const monthName = (m) =>
   new Date(`${m}-01T00:00:00`).toLocaleDateString([], { month: 'long', year: 'numeric' });
@@ -17,13 +20,20 @@ function previousMonth() {
 }
 export default function PayslipsScreen() {
   const router = useRouter();
+  const user = useCurrentUser();
   const employeeId = employeeIdOf(useSession((s) => s.me));
+  // Web EmployeeShell: /emp/payslips needs the payroll module and a role that may open the page.
+  const access = useWebAccess('/emp/payslips', 'payroll');
   const months = useQuery({
     queryKey: ['payslips', 'months', employeeId],
     queryFn: () => getMyPayslipMonths(employeeId),
-    enabled: Boolean(employeeId),
+    // A blocked page makes no API call (web EmployeeShell).
+    enabled: Boolean(employeeId) && access.ok,
     // The web reloads every 30 seconds, so a newly published slip appears by itself.
     refetchInterval: 30000,
+    // Web MyPayslipsView also reloads on window focus, even when the list is fresh: here, the app coming back to the
+    // foreground (lib/queryClient.js links focus to AppState).
+    refetchOnWindowFocus: 'always',
   });
   const [selected, setSelected] = useState(previousMonth);
   // Only a pull shows the spinner, not the silent 30-second reload.
@@ -36,6 +46,7 @@ export default function PayslipsScreen() {
   const values = [...new Set([selected, ...all.map((m) => m.month)].filter(Boolean))].sort().reverse();
   const options = [{ value: '', label: 'All months' }, ...values.map((m) => ({ value: m, label: monthName(m) }))];
   const visible = selected ? all.filter((m) => m.month === selected) : all;
+  if (!access.ok) return <NoAccess title="My payslips" reason={access.reason} role={user.role} />;
   return (
     <>
       <Header title="My payslips" />

@@ -427,6 +427,19 @@ export function registerEmployee(e, meta) {
   dirSubs.forEach((f) => f());
 }
 
+/** Drop a runtime employee again (the record was deleted on the server). Seeded roster rows are never touched. */
+export function unregisterEmployee(empId) {
+  const i = extra.findIndex((x) => x.id === empId);
+  if (i === -1) return;
+  extra.splice(i, 1);
+  extraCtc.delete(empId);
+  extraStructure.delete(empId);
+  extraJob.delete(empId);
+  CACHE.delete(empId);
+  dirVersion++;
+  dirSubs.forEach((f) => f());
+}
+
 /** Appraisal / promotion outcome: new CTC and grade → salary structure recomputed for payroll, payslips and the profile. */
 export function updateCompensation(empId, patch) {
   if (patch.ctc) extraCtc.set(empId, patch.ctc);

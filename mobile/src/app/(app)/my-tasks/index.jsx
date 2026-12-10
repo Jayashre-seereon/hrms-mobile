@@ -1,6 +1,6 @@
-import { TaskBoardRoute } from '@/features/projects/routes';
+import { NotAvailable } from '@/ui/NotAvailable';
 
-/** My Tasks (web /emp/tasks). */
-export default function MyTasksPage() {
-  return <TaskBoardRoute portal="emp" />;
+/** My Tasks: the server has no API for it yet, so nothing is shown. */
+export default function MyTasksScreen() {
+  return <NotAvailable title="My Tasks" icon="checkbox-outline" />;
 }

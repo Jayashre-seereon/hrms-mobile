@@ -10,8 +10,10 @@ import {
   loadEmployeeLeaveTypes,
   loadReasonCategories,
   loadTeamMembers,
+  previewLeaveClubbing,
   validateApplication,
 } from '@/api/leave';
+import { ClubbingPreview } from '@/features/self/LeaveParts';
 import { errorMessage } from '@/lib/api';
 import { displayName, useSession } from '@/store/session';
 import { Button, Card, ErrorText, Field, Muted } from '@/ui/components';
@@ -54,12 +56,53 @@ export default function ApplyLeaveScreen() {
     }, 300);
     return () => clearTimeout(timer);
   }, [leaveType, from, to, dayPart]);
+  // CL / EL clubbing preview (GET /leave-requests/clubbing/preview), as in the web: which leave types the dates are
+  // deducted from. `clubError` is the server's reason (422) when the leave cannot be applied at all.
+  const [clubPreview, setClubPreview] = useState(null);
+  const [clubError, setClubError] = useState('');
+  useEffect(() => {
+    if (!leaveType || !from || !to || to < from) {
+      setClubPreview(null);
+      setClubError('');
+      return;
+    }
+    let active = true;
+    const timer = setTimeout(async () => {
+      try {
+        const preview = await previewLeaveClubbing({ leaveType, from, to, dayPart });
+        if (!active) return;
+        setClubPreview(preview);
+        setClubError('');
+      } catch (err) {
+        if (!active) return;
+        const d = err?.response?.data?.detail;
+        setClubPreview(null);
+        // Only a validation answer (422) is a reason to show; anything else just hides the preview.
+        setClubError(
+          err?.response?.status === 422 ? (Array.isArray(d) && d[0]?.msg) || (typeof d === 'string' ? d : '') : '',
+        );
+      }
+    }, 300);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [leaveType, from, to, dayPart]);
+  // The clubbing preview is the authority on balance: a short balance is not an error when the extra days are clubbed
+  // (Earned Leave / Loss of Pay), and it carries the exact working-day count.
+  const isBalanceError = (e) => /insufficient/i.test(String(e));
+  const checkErrors = (check?.errors ?? []).map(String);
+  const errors = clubPreview
+    ? checkErrors.filter((e) => !isBalanceError(e))
+    : clubError
+      ? [clubError, ...checkErrors.filter((e) => !isBalanceError(e) && e !== clubError)]
+      : checkErrors;
   const calendarDays =
     from && to && to >= from
       ? Math.round((new Date(`${to}T00:00:00`).getTime() - new Date(`${from}T00:00:00`).getTime()) / 86400000) + 1
       : 0;
   const approxDays = dayPart !== 'Full day' && calendarDays === 1 ? 0.5 : calendarDays;
-  const days = typeof check?.days === 'number' ? check.days : approxDays;
+  const days = clubPreview?.days || (typeof check?.days === 'number' ? check.days : approxDays);
   const selectedType = (types.data ?? []).find((t) => t.name === leaveType);
   const attachAfter = Number(selectedType?.attachmentAfterDays) || 0;
   const needsDoc = attachAfter > 0 && days > attachAfter && files.length === 0;
@@ -98,7 +141,16 @@ export default function ApplyLeaveScreen() {
       ),
     onSuccess: (res) => {
       qc.invalidateQueries({ queryKey: ['leave'] });
-      Alert.alert('Leave', `Leave request ${res?.id || ''} submitted successfully.`.replace('  ', ' '));
+      if (res?.clubbing) {
+        // Clubbed: one request per leave type was created.
+        const ids = res.clubbing.parts
+          .map((p) => p.requestId)
+          .filter(Boolean)
+          .join(', ');
+        Alert.alert('Leave', `Leave submitted and clubbed as ${res.clubbing.summary}${ids ? ` (${ids})` : ''}.`);
+      } else {
+        Alert.alert('Leave', `Leave request ${res?.id || ''} submitted successfully.`.replace('  ', ' '));
+      }
       router.back();
     },
     onError: (err) => setError(errorMessage(err, 'Could not submit leave request.')),
@@ -183,8 +235,9 @@ export default function ApplyLeaveScreen() {
               {dayPart !== 'Full day' ? ' · half day' : ''}
             </Muted>
           ) : null}
-          {check?.errors?.map((e, i) => (
-            <ErrorText key={`e${i}`}>{String(e)}</ErrorText>
+          <ClubbingPreview preview={clubPreview} />
+          {errors.map((e, i) => (
+            <ErrorText key={`e${i}`}>{e}</ErrorText>
           ))}
           {check?.warnings?.map((w, i) => (
             <Text key={`w${i}`} style={{ color: c.warning, fontSize: 14 }}>

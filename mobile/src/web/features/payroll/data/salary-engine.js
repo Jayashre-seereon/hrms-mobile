@@ -284,8 +284,12 @@ export const salaryStructureStore = createPersistentStore(
   DEFAULT_STRUCTURES,
 );
 export const useSalaryStructures = () => salaryStructureStore.use();
-export const structureFor = (grade, list = salaryStructureStore.get()) =>
-  list.find((s) => s.grade === grade && s.active) ?? list[0];
+// The saved list can be empty (a company that has no structures yet, or a browser that saved an empty list):
+// fall back to the built-in default so screens that only need an estimate do not crash.
+export const structureFor = (grade, list = salaryStructureStore.get()) => {
+  const rows = Array.isArray(list) ? list : [];
+  return rows.find((s) => s.grade === grade && s.active) ?? rows[0] ?? DEFAULT_STRUCTURES[0];
+};
 export const saveStructure = (s) =>
   salaryStructureStore.set((l) =>
     l.some((x) => x.grade === s.grade) ? l.map((x) => (x.grade === s.grade ? s : x)) : [...l, s],

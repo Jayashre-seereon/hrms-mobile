@@ -36,7 +36,8 @@ function weekDays(iso) {
 
 /**
  * Fill timesheet (web: the "Fill Timesheet" dialog → POST /timesheets/me/entries with status "Submitted" or "Draft"),
- * or correct a Draft / Rejected entry (PUT /timesheets/me/entries/{id}) when opened with ?entry=<json>.
+ * or correct & resubmit a Rejected entry (PUT /timesheets/me/entries/{id}) when opened with ?entry=<json>. As on the
+ * web, a Draft is not opened here (the list offers a Draft only "Submit").
  */
 export default function NewTimesheetScreen() {
   const c = useColors();

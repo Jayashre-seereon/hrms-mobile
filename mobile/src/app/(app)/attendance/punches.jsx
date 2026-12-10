@@ -98,7 +98,10 @@ export default function MyPunchesScreen() {
   const punchedIn = Boolean(t?.is_punched_in);
   const locked = Boolean(t?.locked);
   const deviceList = devices.data ?? [];
-  const deviceId = device || deviceList.find((d) => d.status !== 'INACTIVE')?.id || '';
+  // Web MarkAttendanceCard disables INACTIVE devices in the picker: they are listed apart and cannot be chosen.
+  const activeDevices = deviceList.filter((d) => d.status !== 'INACTIVE');
+  const inactiveDevices = deviceList.filter((d) => d.status === 'INACTIVE');
+  const deviceId = activeDevices.some((d) => d.id === device) ? device : activeDevices[0]?.id || '';
   const dev = deviceList.find((d) => d.id === deviceId);
 
   const doPunchIn = useMutation({
@@ -185,16 +188,23 @@ export default function MyPunchesScreen() {
                   ) : devices.error ? (
                     <ErrorText>{errorMessage(devices.error, 'Could not load biometric devices.')}</ErrorText>
                   ) : (
-                    <Select
-                      label="Device / location"
-                      value={deviceId}
-                      placeholder="Choose a device"
-                      options={deviceList.map((d) => ({
-                        value: d.id,
-                        label: `${d.name}${d.location ? ` · ${d.location}` : ''}${d.status === 'INACTIVE' ? ' (inactive)' : ''}`,
-                      }))}
-                      onChange={setDevice}
-                    />
+                    <>
+                      <Select
+                        label="Device / location"
+                        value={deviceId}
+                        placeholder={activeDevices.length ? 'Choose a device' : 'No devices available'}
+                        options={activeDevices.map((d) => ({
+                          value: d.id,
+                          label: `${d.name}${d.location ? ` · ${d.location}` : ''}`,
+                        }))}
+                        onChange={setDevice}
+                      />
+                      {inactiveDevices.length ? (
+                        <Muted style={{ fontSize: 12 }}>
+                          Inactive (cannot be used): {inactiveDevices.map((d) => d.name).join(', ')}
+                        </Muted>
+                      ) : null}
+                    </>
                   )
                 ) : null}
               </>
