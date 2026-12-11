@@ -3,7 +3,6 @@ import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { Text, View } from 'react-native';
 import { getMySummary } from '@/api/attendance';
-import { Card, Muted } from '@/ui/components';
 import { useColors } from '@/ui/theme';
 import { LinkText } from './parts';
 
@@ -19,7 +18,38 @@ function elapsedSince(active) {
   return `${Math.floor(mins / 60)}h ${String(mins % 60).padStart(2, '0')}m`;
 }
 
-/** `today` = GET /attendance/today. */
+/** Tinted, bordered notice strip (web: locked / warning / missed-punch banners). `tone`: 'danger' | 'warning'. */
+export function Notice({ tone = 'warning', text, children }) {
+  const c = useColors();
+  const danger = tone === 'danger';
+  return (
+    <View
+      style={{
+        alignSelf: 'stretch',
+        borderWidth: 1,
+        borderColor: danger ? c.danger : c.warning,
+        backgroundColor: danger ? c.dangerSoft : c.warningSoft,
+        borderRadius: 10,
+        padding: 10,
+        gap: 4,
+      }}>
+      {text ? <Text style={{ color: danger ? c.danger : c.text, fontSize: 12.5 }}>{text}</Text> : null}
+      {children}
+    </View>
+  );
+}
+
+function InfoItem({ label, value }) {
+  const c = useColors();
+  return (
+    <View style={{ gap: 1 }}>
+      <Text style={{ color: c.muted, fontSize: 11 }}>{label}</Text>
+      <Text style={{ color: c.text, fontSize: 13.5, fontWeight: '600' }}>{value}</Text>
+    </View>
+  );
+}
+
+/** `today` = GET /attendance/today. Shift strip (with punch-in time and time worked) and the notices under it. */
 export function ShiftNotes({ today }) {
   const c = useColors();
   const router = useRouter();
@@ -29,35 +59,40 @@ export function ShiftNotes({ today }) {
   const night = today.is_punched_in && active?.date && today.date && active.date !== today.date;
   const missed = today.missed_punch_outs?.length ?? 0;
   return (
-    <View style={{ gap: 4, alignSelf: 'stretch' }}>
-      <Muted style={{ fontSize: 12.5 }}>
-        Shift: {shift ? `${shift.name} · ${hhmm(shift.start)}–${hhmm(shift.end)}` : 'Not assigned'}
-        {elapsed ? ` · ${elapsed} since punch-in` : ''}
-      </Muted>
-      {night ? (
-        <Text style={{ color: c.warning, fontSize: 12.5 }}>
-          Open punch from {active.date} (night shift) — punch out to close it.
-        </Text>
-      ) : null}
-      {today.locked ? (
-        <Text style={{ color: c.danger, fontSize: 12.5 }}>Attendance for this month is locked.</Text>
-      ) : null}
+    <View style={{ gap: 8, alignSelf: 'stretch' }}>
+      <View
+        style={{
+          flexDirection: 'row',
+          flexWrap: 'wrap',
+          columnGap: 20,
+          rowGap: 8,
+          backgroundColor: c.mutedBg,
+          borderRadius: 10,
+          paddingVertical: 10,
+          paddingHorizontal: 12,
+        }}>
+        <InfoItem
+          label="Shift"
+          value={shift ? `${shift.name} · ${hhmm(shift.start)}–${hhmm(shift.end)}` : 'Not assigned'}
+        />
+        {today.is_punched_in ? <InfoItem label="Punched in" value={hhmm(active?.in_time) || '—'} /> : null}
+        {elapsed ? <InfoItem label="Time since punch-in" value={elapsed} /> : null}
+      </View>
+      {today.locked ? <Notice tone="danger" text="Attendance for this month is locked." /> : null}
+      {night ? <Notice text={`Open punch from ${active.date} (night shift) — punch out to close it.`} /> : null}
       {missed ? (
-        <>
-          <Text style={{ color: c.warning, fontSize: 12.5 }}>
-            You forgot to punch out. These days are not counted until regularised.
-          </Text>
+        <Notice text="You forgot to punch out. These days are not counted until regularised.">
           <LinkText
             label={`Request regularisation (${missed})`}
             onPress={() => router.push('/attendance/regularisation')}
           />
-        </>
+        </Notice>
       ) : null}
     </View>
   );
 }
 
-/** Days marked, hours worked, overtime, short hours and missed punches of one month. */
+/** Days marked, hours worked, overtime, short hours and missed punches of one month, as tiles. */
 export function PunchTotals({ month, year }) {
   const c = useColors();
   const q = useQuery({
@@ -75,13 +110,27 @@ export function PunchTotals({ month, year }) {
     ['Missed punches', String(s.missed_punches ?? 0)],
   ];
   return (
-    <Card style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 12 }}>
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
       {items.map(([label, value]) => (
-        <View key={label} style={{ width: '33%', gap: 2 }}>
-          <Muted style={{ fontSize: 11 }}>{label}</Muted>
-          <Text style={{ color: c.text, fontSize: 17, fontWeight: '700' }}>{value}</Text>
+        <View
+          key={label}
+          style={{
+            flexBasis: '30%',
+            flexGrow: 1,
+            borderWidth: 1,
+            borderColor: c.border,
+            backgroundColor: c.card,
+            borderRadius: 12,
+            paddingVertical: 10,
+            paddingHorizontal: 12,
+            gap: 2,
+          }}>
+          <Text style={{ color: c.muted, fontSize: 11 }} numberOfLines={1}>
+            {label}
+          </Text>
+          <Text style={{ color: c.text, fontSize: 18, fontWeight: '700' }}>{value}</Text>
         </View>
       ))}
-    </Card>
+    </View>
   );
 }

@@ -63,23 +63,53 @@ function Kpi({ label, value, sub }) {
   );
 }
 
-/**
- * My attendance history (web: MyAttendanceView — KPIs, day/week/month calendar, monthly history): month picker,
- * KPIs, calendar and the last 6 months. Used by the Attendance tab (first section) and the History screen.
- * GET /attendance/my-summary, /attendance/my-calendar, /attendance/register (view=month), /attendance/my-monthly-history.
- */
-export function AttendanceHistoryBody() {
-  const c = useColors();
-  const [period, setPeriod] = useState(MONTHS[0].value);
-  const [view, setView] = useState('month');
-  const [week, setWeek] = useState('1');
-  const [day, setDay] = useState('01');
-  const [year, month] = period.split('-').map(Number);
 
+/** KPI card of one month (web My Attendance: Present, Avg. work hours, Overtime, Short hours). GET /attendance/my-summary. */
+export function AttendanceKpis({ month, year }) {
   const summary = useQuery({
     queryKey: ['attendance', 'summary', year, month],
     queryFn: () => getMySummary(month, year),
   });
+  const s = summary.data;
+  return (
+    <Card>
+      {summary.isLoading ? (
+        <Loading />
+      ) : summary.error ? (
+        <ErrorText>{errorMessage(summary.error, 'Could not load your summary.')}</ErrorText>
+      ) : (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 14, columnGap: 12 }}>
+          <Kpi
+            label="Present (period)"
+            value={String(s?.present_days ?? 0)}
+            sub={`${s?.absent_days ?? 0} absent · ${s?.leave_days ?? 0} leave`}
+          />
+          <Kpi label="Avg. work hours" value={`${s?.avg_work_hours ?? 0} h`} sub={`${s?.half_days ?? 0} half days`} />
+          <Kpi label="Overtime" value={`${s?.overtime_hours ?? 0} h`} />
+          <Kpi label="Short hours" value={`${s?.short_hours ?? 0} h`} sub={`${s?.late_marks ?? 0} late marks`} />
+        </View>
+      )}
+    </Card>
+  );
+}
+
+/**
+ * Day / week / month calendar of one month (`period` = "YYYY-MM"), with punch times in day and week view and the
+ * register totals under the month view. GET /attendance/my-calendar and /attendance/register (view=month).
+ */
+export function AttendanceCalendar({ period }) {
+  const c = useColors();
+  const [view, setView] = useState('month');
+  const [week, setWeek] = useState('1');
+  const [day, setDay] = useState('01');
+  // A new month starts again at day 01 (the web resets the day picker with the month).
+  const [dayPeriod, setDayPeriod] = useState(period);
+  if (dayPeriod !== period) {
+    setDayPeriod(period);
+    setDay('01');
+  }
+  const [year, month] = period.split('-').map(Number);
+
   const calendar = useQuery({
     queryKey: ['attendance', 'calendar', year, month],
     queryFn: () => getMyCalendar(month, year),
@@ -88,7 +118,6 @@ export function AttendanceHistoryBody() {
     queryKey: ['attendance', 'register', year, month],
     queryFn: () => getMyRegister({ view: 'month', month, year }),
   });
-  const history = useQuery({ queryKey: ['attendance', 'monthly-history', 6], queryFn: () => getMyMonthlyHistory(6) });
 
   const allDays = useMemo(
     () => Object.entries(calendar.data?.days ?? {}).sort(([a], [b]) => a.localeCompare(b)),
@@ -105,7 +134,6 @@ export function AttendanceHistoryBody() {
     () => new Map((register.data?.days ?? []).map((d) => [d.date, d])),
     [register.data],
   );
-  const s = summary.data;
   const tone = {
     ...STATUS_TONE[c.isDark ? 'dark' : 'light'],
     L: [c.warning, c.warningSoft, c.warning],
@@ -114,35 +142,6 @@ export function AttendanceHistoryBody() {
 
   return (
     <>
-      <Select
-        label="Month"
-        value={period}
-        options={MONTHS}
-        onChange={(p) => {
-          setPeriod(p);
-          setDay('01');
-        }}
-      />
-
-      <Card>
-        {summary.isLoading ? (
-          <Loading />
-        ) : summary.error ? (
-          <ErrorText>{errorMessage(summary.error, 'Could not load your summary.')}</ErrorText>
-        ) : (
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 14, columnGap: 12 }}>
-            <Kpi
-              label="Present (period)"
-              value={String(s?.present_days ?? 0)}
-              sub={`${s?.absent_days ?? 0} absent · ${s?.leave_days ?? 0} leave`}
-            />
-            <Kpi label="Avg. work hours" value={`${s?.avg_work_hours ?? 0} h`} sub={`${s?.half_days ?? 0} half days`} />
-            <Kpi label="Overtime" value={`${s?.overtime_hours ?? 0} h`} />
-            <Kpi label="Short hours" value={`${s?.short_hours ?? 0} h`} sub={`${s?.late_marks ?? 0} late marks`} />
-          </View>
-        )}
-      </Card>
-
       <Segments value={view} options={VIEWS} onChange={setView} />
       {view === 'week' ? (
         <Select
@@ -224,6 +223,26 @@ export function AttendanceHistoryBody() {
             .join(' · ')}
         </Muted>
       ) : null}
+    </>
+  );
+}
+
+/**
+ * My attendance history (web: MyAttendanceView — KPIs, day/week/month calendar, monthly history): month picker,
+ * KPIs, calendar and the last 6 months. Used by the Attendance tab (first section) and the History screen.
+ * GET /attendance/my-summary, /attendance/my-calendar, /attendance/register (view=month), /attendance/my-monthly-history.
+ */
+export function AttendanceHistoryBody() {
+  const c = useColors();
+  const [period, setPeriod] = useState(MONTHS[0].value);
+  const [year, month] = period.split('-').map(Number);
+  const history = useQuery({ queryKey: ['attendance', 'monthly-history', 6], queryFn: () => getMyMonthlyHistory(6) });
+
+  return (
+    <>
+      <Select label="Month" value={period} options={MONTHS} onChange={setPeriod} />
+      <AttendanceKpis month={month} year={year} />
+      <AttendanceCalendar period={period} />
 
       <Text style={{ fontSize: 16, fontWeight: '600', color: c.text }}>Monthly attendance history</Text>
       {history.isLoading ? (
