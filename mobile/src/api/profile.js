@@ -22,10 +22,19 @@ function bytesToText(buf) {
  * GET /me/id-card — the signed-in employee's own ID card (PDF, front + back) in the company's logo and colour, as on
  * the web My Profile. Saved as a browser download on web, the share sheet on a phone. Returns the file name.
  */
-export async function downloadMyIdCard(employeeCode) {
+export const downloadMyIdCard = (employeeCode) =>
+  downloadMyPdf('/me/id-card', `ID_Card_${employeeCode || 'employee'}.pdf`);
+/**
+ * GET /me/visiting-card — the signed-in employee's own visiting card (PDF, front + back): name, designation, phone,
+ * e-mail, the company's website and logo, as on the web My Profile. Saved like the ID card. Returns the file name.
+ */
+export const downloadMyVisitingCard = (employeeCode) =>
+  downloadMyPdf('/me/visiting-card', `Visiting_Card_${employeeCode || 'employee'}.pdf`);
+/** A PDF of the signed-in employee's own, saved under the server's file name (else `fallbackName`). */
+async function downloadMyPdf(path, fallbackName) {
   let res;
   try {
-    res = await api.get('/me/id-card', { responseType: 'arraybuffer', headers: { Accept: 'application/pdf' } });
+    res = await api.get(path, { responseType: 'arraybuffer', headers: { Accept: 'application/pdf' } });
   } catch (error) {
     // The error body is an ArrayBuffer too — read the backend's `detail` out of it.
     const body = error?.response?.data;
@@ -40,7 +49,7 @@ export async function downloadMyIdCard(employeeCode) {
   }
   const disposition = res.headers?.['content-disposition'] || '';
   const m = disposition.match(/filename\*=UTF-8''([^;]+)|filename="?([^";]+)"?/i);
-  const filename = decodeURIComponent(m?.[1] || m?.[2] || `ID_Card_${employeeCode || 'employee'}.pdf`);
+  const filename = decodeURIComponent(m?.[1] || m?.[2] || fallbackName);
   await saveBytes(res.data, filename, 'application/pdf');
   return filename;
 }

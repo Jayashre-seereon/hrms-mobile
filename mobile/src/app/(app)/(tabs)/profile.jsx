@@ -13,7 +13,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import { downloadMyIdCard, parseApiError, uploadMyPhoto } from '@/api/profile';
+import { downloadMyIdCard, downloadMyVisitingCard, parseApiError, uploadMyPhoto } from '@/api/profile';
 import { EditProfileModal } from '@/features/profile/EditProfileModal';
 import { MyRecord, RECORD_TABS } from '@/features/profile/MyRecord';
 import { join, TabStrip } from '@/features/profile/parts';
@@ -113,6 +113,12 @@ export default function ProfileScreen() {
     onSuccess: () => Alert.alert('ID card', 'ID card downloaded'),
     onError: (err) => Alert.alert('ID card', errorMessage(err, 'Could not download your ID card.')),
   });
+  // Own visiting card (PDF, front + back); only the employee sees it (web MyProfileView "Download visiting card").
+  const visitingCard = useMutation({
+    mutationFn: () => downloadMyVisitingCard(p.employee_code),
+    onSuccess: () => Alert.alert('Visiting card', 'Visiting card downloaded'),
+    onError: (err) => Alert.alert('Visiting card', errorMessage(err, 'Could not download your visiting card.')),
+  });
   // The signed photo URL expires (~15 min): refetch /me once for a fresh one.
   const onPhotoError = () => {
     if (retried.current) return;
@@ -156,9 +162,16 @@ export default function ProfileScreen() {
             </View>
           </View>
           {linked ? (
-            <View style={{ flexDirection: 'row', gap: 8 }}>
+            // Two per row on a phone, all four in one row on a tablet (Action minWidth).
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
               <Action icon="create-outline" label="Edit profile" onPress={() => setEditing(EDIT_TAB[tab] ?? 'personal')} />
               <Action icon="card-outline" label="ID card" busy={idCard.isPending} onPress={() => idCard.mutate()} />
+              <Action
+                icon="id-card-outline" // a person on a card, like the web's Contact icon
+                label="Visiting card"
+                busy={visitingCard.isPending}
+                onPress={() => visitingCard.mutate()}
+              />
               <Action
                 icon="camera-outline"
                 label="Change photo"
@@ -182,6 +195,7 @@ export default function ProfileScreen() {
 const styles = StyleSheet.create({
   action: {
     flex: 1,
+    minWidth: 130,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 2,

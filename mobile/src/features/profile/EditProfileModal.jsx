@@ -27,7 +27,13 @@ import { Button, Field, Loading, Muted } from '@/ui/components';
 import { DateField, Select } from '@/ui/kit';
 import { isNoEmployeeProfile } from '@/ui/NoEmployeeProfile';
 import { useColors } from '@/ui/theme';
-import { cleanInput, formatAmount, inputProblem } from '@/web/features/employees/data/onboardingInputRules';
+import {
+  cleanInput,
+  FIRST_JOB_DATE,
+  formatAmount,
+  inputProblem,
+  lastJobDate,
+} from '@/web/features/employees/data/onboardingInputRules';
 import {
   acceptOf,
   EDIT_DOCS,
@@ -35,6 +41,7 @@ import {
   editChanges,
   editProblems,
   editValues,
+  educationRows,
   existingDoc,
   fieldMessage,
   fileProblem,
@@ -55,7 +62,9 @@ import {
 
 const KEYBOARD = { email: 'email-address', phone: 'phone-pad', url: 'url', year: 'number-pad', amount: 'decimal-pad' };
 const MIME = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp' };
-const PLACEHOLDER = { date: 'YYYY-MM-DD', month: 'YYYY-MM' };
+const PLACEHOLDER = { date: 'YYYY-MM-DD' };
+/** "YYYY-MM-DD" → a local Date, for the picker's limits. */
+const asDate = (iso) => new Date(`${iso}T00:00:00`);
 /** The web modal's icons (lucide) → Ionicons. */
 const ICONS = {
   user: 'person-outline',
@@ -463,15 +472,28 @@ function EditForm({ employeeId, record, startTab, wide, dirtyRef, onCancel, onCl
           <View style={rows}>
             {PREV_FIELDS.map((x) => (
               // From and To share a row; on a tablet everything but the reason does.
-              <View key={x.key} style={{ width: x.kind === 'month' || (wide && x.key !== 'reason') ? '48%' : '100%' }}>
-                <Field
-                  label={x.label + (x.required ? ' *' : '')}
-                  value={b[x.key]}
-                  onChangeText={(v) => setBlock(b.uid, i, x.key, v)}
-                  error={errors[`prev${i + 1}_${x.key}`]}
-                  placeholder={PLACEHOLDER[x.kind]}
-                  keyboardType={KEYBOARD[x.kind] ?? (x.kind === 'month' ? 'numbers-and-punctuation' : 'default')}
-                />
+              <View key={x.key} style={{ width: x.kind === 'date' || (wide && x.key !== 'reason') ? '48%' : '100%' }}>
+                {x.kind === 'date' ? (
+                  // Full days from 1950 up to yesterday, as in the HR form; an older month-only value shows as a day.
+                  <DateField
+                    label={x.label + (x.required ? ' *' : '')}
+                    value={b[x.key]}
+                    onChange={(v) => setBlock(b.uid, i, x.key, v)}
+                    error={errors[`prev${i + 1}_${x.key}`]}
+                    minimumDate={asDate(FIRST_JOB_DATE)}
+                    maximumDate={asDate(lastJobDate())}
+                    clearable={!x.required}
+                  />
+                ) : (
+                  <Field
+                    label={x.label + (x.required ? ' *' : '')}
+                    value={b[x.key]}
+                    onChangeText={(v) => setBlock(b.uid, i, x.key, v)}
+                    error={errors[`prev${i + 1}_${x.key}`]}
+                    placeholder={PLACEHOLDER[x.kind]}
+                    keyboardType={KEYBOARD[x.kind] ?? 'default'}
+                  />
+                )}
               </View>
             ))}
           </View>
@@ -493,6 +515,32 @@ function EditForm({ employeeId, record, startTab, wide, dirtyRef, onCancel, onCl
     </Block>
   );
 
+  // Education is kept by HR (several rows, as on the HR form); shown here locked, like Job & Role.
+  const educationView = () => {
+    const rows = educationRows(record);
+    return (
+      <Block key="education">
+        <SectionTitle
+          icon="education"
+          title="Education"
+          desc="Kept by HR. If something is wrong, raise a Helpdesk ticket."
+        />
+        {!rows.length ? <Muted>No education on record.</Muted> : null}
+        {rows.map((items, i) => (
+          <View
+            key={i}
+            style={{ gap: 10, borderWidth: 1, borderColor: c.border, borderRadius: 12, padding: 12, backgroundColor: c.background }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Text style={{ color: c.text, fontSize: 14, fontWeight: '700' }}>{`Education #${i + 1}`}</Text>
+              <Ionicons name="lock-closed-outline" size={13} color={c.muted} />
+            </View>
+            <Fields items={items} />
+          </View>
+        ))}
+      </Block>
+    );
+  };
+
   const current = EDIT_TABS.find((t) => t.id === tab);
   const blocks = [
     current.readOnly ? (
@@ -506,6 +554,7 @@ function EditForm({ employeeId, record, startTab, wide, dirtyRef, onCancel, onCl
       </Block>
     ) : null,
     current.previous ? previousView() : null,
+    current.education ? educationView() : null,
     ...(current.sections ?? []).map(sectionView),
     current.id === 'legal'
       ? docsView('docs', current.docs, 'Document Uploads', 'PDF, JPG or PNG up to 5 MB; photo and signature up to 2 MB')
