@@ -57,10 +57,12 @@ export const MASTER_DATA_TAB_BY_SCREEN = {
   "timesheet-formats": "timesheet",
   "holiday-calendars": "holidays",
   "leave-master-policy": "leavemaster",
+  "leave-flow": "leaveflow",
   "pay-grades-bands": "paygrade",
   "salary-configuration": "salaryconfig",
   "statutory-configuration": "statutory",
   "state-policies": "states",
+  "payroll-flow": "payrollflow",
   "asset-master": "assetmaster",
   "termination-types": "termination",
   "warning-types": "warning",
@@ -141,12 +143,14 @@ export const RBAC_MODULES = [
       ] },
       { key: "leave", name: "Leave", screens: [
         { key: "leave-master-policy", name: "Leave Master & Leave Policy", actions: ["Create", "View", "Edit", "Delete", "Bulk Upload"] },
+        { key: "leave-flow", name: "Leave Approval Flow — Steps by Role", actions: ["View", "Edit"] },
       ] },
       { key: "payroll-statutory", name: "Payroll & Statutory", screens: [
         { key: "pay-grades-bands", name: "Pay Grades & Bands", actions: ["Create", "View", "Edit", "Delete", "Export", "Bulk Upload"] },
         { key: "salary-configuration", name: "Salary Configuration & Payroll", actions: ["Create","View", "Edit"] },
         { key: "statutory-configuration", name: "Statutory Configuration — PF, ESI", actions: ["Create", "View", "Edit"] },
         { key: "state-policies", name: "State Policies — PT, LWF, Minimum Wages", actions: ["View", "Edit"] },
+        { key: "payroll-flow", name: "Payroll Flow — Steps by Role", actions: ["View", "Edit"] },
       ] },
       { key: "assets", name: "Assets", screens: [
         { key: "asset-master", name: "Asset Master", actions: ["Create", "View", "Edit", "Delete","Print"] },
@@ -235,7 +239,7 @@ export const RBAC_MODULES = [
       key: "finance",
       name: "Payroll, Payslips & Loans",
       screens: [
-        { key: "payroll-run", name: "Payroll", actions: ["Create", "View", "Edit", "Approve", "Reject", "Process", "Salary Processed", "Mark as Paid", "Publish", "Export", "Bulk Upload"] },
+        { key: "payroll-run", name: "Payroll", actions: ["Create", "View", "Edit", "Approve", "Reject", "Reopen", "Process", "Salary Processed", "Mark as Paid", "Publish", "Export", "Bulk Upload"] },
         { key: "payslips", name: "Payslips", actions: ["View", "Edit", "Export"] },
         { key: "loan-requests", name: "Employee Loans", actions: ["Create", "View", "Edit", "Approve", "Reject", "Process", "Export"] },
         { key: "wage-statutory-policy", name: "Wage & Statutory Policy", actions: ["View", "Edit"] },
