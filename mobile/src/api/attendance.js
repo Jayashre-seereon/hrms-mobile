@@ -14,6 +14,20 @@ export const getMyPunches = async ({ month, year, page = 1, limit = 50 } = {}) =
 };
 /** List helper: the backend answers either a plain array or { items: [...] }. */
 export const itemsOf = (res) => (Array.isArray(res) ? res : (res?.items ?? res?.employees ?? res?.data ?? []));
+/** `{ detail: [{ loc, msg }] }` → `{ fields: { name: msg }, general, status }` (web RegularisationPieces apiError). */
+export function apiError(err, fallback = 'Something went wrong') {
+  const detail = err?.response?.data?.detail;
+  const fields = {};
+  let general = '';
+  if (Array.isArray(detail)) {
+    detail.forEach((d, i) => {
+      const key = Array.isArray(d?.loc) ? d.loc[d.loc.length - 1] : '';
+      if (key && key !== 'body' && typeof key === 'string') fields[key] = d.msg;
+      if (i === 0) general = d?.msg ?? '';
+    });
+  } else if (typeof detail === 'string') general = detail;
+  return { fields, general: general || err?.message || fallback, status: err?.response?.status };
+}
 // ── Missed punch-out regularisation (employee side + approver queue) ──
 export const createRegularisation = async (body) => (await api.post(`${BASE}/regularisation-requests`, body)).data;
 export const getMyRegularisations = async (params = {}) =>

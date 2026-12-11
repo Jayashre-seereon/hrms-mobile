@@ -313,6 +313,8 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   backdrop: { flex: 1, backgroundColor: '#0006' },
+  calNav: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  calCell: { height: 46, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   sheet: { padding: 16, paddingBottom: 32, borderTopLeftRadius: 16, borderTopRightRadius: 16 },
   option: {
     paddingVertical: 14,

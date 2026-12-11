@@ -5,7 +5,7 @@ import { useColors } from '@/ui/theme';
 export default function Panel({ children, style }) {
   const c = useColors();
   return (
-    <View style={[styles.panel, { backgroundColor: c.panel, borderColor: c.border, shadowColor: c.primaryDark }, style]}>
+    <View style={[styles.panel, { backgroundColor: c.card, borderColor: c.border, shadowColor: c.primaryDark }, style]}>
       {children}
     </View>
   );

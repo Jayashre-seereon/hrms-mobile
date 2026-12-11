@@ -12,7 +12,7 @@ import { Button } from './components';
  * `compact`: small buttons without a row of their own, for a toolbar (ui/ListToolbar).
  */
 export function ExportBar({ getData, formats = ['csv', 'pdf'], disabled, compact }) {
-  const company = useSession((s) => companyBranding(s.me).name ?? s.scopeCompanyName);
+  const company = useSession((s) => companyBranding(s.me).name);
   const [busy, setBusy] = useState('');
   const run = async (format) => {
     setBusy(format);

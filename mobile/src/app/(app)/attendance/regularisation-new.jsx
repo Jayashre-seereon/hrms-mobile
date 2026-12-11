@@ -2,8 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Switch, Text, View } from 'react-native';
-import { createRegularisation, getTodayStatus } from '@/api/attendance';
-import { errorMessage } from '@/lib/api';
+import { apiError, createRegularisation, getTodayStatus } from '@/api/attendance';
 import { Button, Card, ErrorText, Field, Muted } from '@/ui/components';
 import { fmtDate, fmtTime } from '@/ui/format';
 import { DateField, Header, Page, Select } from '@/ui/kit';
@@ -39,11 +38,20 @@ export default function NewRegularisationScreen() {
       router.back();
     },
   });
-  const valid = (punchId || date) && outTime && reason.trim();
+  // Web RegularisationDialog: server field errors are shown under their own field, the rest as one message.
+  const failure = save.error ? apiError(save.error, 'Could not send the request.') : null;
+  const fieldErrors = failure?.fields ?? {};
+  const inline = Boolean(fieldErrors.requested_out_time || fieldErrors.reason);
+  // Web MissedPunchBanner: no requests while the month is locked.
+  const locked = Boolean(today.data?.locked);
+  const valid = (punchId || date) && outTime && reason.trim() && !locked;
   return (
     <Page>
       <Header title="Request regularisation" />
       <Card style={{ gap: 16 }}>
+        {locked ? (
+          <Text style={{ color: c.danger, fontSize: 13 }}>Attendance for this month is locked.</Text>
+        ) : null}
         {missed.length ? (
           <Select
             label="Missed punch-out"
@@ -66,7 +74,13 @@ export default function NewRegularisationScreen() {
             {fmtDate(selected?.date ?? params.date)} · punched in at {fmtTime(selected?.in_time ?? params.in_time)}
           </Muted>
         )}
-        <DateField label="Actual punch-out time" mode="time" value={outTime} onChange={setOutTime} />
+        <DateField
+          label="Actual punch-out time"
+          mode="time"
+          value={outTime}
+          onChange={setOutTime}
+          error={fieldErrors.requested_out_time}
+        />
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
           <View style={{ flex: 1 }}>
             <Text style={{ color: c.text, fontWeight: '600' }}>Next day</Text>
@@ -80,8 +94,9 @@ export default function NewRegularisationScreen() {
           onChangeText={setReason}
           placeholder="Why was the punch-out missed?"
           multiline
+          error={fieldErrors.reason}
         />
-        {save.error ? <ErrorText>{errorMessage(save.error, 'Could not send the request.')}</ErrorText> : null}
+        {failure && !inline ? <ErrorText>{failure.general}</ErrorText> : null}
         <Button title="Send request" onPress={() => save.mutate()} loading={save.isPending} disabled={!valid} />
       </Card>
     </Page>

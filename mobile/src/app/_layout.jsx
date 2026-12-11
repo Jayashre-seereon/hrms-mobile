@@ -6,8 +6,6 @@ import { useEffect } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import '@/lib/webAlert';
 import '@/lib/web-session';
-import { isMasterAdmin } from '@/lib/access';
-import { usePrefs } from '@/lib/prefs';
 import { queryClient } from '@/lib/queryClient';
 import { useSession } from '@/store/session';
 import { AppDialog } from '@/ui/AppDialog';
@@ -20,19 +18,13 @@ const navTheme = (base, c) => ({
 });
 export default function RootLayout() {
   const scheme = useScheme();
-  const userId = useSession((s) => s.me?.id ?? s.me?.user?.id);
   const c = useColors();
   const status = useSession((s) => s.status);
   const mustChangePassword = useSession((s) => s.mustChangePassword);
-  const master = useSession((s) => isMasterAdmin(s.me));
   const bootstrap = useSession((s) => s.bootstrap);
   useEffect(() => {
     bootstrap();
   }, [bootstrap]);
-  // Each person's light / dark, avatar and wallpaper choices.
-  useEffect(() => {
-    usePrefs.getState().load(userId);
-  }, [userId]);
   useEffect(() => {
     if (status !== 'loading') SplashScreen.hideAsync();
   }, [status]);
@@ -50,10 +42,7 @@ export default function RootLayout() {
             <Stack.Protected guard={signedIn && mustChangePassword}>
               <Stack.Screen name="change-password" />
             </Stack.Protected>
-            <Stack.Protected guard={signedIn && !mustChangePassword && master}>
-              <Stack.Screen name="master-admin" />
-            </Stack.Protected>
-            <Stack.Protected guard={signedIn && !mustChangePassword && !master}>
+            <Stack.Protected guard={signedIn && !mustChangePassword}>
               <Stack.Screen name="(app)" />
             </Stack.Protected>
           </Stack>

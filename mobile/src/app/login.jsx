@@ -6,6 +6,9 @@ import { BrandLogo } from '@/ui/BrandLogo';
 import { Button, Card, ErrorText, Field, Muted, Screen } from '@/ui/components';
 export default function LoginScreen() {
   const signIn = useSession((s) => s.signIn);
+  // Why the last session was closed (e.g. an admin-only account), until the next try.
+  const notice = useSession((s) => s.notice);
+  const clearNotice = useSession((s) => s.clearNotice);
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -18,6 +21,7 @@ export default function LoginScreen() {
     }
     setBusy(true);
     setError('');
+    clearNotice();
     try {
       await signIn(id, password);
       // The root layout switches to the app (or the change-password screen) automatically.
@@ -41,7 +45,7 @@ export default function LoginScreen() {
       <Screen>
         <View style={{ marginTop: 48, marginBottom: 8, gap: 6 }}>
           <BrandLogo fixed />
-          <Muted>Sign in with your work account</Muted>
+          <Muted>Employee self-service · sign in with your work account</Muted>
         </View>
         <Card style={{ gap: 16 }}>
           <Field
@@ -64,7 +68,7 @@ export default function LoginScreen() {
             onSubmitEditing={submit}
             returnKeyType="go"
           />
-          <ErrorText>{error}</ErrorText>
+          <ErrorText>{error || notice}</ErrorText>
           <Button title="Sign in" onPress={submit} loading={busy} />
         </Card>
       </Screen>

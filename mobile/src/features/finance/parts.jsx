@@ -1,7 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { CompanyScopeNotice } from '@/lib/CompanyScopeNotice';
 import { Card, Field, Muted, Row } from '@/ui/components';
 import { DateField, Header, Page } from '@/ui/kit';
 import { useColors } from '@/ui/theme';
@@ -176,14 +175,9 @@ export function NoAccess({ title, reason, role }) {
   return (
     <Page>
       <Header title={title} />
-      {reason === 'company' ? (
-        // A Super Admin who has not picked a company yet.
-        <CompanyScopeNotice />
-      ) : (
-        <Panel title={why[0]}>
-          <Muted>{why[1]}</Muted>
-        </Panel>
-      )}
+      <Panel title={why[0]}>
+        <Muted>{why[1]}</Muted>
+      </Panel>
     </Page>
   );
 }

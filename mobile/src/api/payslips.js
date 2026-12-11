@@ -13,6 +13,11 @@ export async function getMyPayslipMonths(employeeId) {
     throw e;
   }
 }
+/** GET /me/payslips?month=YYYY-MM — one published payslip: earnings, deductions, gross and net. */
+export async function getMyPayslip(month, employeeId) {
+  const { data } = await api.get('/me/payslips', { params: { month, ...(employeeId ? { employee_id: employeeId } : {}) } });
+  return data;
+}
 /** Downloads GET /me/payslips/download?month=YYYY-MM as a PDF and opens the share sheet. */
 export async function downloadAndShareMyPayslip(month, employeeId) {
   // A cheap authenticated call first, so an expired access token is refreshed by the api interceptor.

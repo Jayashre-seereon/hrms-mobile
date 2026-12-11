@@ -1,13 +1,5 @@
-import AdminDashboard from '@/features/dashboard/AdminDashboard';
-import OrgDashboard from '@/features/dashboard/OrgDashboard';
 import SelfDashboard from '@/features/dashboard/SelfDashboard';
-import { useAccess } from '@/lib/access';
-/**
- * Home, as in the web: employees land on their own dashboard; admins and admin-portal users on the company
- * dashboard; a Super Admin without a company on the organisation dashboard.
- */
+/** Home, as in the web employee portal: the employee's own dashboard. */
 export default function HomeScreen() {
-  const { isOrgUser, isOrgMode } = useAccess();
-  if (!isOrgUser) return <SelfDashboard />;
-  return isOrgMode ? <OrgDashboard /> : <AdminDashboard home />;
+  return <SelfDashboard />;
 }

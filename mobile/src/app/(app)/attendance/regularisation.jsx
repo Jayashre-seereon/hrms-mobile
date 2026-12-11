@@ -12,45 +12,92 @@ import {
 import { errorMessage } from '@/lib/api';
 import { Button, Card, ErrorText, Muted } from '@/ui/components';
 import { fmtDate, fmtTime } from '@/ui/format';
-import { Badge, Fab, Header, ItemCard, QueryList, Segments, Select } from '@/ui/kit';
+import { Badge, DateField, Fab, Header, ItemCard, QueryList, Segments, Select } from '@/ui/kit';
 import { useColors } from '@/ui/theme';
+import { useCurrentUser } from '@/web/features/auth/data/auth-session';
 const QUEUE_STATUSES = ['pending', 'approved', 'rejected', 'withdrawn', 'all'];
+// Web MyAttendanceView: these roles always get the approver queue (HR may also set the approved out time).
+const HR_ROLES = ['HR', 'CHRO', 'Admin', 'SuperAdmin', 'BranchAdmin'];
 function statusLabel(r) {
   return r.status === 'PENDING' && r.stage ? `Pending · ${r.stage === 'HR' ? 'HR' : 'Manager'}` : r.status;
 }
-/** "Missed punch-outs" banner from GET /attendance/today → missed_punch_outs. */
+/** Small text action of a banner row (web: the outline "Withdraw" / "Request again" buttons). */
+function RowLink({ label, onPress, disabled, danger }) {
+  const c = useColors();
+  return (
+    <Pressable onPress={onPress} disabled={disabled} hitSlop={8} accessibilityRole="button">
+      <Text style={{ color: danger ? c.danger : c.primary, fontWeight: '600', opacity: disabled ? 0.4 : 1 }}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+/**
+ * "Missed punch-outs" banner from GET /attendance/today → missed_punch_outs (web RegularisationPieces
+ * MissedPunchBanner): pending → Withdraw; rejected → "Rejected" + Request again; requesting is off in a locked month.
+ */
 function MissedBanner() {
   const c = useColors();
   const router = useRouter();
+  const qc = useQueryClient();
   const today = useQuery({ queryKey: ['attendance', 'today'], queryFn: getTodayStatus });
+  const withdraw = useMutation({
+    mutationFn: (id) => withdrawRegularisation(id),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['attendance'] });
+      Alert.alert('Regularisation', 'Request withdrawn');
+    },
+    onError: (err) => Alert.alert('Withdraw', errorMessage(err)),
+  });
   const missed = today.data?.missed_punch_outs ?? [];
-  const open = missed.filter((m) => !m.regularisation || m.regularisation.status !== 'PENDING');
+  const locked = Boolean(today.data?.locked);
   if (!missed.length) return null;
   return (
     <Card style={{ borderColor: c.warning, gap: 8 }}>
       <Text style={{ color: c.text, fontWeight: '600' }}>You forgot to punch out</Text>
       <Muted>These days are not counted until regularised.</Muted>
-      {missed.map((m) => (
-        <View key={String(m.punch_id)} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <Text style={{ color: c.text, flex: 1 }}>
-            {fmtDate(m.date)} · in {fmtTime(m.in_time)}
-          </Text>
-          {m.regularisation?.status === 'PENDING' ? (
-            <Badge label="Pending" />
-          ) : (
-            <Pressable
-              onPress={() =>
-                router.push({
-                  pathname: '/attendance/regularisation-new',
-                  params: { punch_id: String(m.punch_id), date: m.date, in_time: m.in_time ?? '' },
-                })
-              }>
-              <Text style={{ color: c.primary, fontWeight: '600' }}>Request</Text>
-            </Pressable>
-          )}
-        </View>
-      ))}
-      {open.length === 0 ? <Muted>All missed days have a pending request.</Muted> : null}
+      {locked ? (
+        <Text style={{ color: c.danger, fontSize: 12.5 }}>Attendance for this month is locked.</Text>
+      ) : null}
+      {missed.map((m) => {
+        const reg = m.regularisation;
+        return (
+          <View key={String(m.punch_id)} style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+            <Text style={{ color: c.text, flexGrow: 1 }}>
+              {fmtDate(m.date)} · in {fmtTime(m.in_time)}
+            </Text>
+            {reg?.status === 'PENDING' ? (
+              <>
+                <Badge label="Pending" tone="warning" />
+                <RowLink
+                  label="Withdraw"
+                  danger
+                  disabled={withdraw.isPending && withdraw.variables === reg.id}
+                  onPress={() =>
+                    Alert.alert('Withdraw request', 'Withdraw this regularisation request?', [
+                      { text: 'Cancel', style: 'cancel' },
+                      { text: 'Withdraw', style: 'destructive', onPress: () => withdraw.mutate(reg.id) },
+                    ])
+                  }
+                />
+              </>
+            ) : null}
+            {reg?.status === 'REJECTED' ? <Badge label="Rejected" tone="danger" /> : null}
+            {!reg || reg.status === 'REJECTED' ? (
+              <RowLink
+                label={reg ? 'Request again' : 'Request regularisation'}
+                disabled={locked}
+                onPress={() =>
+                  router.push({
+                    pathname: '/attendance/regularisation-new',
+                    params: { punch_id: String(m.punch_id), date: m.date, in_time: m.in_time ?? '' },
+                  })
+                }
+              />
+            ) : null}
+          </View>
+        );
+      })}
     </Card>
   );
 }
@@ -102,24 +149,45 @@ function MyRequests() {
     />
   );
 }
-/** Approver queue — reporting managers and HR. Hidden server-side for others (empty / 403). */
-function Approvals() {
+/**
+ * Who sees the approver queue (web RegularisationApprovals): HR / admin roles always; anyone else (a reporting
+ * manager) only once their queue has had a request (GET …/regularisation-requests?status=all&limit=1).
+ */
+function useApproverAccess() {
+  const role = useCurrentUser().role;
+  const isHr = HR_ROLES.includes(role);
+  const probe = useQuery({
+    queryKey: ['attendance', 'regularisations', 'queue', 'probe'],
+    queryFn: () => getRegularisationQueue({ status: 'all', limit: 1 }),
+    enabled: !isHr,
+  });
+  return { isHr, visible: isHr || (probe.data?.length ?? 0) > 0 };
+}
+/** Approver queue — reporting managers and HR. */
+function Approvals({ isHr }) {
   const c = useColors();
   const qc = useQueryClient();
   const [status, setStatus] = useState('pending');
   const [rejecting, setRejecting] = useState(null);
   const [reason, setReason] = useState('');
+  // Web: HR deciding at the HR stage may correct the out time ({ [requestId]: 'HH:MM' }).
+  const [outTimes, setOutTimes] = useState({});
   const query = useQuery({
     queryKey: ['attendance', 'regularisations', 'queue', status],
     queryFn: () => getRegularisationQueue({ status }),
   });
   const decide = useMutation({
-    mutationFn: ({ id, action, reason }) =>
-      decideRegularisation(id, { action, ...(reason?.trim() ? { reason: reason.trim() } : {}) }),
+    mutationFn: ({ id, action, reason, outTime }) =>
+      decideRegularisation(id, {
+        action,
+        ...(reason?.trim() ? { reason: reason.trim() } : {}),
+        ...(action === 'approve' && outTime ? { approved_out_time: outTime } : {}),
+      }),
     onSuccess: (res, v) => {
       qc.invalidateQueries({ queryKey: ['attendance'] });
       setRejecting(null);
       setReason('');
+      setOutTimes(({ [v.id]: _done, ...rest }) => rest);
       Alert.alert('Regularisation', res?.message || (v.action === 'approve' ? 'Approved' : 'Rejected'));
     },
     onError: (err) => Alert.alert('Regularisation', errorMessage(err)),
@@ -146,18 +214,34 @@ function Approvals() {
               r.reason,
             ]}>
             {r.can_decide ? (
-              <View style={{ flexDirection: 'row', gap: 8, marginTop: 6 }}>
-                <View style={{ flex: 1 }}>
-                  <Button
-                    title="Approve"
-                    loading={
-                      decide.isPending && decide.variables?.id === r.id && decide.variables?.action === 'approve'
-                    }
-                    onPress={() => decide.mutate({ id: r.id, action: 'approve' })}
+              <View style={{ gap: 8, marginTop: 6 }}>
+                {isHr && r.stage === 'HR' ? (
+                  <DateField
+                    label="Approved out time (optional)"
+                    mode="time"
+                    value={outTimes[r.id] ?? ''}
+                    onChange={(v) => setOutTimes((m) => ({ ...m, [r.id]: v }))}
                   />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Button title="Reject" variant="danger" onPress={() => setRejecting(r)} />
+                ) : null}
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  <View style={{ flex: 1 }}>
+                    <Button
+                      title="Approve"
+                      loading={
+                        decide.isPending && decide.variables?.id === r.id && decide.variables?.action === 'approve'
+                      }
+                      onPress={() =>
+                        decide.mutate({
+                          id: r.id,
+                          action: 'approve',
+                          outTime: isHr && r.stage === 'HR' ? outTimes[r.id] : undefined,
+                        })
+                      }
+                    />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Button title="Reject" variant="danger" onPress={() => setRejecting(r)} />
+                  </View>
                 </View>
               </View>
             ) : null}
@@ -201,21 +285,26 @@ function Approvals() {
 }
 export default function RegularisationScreen() {
   const router = useRouter();
-  const [tab, setTab] = useState('mine');
+  const [chosen, setTab] = useState('mine');
+  const { isHr, visible } = useApproverAccess();
+  // Web: the approvals card is not shown at all to someone who is not an approver.
+  const tab = visible ? chosen : 'mine';
   return (
     <View style={{ flex: 1 }}>
       <Header title="Regularisation" />
-      <View style={{ paddingHorizontal: 16, paddingTop: 12 }}>
-        <Segments
-          value={tab}
-          onChange={setTab}
-          options={[
-            { label: 'My requests', value: 'mine' },
-            { label: 'Approvals', value: 'queue' },
-          ]}
-        />
-      </View>
-      {tab === 'mine' ? <MyRequests /> : <Approvals />}
+      {visible ? (
+        <View style={{ paddingHorizontal: 16, paddingTop: 12 }}>
+          <Segments
+            value={tab}
+            onChange={setTab}
+            options={[
+              { label: 'My requests', value: 'mine' },
+              { label: 'Approvals', value: 'queue' },
+            ]}
+          />
+        </View>
+      ) : null}
+      {tab === 'mine' ? <MyRequests /> : <Approvals isHr={isHr} />}
       {tab === 'mine' ? <Fab onPress={() => router.push('/attendance/regularisation-new')} /> : null}
     </View>
   );

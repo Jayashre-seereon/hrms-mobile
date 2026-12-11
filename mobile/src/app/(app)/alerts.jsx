@@ -1,47 +1,51 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
-import { useEffect, useRef } from 'react';
-import { Button, Muted } from '@/ui/components';
-import { Badge, Header, ItemCard, Page } from '@/ui/kit';
-import { hrefForWeb } from '@/features/nav/web-links';
-import { useCurrentUser } from '@/web/features/auth/data/auth-session';
-import { markAlertsRead, useMyAlerts } from '@/web/features/communications/data/employee-alerts';
+import { getMyNotifications, markNotificationRead } from '@/api/notifications';
+import { Button } from '@/ui/components';
+import { Badge, Header, ItemCard, QueryList } from '@/ui/kit';
 
 const when = (at) =>
   new Date(at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kolkata' });
 
-/** The web's Alerts bell, as a screen. Alerts count as read once you leave it, like closing the web menu. */
+/** Where a notification leads, by what it is about. */
+const ROUTES = {
+  promotion: '/movements',
+  attendance_regularisation: '/attendance/regularisation',
+  attendance_record: '/attendance',
+};
+
+/** Alerts (web top-bar bell): GET /notifications. Opening one marks it read. */
 export default function AlertsScreen() {
   const router = useRouter();
-  const me = useCurrentUser();
-  const alerts = useMyAlerts(me.id);
-  const unread = useRef(false);
-  useEffect(() => {
-    unread.current = alerts.some((a) => !a.read);
-  }, [alerts]);
-  useEffect(
-    () => () => {
-      if (unread.current) markAlertsRead(me.id);
-    },
-    [me.id],
-  );
+  const qc = useQueryClient();
+  const query = useQuery({ queryKey: ['notifications'], queryFn: () => getMyNotifications() });
+  const read = useMutation({
+    mutationFn: markNotificationRead,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['notifications'] }),
+  });
 
   return (
-    <Page>
+    <>
       <Header title="Alerts" />
-      {alerts.map((a) => {
-        const href = hrefForWeb(a.to);
-        return (
-          <ItemCard
-            key={a.id}
-            title={a.title}
-            badge={a.read ? null : <Badge label="New" tone="warning" />}
-            lines={[a.body, when(a.at)]}
-            onPress={href ? () => router.push(href) : undefined}
-          />
-        );
-      })}
-      {alerts.length ? null : <Muted>No alerts yet.</Muted>}
-      <Button title="Company notices" variant="outline" onPress={() => router.push('/notices')} />
-    </Page>
+      <QueryList
+        query={query}
+        empty="No alerts yet."
+        renderItem={(n) => {
+          const href = ROUTES[n.ref_type];
+          return (
+            <ItemCard
+              title={n.title}
+              badge={n.read ? null : <Badge label="New" tone="warning" />}
+              lines={[n.message, when(n.created_at)]}
+              onPress={() => {
+                if (!n.read) read.mutate(n.id);
+                if (href) router.push(href);
+              }}
+            />
+          );
+        }}
+        header={<Button title="Notices & circulars" variant="outline" onPress={() => router.push('/notices')} />}
+      />
+    </>
   );
 }

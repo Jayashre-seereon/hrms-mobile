@@ -58,9 +58,14 @@ export default function ComplaintDetailScreen() {
     setRating(5);
     setDialog(kind);
   };
-  const g = detail.data;
-  if (detail.isLoading) return <Loading />;
-  if (detail.error || !g)
+  // Web MyComplaintsView: the row from the list is shown at once and kept if GET /me/grievances/:id fails.
+  const mine = qc.getQueryData(['complaints', 'mine']);
+  const listRow = (Array.isArray(mine) ? mine : []).find(
+    (x) => String(x?.id ?? '') === String(id) || String(x?.code ?? '') === String(id),
+  );
+  const g = detail.data ?? listRow;
+  if (detail.isLoading && !g) return <Loading />;
+  if (!g)
     return (
       <Page>
         <Header title="Grievance" />

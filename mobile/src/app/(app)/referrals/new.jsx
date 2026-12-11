@@ -32,11 +32,10 @@ export default function NewReferralScreen() {
   const [experienceYears, setExperience] = useState('');
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
+  // Web job dropdown: "<title> · <location or HQ> (<id>)".
   const jobOptions = (jobs.data ?? []).map((j) => ({
     value: String(j.id),
-    label: [j.title || j.jobTitle || j.job_title || 'Open role', j.location || j.location_name]
-      .filter(Boolean)
-      .join(' · '),
+    label: `${j.title || j.jobTitle || j.job_title || 'Open role'} · ${j.location || j.location_name || 'HQ'} (${j.id})`,
   }));
   const submit = useMutation({
     mutationFn: () => {

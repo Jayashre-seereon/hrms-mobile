@@ -1,6 +1,5 @@
 import { useMemo } from 'react';
 import { useColorScheme } from 'react-native';
-import { usePrefs } from '@/lib/prefs';
 import { useSession } from '@/store/session';
 import { DEFAULT_ORG_THEME, isValidHex, useOrgTheme } from '@/web/features/administration/data/appearance';
 import { useActiveOrgId } from '@/web/features/organization/data/group-data';
@@ -131,32 +130,17 @@ function themed(base, org, color, scheme) {
   return out;
 }
 
-/** 'light' | 'dark': the user's choice (My Profile → Appearance), else the device setting. */
+/** 'light' | 'dark', as the phone is set. */
 export function useScheme() {
-  const system = useColorScheme();
-  const mode = usePrefs((s) => s.mode);
-  return (mode === 'system' ? system : mode) === 'dark' ? 'dark' : 'light';
+  return useColorScheme() === 'dark' ? 'dark' : 'light';
 }
-/**
- * The palette, plus `screen` (page background; clear when a wallpaper shows through) and `panel` (card
- * background; frosted over a wallpaper).
- */
+/** The palette in the phone's light / dark mode, with the company's colours applied. */
 export function useColors() {
   const scheme = useScheme();
-  const wallpaper = usePrefs((s) => s.wallpaper);
-  const glass = usePrefs((s) => s.glass);
   // Company colour from /me (null for Super Admin / when signed out → Seereon emerald).
   const color = useSession((s) => companyBranding(s.me).color);
   const base = scheme === 'dark' ? dark : light;
   const org = useOrgTheme(useActiveOrgId());
   const palette = themed(base, org, color, scheme);
-  return useMemo(
-    () => ({
-      ...palette,
-      isDark: scheme === 'dark',
-      screen: wallpaper ? 'transparent' : palette.background,
-      panel: wallpaper && glass ? `${palette.card}D9` : palette.card,
-    }),
-    [palette, scheme, wallpaper, glass],
-  );
+  return useMemo(() => ({ ...palette, isDark: scheme === 'dark' }), [palette, scheme]);
 }

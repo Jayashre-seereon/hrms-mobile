@@ -11,25 +11,17 @@ import {
   recalledResignationId,
   rememberResignationId,
 } from '@/api/resignation';
-import { ActiveExit, ClosedExit, ExitHistory } from '@/features/self/ExitRecords';
 import { errorMessage } from '@/lib/api';
 import { Button, Card, ErrorText, Field, Loading, Muted, Row } from '@/ui/components';
 import { fmtDate } from '@/ui/format';
 import { Badge, DateField, Header, Page, Select, toISODate } from '@/ui/kit';
 import { Sheet } from '@/ui/Sheet';
 import { useColors } from '@/ui/theme';
-import { userById, useCurrentUser } from '@/web/features/auth/data/auth-session';
-import {
-  ACTIVE_STAGES,
-  addDays,
-  myExit,
-  myExitHistory,
-  RESIGNATION_REASONS,
-  todayISO,
-  useExitRequests,
-} from '@/web/features/exit/data/exit-data';
+import { useCurrentUser } from '@/web/features/auth/data/auth-session';
 
 const LETTER_TYPES = ['application/pdf', 'image/jpeg', 'image/png'];
+const todayISO = () => toISODate(new Date());
+const in30Days = () => toISODate(new Date(Date.now() + 30 * 86400000));
 const LETTER_MAX_BYTES = 5 * 1024 * 1024;
 
 /** A resignation from the API is "open" until it is rejected, withdrawn or closed (same rule as the web). */
@@ -109,9 +101,10 @@ function ProcessSteps({ manager }) {
 
 function ApplyForm({ name, manager, onDone }) {
   const reasons = useQuery({ queryKey: ['resignation', 'reasons'], queryFn: getResignationReasons });
-  const options = reasons.data?.length ? reasons.data : RESIGNATION_REASONS;
+  // Only the reasons HR set up: the server refuses any other value.
+  const options = reasons.data ?? [];
   const [reason, setReason] = useState('');
-  const [lwd, setLwd] = useState(() => addDays(todayISO(), 30));
+  const [lwd, setLwd] = useState(in30Days);
   const [note, setNote] = useState('');
   const [letter, setLetter] = useState(null);
   const [error, setError] = useState('');
@@ -161,6 +154,11 @@ function ApplyForm({ name, manager, onDone }) {
           options={options.map((r) => ({ label: r, value: r }))}
           placeholder={reasons.isLoading ? 'Loading reasons…' : 'Select a reason'}
         />
+        {reasons.error ? (
+          <ErrorText>{errorMessage(reasons.error, 'Could not load the resignation reasons.')}</ErrorText>
+        ) : !reasons.isLoading && !options.length ? (
+          <Muted style={{ fontSize: 12 }}>HR has not set up any resignation reasons yet.</Muted>
+        ) : null}
         <DateField
           label="Requested last working day *"
           value={lwd}
@@ -194,14 +192,11 @@ function ApplyForm({ name, manager, onDone }) {
   );
 }
 
-/** Resignation & Exit (web /emp/resignation): the server resignation, then the web's exit workflow sections. */
+/** Resignation & Exit (web /emp/resignation): your resignation on the server. */
 export default function ResignationScreen() {
   const c = useColors();
   const qc = useQueryClient();
   const me = useCurrentUser();
-  const all = useExitRequests();
-  const active = myExit(all, me.id);
-  const history = myExitHistory(all, me.id);
   const [applyOpen, setApplyOpen] = useState(false);
   const query = useQuery({
     queryKey: ['resignation', 'mine'],
@@ -220,18 +215,15 @@ export default function ResignationScreen() {
   const manager =
     query.data?.managerName ||
     (record.data?.record ?? record.data)?.reporting_manager?.name ||
-    userById(me.managerId)?.name ||
     'your reporting manager';
   const apiOpen = apiIsOpen(query.data);
-  const openRequest = active && ACTIVE_STAGES.includes(active.stage) ? active : null;
-  const closed = active && (active.stage === 'Exit Completed' || active.stage === 'Retained');
-  const busy = Boolean(openRequest) || apiOpen;
+  const busy = apiOpen;
 
   return (
     <Page onRefresh={() => query.refetch()} refreshing={query.isRefetching}>
       <Header title="Resignation & Exit" />
       <Muted>
-        {openRequest
+        {apiOpen
           ? 'Track your resignation through manager approval, HR clearance and your notice period.'
           : 'Apply for resignation here. It goes to your reporting manager first, then to HR for clearance, then your notice period.'}
       </Muted>
@@ -250,11 +242,7 @@ export default function ResignationScreen() {
         <ResignationStatus r={query.data} />
       ) : null}
 
-      {query.isLoading || apiOpen ? null : openRequest ? (
-        <ActiveExit key={openRequest.id} request={openRequest} me={me} />
-      ) : closed ? (
-        <ClosedExit request={active} />
-      ) : (
+      {query.isLoading || apiOpen ? null : (
         <Card>
           <Text style={{ color: c.text, fontWeight: '700' }}>No resignation in progress</Text>
           <Muted>
@@ -265,8 +253,6 @@ export default function ResignationScreen() {
           <Button title="Apply for resignation" variant="outline" onPress={() => setApplyOpen(true)} />
         </Card>
       )}
-
-      <ExitHistory rows={history} />
 
       <Sheet
         visible={applyOpen}

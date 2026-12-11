@@ -1,46 +1,46 @@
 import { create } from 'zustand';
 import { getMe, login } from '@/api/auth';
 import { setApiHandlers } from '@/lib/api';
+import { EMPLOYEE_ONLY_MESSAGE, hasEmployeeProfile } from '@/lib/employee-only';
 import { readJSON, writeJSON } from '@/lib/persist';
 import { queryClient } from '@/lib/queryClient';
-import { isSuperAdminRole, setScopeContext } from '@/lib/scope';
 import { API_URL } from '@/lib/config';
 import { tokens } from '@/lib/tokens';
-/** Super Admin company being worked in (web: seereon.scope.company.v1) + the role, so the scope applies on app start. */
-const SCOPE_KEY = 'hrms.scope.company.v1';
+/** The signed-in role, saved so the menu still knows it when the app starts offline (old key name kept). */
+const ROLE_KEY = 'hrms.scope.company.v1';
 const roleFrom = (x) => String(x?.role ?? x?.user?.role ?? '').toUpperCase();
+/** A full GET /me answer of an account with no employee record (admin-only, Master Admin): not for this app. */
+const notForThisApp = (me) => !!me?.id && !hasEmployeeProfile(me);
 export const useSession = create((set, get) => ({
   status: 'loading',
   me: null,
   mustChangePassword: false,
-  scopeCompanyId: '',
-  scopeCompanyName: '',
-  needCompany: false,
-  /** On app start: load saved tokens + company scope and check them with GET /me. */
+  /** Shown once on the sign-in screen (e.g. why a saved session was closed). */
+  notice: '',
+  /** On app start: load saved tokens and check them with GET /me. */
   async bootstrap() {
-    const [{ access, refresh }, saved] = await Promise.all([tokens.load(), readJSON(SCOPE_KEY)]);
+    const [{ access, refresh }, saved] = await Promise.all([tokens.load(), readJSON(ROLE_KEY)]);
     if (!access && !refresh) {
       set({ status: 'signedOut' });
       return;
     }
-    const scopeCompanyId = saved?.id ? String(saved.id) : '';
-    setScopeContext({ role: saved?.role ?? '', companyId: scopeCompanyId });
-    set({ scopeCompanyId, scopeCompanyName: saved?.name ?? '' });
     try {
       const me = await getMe();
-      const role = roleFrom(me) || saved?.role || '';
-      setScopeContext({ role });
-      await writeJSON(SCOPE_KEY, { id: scopeCompanyId, name: saved?.name ?? '', role });
+      if (notForThisApp(me)) {
+        // A session saved by an older build (an admin account): close it and say why on the sign-in screen.
+        await get().signOut();
+        set({ notice: EMPLOYEE_ONLY_MESSAGE });
+        return;
+      }
+      await writeJSON(ROLE_KEY, { role: roleFrom(me) || saved?.role || '' });
       set({ status: 'signedIn', me, mustChangePassword: Boolean(me?.must_change_password) });
     } catch (e) {
       // 403 "password change required" keeps the session; anything else (expired, offline) → sign in again.
       if (get().mustChangePassword) set({ status: 'signedIn' });
       else if (!e?.response)
-        // offline: keep the session, screens show their own errors (the role decides which area opens)
+        // offline: keep the session, screens show their own errors (the saved role still builds the menu)
         set({ status: 'signedIn', me: saved?.role ? { role: saved.role } : null });
-      else if (e.response?.status === 400 && /select a company/i.test(JSON.stringify(e.response?.data ?? ''))) {
-        set({ status: 'signedIn' }); // Super Admin: the picker opens (needCompany)
-      } else {
+      else {
         await tokens.clear();
         set({ status: 'signedOut', me: null });
       }
@@ -49,23 +49,21 @@ export const useSession = create((set, get) => ({
   async signIn(identifier, password) {
     const data = await login(identifier, password);
     await tokens.set(data);
-    // A new sign-in starts in organisation mode, like the web (the scope is cleared on sign-out).
-    const role = roleFrom(data);
-    setScopeContext({ role, companyId: '' });
-    await writeJSON(SCOPE_KEY, { id: '', name: '', role });
-    set({ scopeCompanyId: '', scopeCompanyName: '', needCompany: false });
     const mustChange = Boolean(data.must_change_password ?? data.user?.must_change_password);
     let me = { ...data };
+    let checked = false;
     try {
       me = await getMe();
+      checked = true;
     } catch {
-      // keep the login response as identity
+      // keep the login response as identity (it may lack employee_id, so it is not judged here; app start checks again)
     }
-    const finalRole = roleFrom(me) || role;
-    if (finalRole !== role) {
-      setScopeContext({ role: finalRole });
-      await writeJSON(SCOPE_KEY, { id: '', name: '', role: finalRole });
+    if (checked && notForThisApp(me)) {
+      // Revoke the new session at once; the sign-in screen shows the message.
+      await get().signOut();
+      throw new Error(EMPLOYEE_ONLY_MESSAGE);
     }
+    await writeJSON(ROLE_KEY, { role: roleFrom(me) || roleFrom(data) });
     set({ status: 'signedIn', me, mustChangePassword: mustChange || Boolean(me?.must_change_password) });
   },
   /** Like the web: tell the backend to revoke this device's session (fire and forget), then drop everything locally. */
@@ -80,22 +78,21 @@ export const useSession = create((set, get) => ({
       }).catch(() => {});
     }
     await tokens.clear();
-    setScopeContext({ role: '', companyId: '' });
-    await writeJSON(SCOPE_KEY, null);
+    await writeJSON(ROLE_KEY, null);
     queryClient.clear();
-    set({
-      status: 'signedOut',
-      me: null,
-      mustChangePassword: false,
-      scopeCompanyId: '',
-      scopeCompanyName: '',
-      needCompany: false,
-    });
+    set({ status: 'signedOut', me: null, notice: '', mustChangePassword: false });
+  },
+  clearNotice() {
+    set({ notice: '' });
   },
   async refreshMe() {
     const me = await getMe();
-    const role = roleFrom(me);
-    if (role) setScopeContext({ role });
+    if (notForThisApp(me)) {
+      // e.g. an admin-only account that had to change its password first: /me is only complete now.
+      await get().signOut();
+      set({ notice: EMPLOYEE_ONLY_MESSAGE });
+      return;
+    }
     set({ me });
   },
   /** After a password change the backend may issue new tokens (other devices are signed out). */
@@ -108,22 +105,6 @@ export const useSession = create((set, get) => ({
       // not critical
     }
   },
-  async selectCompany(id, name = '') {
-    const companyId = id ? String(id) : '';
-    setScopeContext({ companyId });
-    await writeJSON(SCOPE_KEY, { id: companyId, name, role: roleFrom(get().me) });
-    set({ scopeCompanyId: companyId, scopeCompanyName: name, needCompany: false });
-    // Everything held for the previous company is dropped (web reloads the page here).
-    queryClient.clear();
-    try {
-      await get().refreshMe();
-    } catch {
-      // screens show their own errors
-    }
-  },
-  async clearCompany() {
-    await get().selectCompany('', '');
-  },
 }));
 let accessRefresh = null;
 setApiHandlers({
@@ -131,10 +112,6 @@ setApiHandlers({
     useSession.getState().signOut();
   },
   onPasswordChangeRequired: () => useSession.setState({ mustChangePassword: true }),
-  onNeedCompany: () => {
-    // Role known to the scope layer (also before /me has loaded on app start).
-    if (isSuperAdminRole()) useSession.setState({ needCompany: true });
-  },
   // Web refreshAccess: after a token refresh or a "permission denied", GET /me again (one at a time).
   onAccessChanged: () => {
     if (accessRefresh || useSession.getState().status !== 'signedIn') return;
