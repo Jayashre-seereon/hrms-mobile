@@ -34,6 +34,24 @@ const REGISTER_LABEL = {
   MISSED_PUNCH: 'Missed punch-out',
 };
 const weekday = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString([], { weekday: 'short' });
+/** Saturday or Sunday (web attendance-live.js isWeekend). */
+const isWeekend = (iso) => [0, 6].includes(new Date(`${iso}T00:00:00`).getDay());
+// Fixed status colours, not the company colour (the theme's `success` follows it): present green, absent red,
+// week off gray — the same as web My Attendance. [text, background, border]
+const STATUS_TONE = {
+  light: {
+    P: ['#047857', '#E3F5EC', '#A7E3C8'],
+    A: ['#DC2626', '#FDECEC', '#F5B5B5'],
+    MP: ['#DC2626', '#FDECEC', '#F5B5B5'],
+    WO: ['#4B5563', '#F3F4F6', '#E5E7EB'],
+  },
+  dark: {
+    P: ['#34D399', '#0F2E24', '#1E5A43'],
+    A: ['#F87171', '#3A1517', '#6B2326'],
+    MP: ['#F87171', '#3A1517', '#6B2326'],
+    WO: ['#D1D5DB', '#1F2328', '#374151'],
+  },
+};
 
 function Kpi({ label, value, sub }) {
   const c = useColors();
@@ -90,11 +108,9 @@ export default function AttendanceHistoryScreen() {
   );
   const s = summary.data;
   const tone = {
-    P: c.success,
-    A: c.danger,
-    L: c.warning,
-    MP: c.danger,
-    H: c.primary,
+    ...STATUS_TONE[c.isDark ? 'dark' : 'light'],
+    L: [c.warning, c.warningSoft, c.warning],
+    H: [c.primary, c.primarySoft, c.primary],
   };
   const refreshing = summary.isRefetching || calendar.isRefetching || history.isRefetching || register.isRefetching;
 
@@ -174,8 +190,10 @@ export default function AttendanceHistoryScreen() {
         <Muted>No attendance recorded for this period.</Muted>
       ) : (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          {days.map(([iso, st]) => {
-            const color = tone[st] ?? c.muted;
+          {days.map(([iso, raw]) => {
+            // Like web My Attendance: Saturday and Sunday are always shown as Week off.
+            const st = isWeekend(iso) ? 'WO' : raw;
+            const [color, fill, edge] = tone[st] ?? [c.muted, c.card, c.border];
             const reg = registerByDate.get(iso);
             return (
               <View
@@ -184,8 +202,9 @@ export default function AttendanceHistoryScreen() {
                   width: view === 'month' ? '23%' : '100%',
                   flexGrow: view === 'month' ? 0 : 1,
                   borderWidth: 1,
-                  borderColor: st ? color : c.border,
-                  backgroundColor: c.card,
+                  borderColor: edge,
+                  backgroundColor: fill,
+                  borderStyle: st === 'MP' ? 'dashed' : 'solid',
                   borderRadius: 10,
                   padding: 8,
                   alignItems: view === 'month' ? 'center' : 'flex-start',
@@ -194,8 +213,14 @@ export default function AttendanceHistoryScreen() {
                 <Muted style={{ fontSize: 11 }}>
                   {iso.slice(8)} {weekday(iso)}
                 </Muted>
-                <Text style={{ color: st ? color : c.muted, fontWeight: '700', fontSize: view === 'month' ? 12 : 14 }}>
-                  {view === 'month' ? st || '—' : LABEL[st] || st || '—'}
+                <Text
+                  style={{
+                    color: st ? color : c.muted,
+                    fontWeight: '700',
+                    fontSize: view === 'month' ? 12 : 14,
+                    textAlign: view === 'month' ? 'center' : 'left',
+                  }}>
+                  {LABEL[st] || st || '—'}
                 </Text>
                 {view !== 'month' && reg ? (
                   <Muted style={{ fontSize: 12 }}>
@@ -210,10 +235,7 @@ export default function AttendanceHistoryScreen() {
         </View>
       )}
       {view === 'month' && days.length ? (
-        <Muted style={{ fontSize: 12 }}>
-          P Present · A Absent · L Leave · WO Week off · H Holiday · MP Missed punch-out. Switch to Day or Week for
-          punch times.
-        </Muted>
+        <Muted style={{ fontSize: 12 }}>Switch to Day or Week for punch times.</Muted>
       ) : null}
       {register.data?.totals && view === 'month' ? (
         <Muted style={{ fontSize: 12 }}>
