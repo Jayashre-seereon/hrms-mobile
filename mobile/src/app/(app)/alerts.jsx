@@ -14,7 +14,7 @@ const ROUTES = {
   attendance_record: '/attendance',
 };
 
-/** Alerts (web top-bar bell): GET /notifications. Opening one marks it read. */
+/** Alerts (web top-bar bell): GET /attendance/notifications. Opening one marks it read. */
 export default function AlertsScreen() {
   const router = useRouter();
   const qc = useQueryClient();

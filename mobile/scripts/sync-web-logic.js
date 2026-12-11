@@ -18,6 +18,7 @@ const ENTRIES = Object.entries({
   auth: 'auth-session module-access rbac',
   employees: 'onboardingInputRules profile-fields record-history',
   organization: 'group-data',
+  payroll: 'my-payslip',
 })
   .flatMap(([area, names]) => names.split(' ').map((n) => `features/${area}/data/${n}.js`))
   .concat('lib/store.js');

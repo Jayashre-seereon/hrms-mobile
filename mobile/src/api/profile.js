@@ -1,5 +1,5 @@
 import { api } from '@/lib/api';
-import { appendFile, MULTIPART, saveBytes } from '@/lib/files';
+import { appendFile, downloadPdf, MULTIPART } from '@/lib/files';
 /** Employee self-service profile + security — same endpoints as the web (src/api/meApi.js). Scoped by the token. */
 export async function uploadMyPhoto(asset) {
   const fd = new FormData();
@@ -7,52 +7,18 @@ export async function uploadMyPhoto(asset) {
   return (await api.put('/me/photo', fd, MULTIPART)).data;
 }
 export const deleteMyPhoto = async () => (await api.delete('/me/photo')).data;
-function bytesToText(buf) {
-  try {
-    if (typeof TextDecoder !== 'undefined') return new TextDecoder().decode(buf);
-  } catch {
-    // fall through
-  }
-  const u8 = new Uint8Array(buf);
-  let s = '';
-  for (let i = 0; i < u8.length; i += 1) s += String.fromCharCode(u8[i]);
-  return s;
-}
 /**
  * GET /me/id-card — the signed-in employee's own ID card (PDF, front + back) in the company's logo and colour, as on
  * the web My Profile. Saved as a browser download on web, the share sheet on a phone. Returns the file name.
  */
 export const downloadMyIdCard = (employeeCode) =>
-  downloadMyPdf('/me/id-card', `ID_Card_${employeeCode || 'employee'}.pdf`);
+  downloadPdf('/me/id-card', { fallbackName: `ID_Card_${employeeCode || 'employee'}.pdf` });
 /**
  * GET /me/visiting-card — the signed-in employee's own visiting card (PDF, front + back): name, designation, phone,
  * e-mail, the company's website and logo, as on the web My Profile. Saved like the ID card. Returns the file name.
  */
 export const downloadMyVisitingCard = (employeeCode) =>
-  downloadMyPdf('/me/visiting-card', `Visiting_Card_${employeeCode || 'employee'}.pdf`);
-/** A PDF of the signed-in employee's own, saved under the server's file name (else `fallbackName`). */
-async function downloadMyPdf(path, fallbackName) {
-  let res;
-  try {
-    res = await api.get(path, { responseType: 'arraybuffer', headers: { Accept: 'application/pdf' } });
-  } catch (error) {
-    // The error body is an ArrayBuffer too — read the backend's `detail` out of it.
-    const body = error?.response?.data;
-    if (body && typeof body === 'object' && typeof body.byteLength === 'number') {
-      try {
-        error.response.data = JSON.parse(bytesToText(body));
-      } catch {
-        error.response.data = {};
-      }
-    }
-    throw error;
-  }
-  const disposition = res.headers?.['content-disposition'] || '';
-  const m = disposition.match(/filename\*=UTF-8''([^;]+)|filename="?([^";]+)"?/i);
-  const filename = decodeURIComponent(m?.[1] || m?.[2] || fallbackName);
-  await saveBytes(res.data, filename, 'application/pdf');
-  return filename;
-}
+  downloadPdf('/me/visiting-card', { fallbackName: `Visiting_Card_${employeeCode || 'employee'}.pdf` });
 /**
  * Edit Profile loads and saves like the HR edit, on the employee's own id (web employeeApi): GET /employees/{id} (every
  * field, the employee's own ID numbers in full), GET /employees/{id}/documents (signed links) and PUT

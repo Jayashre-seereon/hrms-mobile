@@ -1,8 +1,7 @@
 import * as DocumentPicker from 'expo-document-picker';
-import * as Sharing from 'expo-sharing';
 import { Alert } from 'react-native';
-import { File, Paths } from 'expo-file-system';
 import { api } from '@/lib/api';
+import { saveBytes } from '@/lib/files';
 /**
  * My movements / promotions — same endpoints and bodies as the web app
  * (src/services/api/endpoints/promotions.js; features/employees/views/MyMovementsView.jsx).
@@ -53,15 +52,9 @@ export async function openPromotionAttachment(id, attachment) {
     responseType: 'arraybuffer',
     timeout: 120000,
   });
-  const file = new File(Paths.cache, safe(attachment.name));
-  if (file.exists) file.delete();
-  file.create();
-  await file.write(new Uint8Array(res.data));
-  const mimeType = mimeOf(attachment.name, attachment.content_type);
-  if (await Sharing.isAvailableAsync()) {
-    await Sharing.shareAsync(file.uri, { mimeType, dialogTitle: attachment.name });
-  }
-  return file.uri;
+  // saveBytes: share sheet on a phone, browser download on web (expo-file-system alone fails on web).
+  await saveBytes(res.data, safe(attachment.name), mimeOf(attachment.name, attachment.content_type));
+  return attachment.name;
 }
 /**
  * Picks PDF / PNG / JPG files for promotion attachments (backend limit: 5 files, 5 MB each) and merges them with
