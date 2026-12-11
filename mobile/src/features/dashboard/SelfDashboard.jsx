@@ -229,7 +229,7 @@ export default function SelfDashboard() {
             <Button
               title={punchedIn ? 'Go to punch out' : 'Go to punch in'}
               variant={punchedIn ? 'danger' : 'primary'}
-              onPress={() => router.navigate('/attendance')}
+              onPress={() => router.navigate({ pathname: '/attendance', params: { section: 'mark' } })}
             />
           </Panel>
 
