@@ -118,19 +118,7 @@ export const EDIT_TABS = [
     label: "Previous Employment",
     icon: "briefcase",
     previous: true, // the previous-employment blocks come first
-    sections: [
-      {
-        title: "Education",
-        desc: "Your highest qualification",
-        icon: "education",
-        fields: [
-          f("qualification", "Highest Qualification", "text", { rule: "qualification" }),
-          f("institution", "Institution", "text", { rule: "institution" }),
-          f("year_of_passing", "Year of Passing", "year", { rule: "yearOfPassing" }),
-          f("education_score", "Grade / CGPA", "text"),
-        ],
-      },
-    ],
+    education: true, // then the education rows, view only (educationRows): HR keeps them
   },
   {
     id: "legal",
@@ -252,8 +240,8 @@ export const PREV_DOCS = [
 export const PREV_FIELDS = [
   f("company", "Company Name", "text", { required: true }),
   f("role", "Designation", "text", { required: true }),
-  f("from", "From", "month"),
-  f("to", "To", "month"),
+  f("from", "From", "date"),
+  f("to", "To", "date"),
   f("ctc", "CTC (Annual)", "amount"),
   f("reason", "Reason for Leaving", "text"),
 ];
@@ -325,17 +313,9 @@ export function recordFromEmployee(detail, documents) {
 export function editValues(record) {
   const r = record ?? {};
   const masked = r.sensitive_masked !== false;
-  const edu = r.education?.[0] ?? {};
-  const source = {
-    ...r,
-    qualification: edu.qualification,
-    institution: edu.institution,
-    year_of_passing: edu.year_of_passing,
-    education_score: edu.score ?? edu.percentage,
-  };
   return Object.fromEntries(
     EDIT_FIELDS.map((x) => {
-      const v = source[x.confirmOf ?? x.key];
+      const v = r[x.confirmOf ?? x.key];
       if ((x.sensitive || x.confirmOf) && masked) return [x.key, ""];
       if (v === null || v === undefined) return [x.key, ""];
       if (x.options) return [x.key, optionValue(x.options, v)];
@@ -568,6 +548,33 @@ export function problemSummary(found) {
   return `Check the highlighted field${keys.length > 1 ? "s" : ""}.`;
 }
 
+/** Previous-job From / To are full days from 1950 up to yesterday, as in the HR form (onboardingInputRules.js
+ *  FIRST_JOB_DATE / lastJobDate, kept here too because this file has no imports) and the backend. */
+const FIRST_JOB_DAY = "1950-01-01";
+const isoDay = (d) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const lastJobDay = () => {
+  const d = new Date();
+  d.setDate(d.getDate() - 1);
+  return isoDay(d);
+};
+/** A YYYY-MM-DD day that exists (not 2024-02-30). */
+const realDay = (v) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const [y, m, d] = v.split("-").map(Number);
+  return isoDay(new Date(y, m - 1, d)) === v;
+};
+/** An older record holds a month only (YYYY-MM): its first day for From, its last day (not past yesterday) for To,
+ *  as the HR form shows it. */
+function jobDay(value, end) {
+  const v = String(value ?? "").slice(0, 10);
+  if (!/^\d{4}-\d{2}$/.test(v)) return v;
+  if (!end) return `${v}-01`;
+  const [y, m] = v.split("-").map(Number);
+  const last = isoDay(new Date(y, m, 0));
+  return last > lastJobDay() ? lastJobDay() : last;
+}
+
 /** Previous-employment blocks from the record. `uid` keys a block on screen; `id` is the saved entry. */
 export function prevBlocksOf(record) {
   return (record?.previous_employments ?? []).map((p, i) => {
@@ -577,8 +584,8 @@ export function prevBlocksOf(record) {
       id: p.id ?? null,
       company: p.company ?? p.company_name ?? "",
       role: p.role ?? p.designation ?? "",
-      from: String(p.from_month ?? p.from_date ?? "").slice(0, 7),
-      to: String(p.to_month ?? p.to_date ?? "").slice(0, 7),
+      from: jobDay(p.from_month ?? p.from_date, false),
+      to: jobDay(p.to_month ?? p.to_date, true),
       ctc:
         p.ctc == null || p.ctc === ""
           ? ""
@@ -637,14 +644,40 @@ export function prevEntries(blocks) {
 /** Problems of the blocks before sending, keyed like the backend (prev2_role …). */
 export function prevProblems(blocks) {
   const out = {};
+  const latest = lastJobDay();
   blocks.forEach((b, i) => {
     const n = i + 1;
-    PREV_FIELDS.filter((x) => x.required).forEach((x) => {
-      if (!String(b[x.key] ?? "").trim()) out[`prev${n}_${x.key}`] = REQUIRED;
+    PREV_FIELDS.forEach((x) => {
+      const v = String(b[x.key] ?? "").trim();
+      const key = `prev${n}_${x.key}`;
+      if (!v) {
+        if (x.required) out[key] = REQUIRED;
+      } else if (x.kind === "date") {
+        if (!realDay(v) || v < FIRST_JOB_DAY) out[key] = "Enter a valid date";
+        else if (v > latest) out[key] = "Today and future dates are not allowed";
+      }
     });
-    if (b.from && b.to && b.to < b.from) out[`prev${n}_to`] = "Must not be before From";
+    const from = String(b.from ?? "").trim();
+    const to = String(b.to ?? "").trim();
+    if (from && to && !out[`prev${n}_from`] && !out[`prev${n}_to`] && to <= from)
+      out[`prev${n}_to`] = "Must be after From";
   });
   return out;
+}
+
+/**
+ * Education, view only: HR keeps it (HR form "Education #1, #2 …"). One list of [label, value] pairs per row, in the
+ * record's order (GET /employees/{id} or /me/record), empty values left out.
+ */
+export function educationRows(record) {
+  return (record?.education ?? []).map((e) =>
+    [
+      ["Qualification", e.qualification],
+      ["Institution", e.institution],
+      ["Year of Passing", e.year_of_passing],
+      ["Grade / CGPA", e.score ?? e.percentage],
+    ].filter(([, v]) => v !== null && v !== undefined && String(v).trim() !== ""),
+  );
 }
 
 /** The tab a field or error key belongs to (prevN_… → previous, documents → their tab). */
@@ -683,13 +716,17 @@ export function jobRows(record, fmt = {}) {
     ["Role (Access)", r.role_name],
     ["Employment Type", r.employment_type],
     ["Reporting Manager", r.reporting_manager?.name],
+    ["HOD", r.hod?.name ?? r.hod_name],
     ["HR", r.hr_partner?.name],
+    ["Probation Period", r.probation_months != null ? `${r.probation_months} months` : ""],
     ["Notice Period", r.notice_period_days != null ? `${r.notice_period_days} days` : ""],
     ["Work Location", WORK_MODE[r.work_mode] ?? r.work_mode],
     ["Shift", shift],
     ["Grade", r.grade],
+    ["Skill Category", r.skill_category],
     ["Wage Type", r.wage_type],
     ["Annual CTC", r.ctc != null ? money(r.ctc) : ""],
+    ["Daily Rate", r.daily_rate != null ? money(r.daily_rate) : ""],
   ].filter(([, v]) => v !== null && v !== undefined && String(v).trim() !== "");
 }
 

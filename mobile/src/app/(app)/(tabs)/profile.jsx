@@ -13,10 +13,10 @@ import {
   Text,
   View,
 } from 'react-native';
-import { downloadMyIdCard, parseApiError, uploadMyPhoto } from '@/api/profile';
+import { downloadMyIdCard, downloadMyVisitingCard, parseApiError, uploadMyPhoto } from '@/api/profile';
 import { EditProfileModal } from '@/features/profile/EditProfileModal';
 import { MyRecord, RECORD_TABS } from '@/features/profile/MyRecord';
-import { join, TabStrip } from '@/features/profile/parts';
+import { TabStrip } from '@/features/profile/parts';
 import { Security } from '@/features/profile/Security';
 import { errorMessage } from '@/lib/api';
 import { TabHeader } from '@/ui/BackButton';
@@ -32,8 +32,8 @@ const TABS = [...RECORD_TABS, { value: 'security', label: 'Security' }];
 /** The Edit Profile tab that holds what the current view shows. */
 const EDIT_TAB = { personal: 'personal', job: 'job', ids: 'legal', documents: 'legal' };
 
-/** One of the header's three buttons (web: Edit profile, Download ID card, Change photo): icon over a short label. */
-function Action({ icon, label, onPress, busy }) {
+/** A quick action under "Edit profile": a small icon over a short label (a spinner while it works). */
+function QuickAction({ icon, label, onPress, busy, first }) {
   const c = useColors();
   return (
     <Pressable
@@ -41,12 +41,32 @@ function Action({ icon, label, onPress, busy }) {
       disabled={busy}
       accessibilityRole="button"
       accessibilityLabel={label}
-      style={({ pressed }) => [styles.action, { borderColor: c.border, backgroundColor: c.card, opacity: pressed ? 0.7 : 1 }]}>
-      {busy ? <ActivityIndicator size="small" color={c.text} /> : <Ionicons name={icon} size={15} color={c.text} />}
+      accessibilityState={{ busy: !!busy }}
+      style={({ pressed }) => [
+        styles.quick,
+        !first && { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: c.border },
+        pressed && { backgroundColor: c.mutedBg },
+      ]}>
+      <View style={styles.quickIcon}>
+        {busy ? <ActivityIndicator size="small" color={c.text} /> : <Ionicons name={icon} size={16} color={c.text} />}
+      </View>
       <Text style={{ color: c.text, fontSize: 11.5, fontWeight: '600' }} numberOfLines={1}>
         {label}
       </Text>
     </Pressable>
+  );
+}
+
+/** A small grey tag under the name (employee code, branch). */
+function Tag({ icon, text }) {
+  const c = useColors();
+  return (
+    <View style={[styles.tag, { backgroundColor: c.mutedBg }]}>
+      <Ionicons name={icon} size={12} color={c.muted} />
+      <Text style={{ color: c.muted, fontSize: 12, fontWeight: '600', flexShrink: 1 }} numberOfLines={1}>
+        {text}
+      </Text>
+    </View>
   );
 }
 
@@ -113,6 +133,12 @@ export default function ProfileScreen() {
     onSuccess: () => Alert.alert('ID card', 'ID card downloaded'),
     onError: (err) => Alert.alert('ID card', errorMessage(err, 'Could not download your ID card.')),
   });
+  // Own visiting card (PDF, front + back); only the employee sees it (web MyProfileView "Download visiting card").
+  const visitingCard = useMutation({
+    mutationFn: () => downloadMyVisitingCard(p.employee_code),
+    onSuccess: () => Alert.alert('Visiting card', 'Visiting card downloaded'),
+    onError: (err) => Alert.alert('Visiting card', errorMessage(err, 'Could not download your visiting card.')),
+  });
   // The signed photo URL expires (~15 min): refetch /me once for a fresh one.
   const onPhotoError = () => {
     if (retried.current) return;
@@ -124,14 +150,14 @@ export default function ProfileScreen() {
       <Screen refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}>
         <TabHeader title="My Profile" />
         <Card style={{ gap: 16 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
             <Pressable
               onPress={() => photoChange.mutate()}
               disabled={!linked || photoChange.isPending}
               accessibilityRole="button"
               accessibilityLabel="Change profile photo"
               style={({ pressed }) => ({ opacity: pressed ? 0.8 : 1 })}>
-              <MyAvatar size={72} fill={c.mutedBg} textColor={c.text} onPhotoError={onPhotoError} />
+              <MyAvatar size={76} fill={c.mutedBg} textColor={c.text} onPhotoError={onPhotoError} />
               {photoChange.isPending ? (
                 <View style={[styles.avatarBusy, { backgroundColor: c.card + 'B3' }]}>
                   <ActivityIndicator color={c.text} />
@@ -143,28 +169,55 @@ export default function ProfileScreen() {
                 </View>
               ) : null}
             </Pressable>
-            <View style={{ flex: 1, gap: 3 }}>
-              <Text style={{ color: c.text, fontSize: 19, fontWeight: '700' }} numberOfLines={2}>
+            <View style={{ flex: 1, gap: 4 }}>
+              <Text style={{ color: c.text, fontSize: 20, fontWeight: '700' }} numberOfLines={2}>
                 {displayName(me)}
               </Text>
-              {join(p.designation, p.department) ? (
-                <Muted style={{ fontSize: 13.5 }}>{join(p.designation, p.department)}</Muted>
+              {p.designation ? (
+                <Text style={{ color: c.text, fontSize: 14, fontWeight: '500' }} numberOfLines={2}>
+                  {p.designation}
+                </Text>
               ) : null}
-              {join(p.employee_code, p.branch_name) ? (
-                <Muted style={{ fontSize: 13.5 }}>{join(p.employee_code, p.branch_name)}</Muted>
+              {p.department ? <Muted style={{ fontSize: 13 }}>{p.department}</Muted> : null}
+              {p.employee_code || p.branch_name ? (
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
+                  {p.employee_code ? <Tag icon="barcode-outline" text={p.employee_code} /> : null}
+                  {p.branch_name ? <Tag icon="location-outline" text={p.branch_name} /> : null}
+                </View>
               ) : null}
             </View>
           </View>
           {linked ? (
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              <Action icon="create-outline" label="Edit profile" onPress={() => setEditing(EDIT_TAB[tab] ?? 'personal')} />
-              <Action icon="card-outline" label="ID card" busy={idCard.isPending} onPress={() => idCard.mutate()} />
-              <Action
-                icon="camera-outline"
-                label="Change photo"
-                busy={photoChange.isPending}
-                onPress={() => photoChange.mutate()}
+            // One main action, then the three quick ones in a single row (web: Edit profile, Download ID card,
+            // Download visiting card, Change photo). Tapping the photo also changes it.
+            <View style={{ gap: 8 }}>
+              <Button
+                title="Edit profile"
+                icon="create-outline"
+                size="sm"
+                onPress={() => setEditing(EDIT_TAB[tab] ?? 'personal')}
               />
+              <View style={[styles.quickRow, { borderColor: c.border }]}>
+                <QuickAction
+                  first
+                  icon="card-outline"
+                  label="ID card"
+                  busy={idCard.isPending}
+                  onPress={() => idCard.mutate()}
+                />
+                <QuickAction
+                  icon="id-card-outline" // a person on a card, like the web's Contact icon
+                  label="Visiting card"
+                  busy={visitingCard.isPending}
+                  onPress={() => visitingCard.mutate()}
+                />
+                <QuickAction
+                  icon="camera-outline"
+                  label="Change photo"
+                  busy={photoChange.isPending}
+                  onPress={() => photoChange.mutate()}
+                />
+              </View>
             </View>
           ) : null}
         </Card>
@@ -180,17 +233,19 @@ export default function ProfileScreen() {
 }
 
 const styles = StyleSheet.create({
-  action: {
-    flex: 1,
+  quickRow: { flexDirection: 'row', borderWidth: 1, borderRadius: 10, overflow: 'hidden' },
+  quick: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 3, paddingVertical: 7, paddingHorizontal: 4 },
+  quickIcon: { height: 20, alignItems: 'center', justifyContent: 'center' },
+  tag: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 2,
-    paddingHorizontal: 4,
-    paddingVertical: 6,
-    borderWidth: 1,
-    borderRadius: 10,
+    gap: 4,
+    maxWidth: '100%',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
   },
-  avatarBusy: { ...StyleSheet.absoluteFillObject, borderRadius: 36, alignItems: 'center', justifyContent: 'center' },
+  avatarBusy: { ...StyleSheet.absoluteFillObject, borderRadius: 38, alignItems: 'center', justifyContent: 'center' },
   camera: {
     position: 'absolute',
     right: -2,

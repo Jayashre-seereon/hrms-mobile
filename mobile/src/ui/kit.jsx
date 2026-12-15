@@ -190,12 +190,15 @@ const WEB_INPUT = {
   fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
   outline: 'none',
 };
-/** Date (or time) field with the native picker. Value is "YYYY-MM-DD" (or "HH:MM" for mode="time"). */
-export function DateField({ label, value, onChange, mode = 'date', error, minimumDate }) {
+/**
+ * Date (or time) field with the native picker. Value is "YYYY-MM-DD" (or "HH:MM" for mode="time").
+ * `clearable`: an optional date gets a clear button (onChange("")).
+ */
+export function DateField({ label, value, onChange, mode = 'date', error, minimumDate, maximumDate, clearable }) {
   const c = useColors();
   const [open, setOpen] = useState(false);
   const current = (() => {
-    if (!value) return new Date();
+    if (!value) return maximumDate && maximumDate < new Date() ? maximumDate : new Date();
     if (mode === 'time') {
       const [h, m] = value.split(':').map(Number);
       const d = new Date();
@@ -214,6 +217,7 @@ export function DateField({ label, value, onChange, mode = 'date', error, minimu
           type: mode,
           value: value || '',
           min: minimumDate && mode === 'date' ? toISODate(minimumDate) : undefined,
+          max: maximumDate && mode === 'date' ? toISODate(maximumDate) : undefined,
           'aria-label': typeof label === 'string' ? label : undefined,
           onChange: (e) => onChange(e.target.value),
           style: {
@@ -231,6 +235,15 @@ export function DateField({ label, value, onChange, mode = 'date', error, minimu
           <Text style={{ color: value ? c.text : c.muted, fontSize: 16, flex: 1 }}>
             {value || (mode === 'time' ? 'Pick a time' : 'Pick a date')}
           </Text>
+          {clearable && value ? (
+            <Pressable
+              onPress={() => onChange('')}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel={typeof label === 'string' ? `Clear ${label}` : 'Clear'}>
+              <Ionicons name="close-circle" size={18} color={c.muted} />
+            </Pressable>
+          ) : null}
           <Ionicons name={mode === 'time' ? 'time-outline' : 'calendar-outline'} size={18} color={c.muted} />
         </Pressable>
       )}
@@ -240,6 +253,7 @@ export function DateField({ label, value, onChange, mode = 'date', error, minimu
           value={current}
           mode={mode}
           minimumDate={minimumDate}
+          maximumDate={maximumDate}
           display={Platform.OS === 'ios' ? 'inline' : 'default'}
           onChange={(event, date) => {
             if (Platform.OS !== 'ios') setOpen(false);
