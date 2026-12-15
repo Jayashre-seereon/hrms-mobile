@@ -3,15 +3,20 @@ import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { getMyNotifications } from '@/api/notifications';
+import { useColors } from './theme';
 
-function Icon({ name, label, onPress, count }) {
+function Icon({ name, label, onPress, count, light }) {
+  const c = useColors();
   return (
     <Pressable
       onPress={onPress}
       hitSlop={6}
       accessibilityLabel={count ? `${label}, ${count} unread` : label}
-      style={({ pressed }) => [styles.icon, { opacity: pressed ? 0.7 : 1 }]}>
-      <Ionicons name={name} size={19} color="#FFFFFF" />
+      style={({ pressed }) => [
+        styles.icon,
+        { backgroundColor: light ? '#FFFFFF22' : c.mutedBg, opacity: pressed ? 0.7 : 1 },
+      ]}>
+      <Ionicons name={name} size={19} color={light ? '#FFFFFF' : c.text} />
       {count ? (
         <View style={styles.badge}>
           <Text style={styles.badgeText}>{count > 9 ? '9+' : count}</Text>
@@ -21,16 +26,22 @@ function Icon({ name, label, onPress, count }) {
   );
 }
 
-/** The Help and Alerts buttons of the web top bar, for the dashboard header. */
-export function HelpAlerts() {
+/** The Help and Alerts buttons of the web top bar. `light` = white icons on a coloured header. */
+export function HelpAlerts({ light = true }) {
   const router = useRouter();
   // Same list as the Alerts screen, so opening one there updates this count.
   const alerts = useQuery({ queryKey: ['notifications'], queryFn: () => getMyNotifications() });
   const unread = (alerts.data ?? []).filter((a) => !a.read).length;
   return (
     <>
-      <Icon name="help-circle-outline" label="Help" onPress={() => router.push('/helpdesk')} />
-      <Icon name="notifications-outline" label="Alerts" count={unread} onPress={() => router.push('/alerts')} />
+      <Icon name="help-circle-outline" label="Help" light={light} onPress={() => router.push('/helpdesk')} />
+      <Icon
+        name="notifications-outline"
+        label="Alerts"
+        light={light}
+        count={unread}
+        onPress={() => router.push('/alerts')}
+      />
     </>
   );
 }
@@ -42,7 +53,6 @@ const styles = StyleSheet.create({
     borderRadius: 11,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#FFFFFF22',
   },
   badge: {
     position: 'absolute',
