@@ -64,6 +64,7 @@ export const MASTER_DATA_TAB_BY_SCREEN = {
   "state-policies": "states",
   "payroll-flow": "payrollflow",
   "asset-master": "assetmaster",
+  "asset-flow": "assetflow",
   "termination-types": "termination",
   "warning-types": "warning",
 };
@@ -154,6 +155,7 @@ export const RBAC_MODULES = [
       ] },
       { key: "assets", name: "Assets", screens: [
         { key: "asset-master", name: "Asset Master", actions: ["Create", "View", "Edit", "Delete","Print"] },
+        { key: "asset-flow", name: "Asset Assign Approval Flow — 3 Steps", actions: ["View", "Create", "Edit", "Approve", "Reject"] },
       ] },
       { key: "exit-cases-grievance", name: "Exit, Cases & Grievance", screens: [
         { key: "termination-types", name: "Termination Types", actions: ["Create", "View", "Edit", "Delete","Export","Print"] },
@@ -248,8 +250,65 @@ export const RBAC_MODULES = [
   ],
 },
   sidebarScreen("payroll", "Claims & Insurance", "reimbursements", "Claims & Insurance", "Payroll & Finance", "claims", ["Create", "View", "Edit", "Approve", "Reject", "Export"], "/org/claims"),
+  // Sidebar "Reports" page: Payment Report tab = the month's salary register (server: payroll.reports.payment-report.view)
+  sidebarScreen("payroll", "Reports", "payment-report", "Payment Report", "Reports", "reports", ["View", "Export"], "/org/payroll-reports"),
   sidebarScreen("workplace", "Projects & Assignments", "projects", "Projects & Assignments", "Projects & Tasks", "projects", ["Create", "View", "Edit", "Delete", "Export"], "/org/projects"),
   sidebarScreen("workplace", "Tasks", "tasks", "Tasks", "Projects & Tasks", "work", ["Create", "View", "Edit", "Delete", "Approve", "Reject", "Export"], "/org/tasks"),
+  // One screen per tab of the Asset Lifecycle page (AssetsWorkspace.jsx).
+  {
+    key: "assets",
+    route: "/org/assets",
+    name: "Asset Lifecycle",
+    sidebarLabel: "Asset Lifecycle",
+    section: "Work & Assets",
+    submodules: [
+      {
+        key: "asset-lifecycle",
+        name: "Asset Lifecycle",
+        screens: [
+          { key: "asset-register", name: "Asset Register", actions: ["Create", "View", "Edit", "Delete", "Export", "Print"] },
+          { key: "asset-issuance", name: "Issuance & Returns", actions: ["Create", "View", "Edit", "Export"] },
+          { key: "asset-condition-issues", name: "Condition Issues", actions: ["View", "Edit", "Export"] },
+          { key: "asset-requests", name: "Requests", actions: ["View", "Approve", "Reject", "Export"] },
+          { key: "asset-transfers", name: "Transfers", actions: ["Create", "View", "Edit"] },
+          { key: "asset-licenses", name: "Licenses", actions: ["View"] },
+        ],
+      },
+    ],
+  },
+  // Employee-portal "Career & Exit" menu: one submodule per page, one screen per section of that page.
+  // `route` sits on the submodule: it lists the page under "Assigned modules", labelled with the submodule name.
+  {
+    key: "career-exit",
+    name: "Career & Exit",
+    sidebarLabel: "Career & Exit",
+    section: "My Workspace",
+    submodules: [
+      {
+        key: "movements",
+        name: "My Movements & Letters",
+        route: "/emp/movements",
+        screens: [
+          { key: "my-promotions", name: "Promotions", actions: ["View", "Accept", "Raise Query", "Download"] },
+          { key: "my-transfers", name: "Transfers", actions: ["View", "Download"] },
+          { key: "my-warnings", name: "Warnings", actions: ["View", "Acknowledge", "Download"] },
+          { key: "my-separation-records", name: "Resignation & Termination Records", actions: ["View", "Download"] },
+          { key: "my-referral-records", name: "Referrals Made", actions: ["View"] },
+          { key: "my-insurance-retirement", name: "Insurance & Retirement", actions: ["View"] },
+        ],
+      },
+      {
+        key: "resignation-exit",
+        name: "Resignation & Exit",
+        route: "/emp/resignation",
+        screens: [
+          { key: "my-resignation", name: "My Resignation", actions: ["View", "Create", "Withdraw"] },
+          { key: "my-exit-survey", name: "Exit Survey", actions: ["View", "Create"] },
+          { key: "my-full-final", name: "Full & Final Settlement", actions: ["View"] },
+        ],
+      },
+    ],
+  },
 ];
 
 /**

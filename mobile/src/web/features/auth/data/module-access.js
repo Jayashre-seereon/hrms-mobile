@@ -278,6 +278,7 @@ const SIDEBAR_SECTION_BY_MODULE = {
   workplace: "Projects & Tasks",
   projects: "Projects & Tasks",
   tasks: "Projects & Tasks",
+  assets: "Work & Assets",
   workspace: "My Workspace",
 };
 
@@ -312,26 +313,27 @@ const SIDEBAR_SECTION_ORDER = [
   "Time & Leave",
   "Payroll & Finance",
   "Projects & Tasks",
+  "Work & Assets",
   "My Workspace",
 ];
 
+// A submodule with its own `route` is one page whose screens are its sections, so the link carries the page name.
+const presentationOf = (module, submodule, screen) => ({
+  label: submodule.route ? submodule.name : screen.name,
+  sidebarLabel: module.sidebarLabel ?? module.name,
+  section: module.section,
+});
 const RBAC_SCREEN_PRESENTATION = new Map(
   RBAC_MODULES.flatMap((module) =>
     module.submodules.flatMap((submodule) =>
-      submodule.screens.map((screen) => [
-        `${module.key}.${screen.key}`,
-        { label: screen.name, sidebarLabel: module.sidebarLabel ?? module.name, section: module.section },
-      ]),
+      submodule.screens.map((screen) => [`${module.key}.${screen.key}`, presentationOf(module, submodule, screen)]),
     ),
   ),
 );
 const RBAC_SCREEN_PRESENTATION_BY_KEY = new Map(
   RBAC_MODULES.flatMap((module) =>
     module.submodules.flatMap((submodule) =>
-      submodule.screens.map((screen) => [
-        screen.key,
-        { label: screen.name, sidebarLabel: module.sidebarLabel ?? module.name, section: module.section },
-      ]),
+      submodule.screens.map((screen) => [screen.key, presentationOf(module, submodule, screen)]),
     ),
   ),
 );

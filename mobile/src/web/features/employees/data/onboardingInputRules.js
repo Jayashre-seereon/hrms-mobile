@@ -127,6 +127,13 @@ const isoDate = (d) =>
 
 /** The limits of the previous-employment date boxes: today and later cannot be picked. */
 export const FIRST_JOB_DATE = "1950-01-01";
+/** The earliest joining date of a new employee: tomorrow. */
+export const firstJoiningDate = () => {
+  const d = new Date();
+  d.setDate(d.getDate() + 1);
+  return isoDate(d);
+};
+
 export const lastJobDate = () => {
   const d = new Date();
   d.setDate(d.getDate() - 1);
@@ -176,6 +183,15 @@ const RULES = {
   // Personal
   firstName: { ...person("First name"), tab: "personal" },
   lastName: { ...person("Last name"), tab: "personal" },
+  // Only a new employee: an existing one keeps the date they joined on.
+  doj: {
+    label: "Date of joining",
+    tab: "job",
+    live: true,
+    createOnly: true,
+    check: (v) =>
+      !/^\d{4}-\d{2}-\d{2}$/.test(v) ? "enter a valid date" : v < firstJoiningDate() ? "must be a future date" : "",
+  },
   dob: {
     label: "Date of birth",
     tab: "personal",
@@ -381,6 +397,7 @@ export function applyInputRule(event) {
 export function liveInputError(input, leaving = false) {
   const rule = ruleFor(input.name);
   if (!rule?.refuse && !rule?.check && !rule?.format) return undefined;
+  if (rule.createOnly && input.form?.dataset.mode === "edit") return undefined;
   // A date typed only in part, or one that does not exist, reads as an empty value.
   if (input.validity?.badInput) return leaving ? `${rule.label}: enter a valid date` : "";
   const value = input.value;
@@ -412,7 +429,7 @@ export function findInputError(values, saved) {
   for (const name of [...Object.keys(RULES), ...numbered]) {
     const rule = ruleFor(name);
     const value = valueOf(name);
-    if (!rule?.check || !value || isMasked(value)) continue;
+    if (!rule?.check || !value || isMasked(value) || (rule.createOnly && saved)) continue;
     // A To date is checked again when its From date changed.
     if (unchanged(name) && (!name.endsWith("_to") || unchanged(pairOf(name)))) continue;
     const problem = rule.check(value, { name, valueOf });

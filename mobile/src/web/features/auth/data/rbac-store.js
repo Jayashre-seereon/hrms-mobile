@@ -155,6 +155,7 @@ export const SCREEN_ROUTES = {
   "asset-issuance": "/org/assets",
   "asset-transfers": "/org/assets",
   "asset-requests": "/org/assets",
+  "asset-condition-issues": "/org/assets",
   "my-assets": "/emp/assets",
   "my-tours": "/emp/tours",
   "all-tours": "/org/tours",
