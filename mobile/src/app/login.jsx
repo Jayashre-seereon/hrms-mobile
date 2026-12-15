@@ -43,9 +43,9 @@ export default function LoginScreen() {
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <Screen>
-        <View style={{ marginTop: 48, marginBottom: 8, gap: 6 }}>
-          <BrandLogo fixed />
-          <Muted>Employee self-service · sign in with your work account</Muted>
+        <View style={{ marginTop: 40, marginBottom: 12, gap: 8, alignItems: 'center' }}>
+          <BrandLogo fixed stacked />
+          <Muted style={{ textAlign: 'center' }}>Employee self-service · sign in with your work account</Muted>
         </View>
         <Card style={{ gap: 16 }}>
           <Field
