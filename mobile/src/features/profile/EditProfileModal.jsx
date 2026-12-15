@@ -373,11 +373,14 @@ function EditForm({ employeeId, record, startTab, wide, dirtyRef, onCancel, onCl
           options={[{ value: '', label: field.required ? 'Select' : 'Not set' }, ...field.options]}
           onChange={(v) => set(field, v)}
           error={errors[field.key]}
+          editIcon
         />
       );
     // Dates use the phone's date picker instead of typing YYYY-MM-DD.
     if (field.kind === 'date')
-      return <DateField label={label} value={value} onChange={(v) => set(field, v)} error={errors[field.key]} />;
+      return (
+        <DateField label={label} value={value} onChange={(v) => set(field, v)} error={errors[field.key]} editIcon />
+      );
     const plain = ['email', 'url'].includes(field.kind) || field.numeric || field.upper;
     const masked = field.sensitive ? maskedHint(record, field.key) : '';
     return (
@@ -393,6 +396,7 @@ function EditForm({ employeeId, record, startTab, wide, dirtyRef, onCancel, onCl
           autoCorrect={false}
           maxLength={field.max}
           multiline={field.kind === 'address' || field.kind === 'note'}
+          editIcon
         />
         {field.sameAs ? (
           <Pressable onPress={() => set(field, form[field.sameAs.key])} hitSlop={6} style={{ alignSelf: 'flex-start' }}>
@@ -483,6 +487,7 @@ function EditForm({ employeeId, record, startTab, wide, dirtyRef, onCancel, onCl
                     minimumDate={asDate(FIRST_JOB_DATE)}
                     maximumDate={asDate(lastJobDate())}
                     clearable={!x.required}
+                    editIcon
                   />
                 ) : (
                   <Field
@@ -492,6 +497,7 @@ function EditForm({ employeeId, record, startTab, wide, dirtyRef, onCancel, onCl
                     error={errors[`prev${i + 1}_${x.key}`]}
                     placeholder={PLACEHOLDER[x.kind]}
                     keyboardType={KEYBOARD[x.kind] ?? 'default'}
+                    editIcon
                   />
                 )}
               </View>

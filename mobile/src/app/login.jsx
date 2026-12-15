@@ -63,6 +63,7 @@ export default function LoginScreen() {
             value={password}
             onChangeText={setPassword}
             secureTextEntry
+            revealable
             textContentType="password"
             placeholder="••••••••"
             onSubmitEditing={submit}

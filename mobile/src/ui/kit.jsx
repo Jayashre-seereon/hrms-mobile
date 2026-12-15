@@ -134,7 +134,8 @@ export function Badge({ label, tone }) {
   );
 }
 /** Dropdown: opens a bottom sheet with the options. */
-export function Select({ label, value, options, onChange, placeholder = 'Select…', error }) {
+/** Labelled dropdown. `editIcon`: a pen instead of the arrow, like an editable `Field` with `editIcon`. */
+export function Select({ label, value, options, onChange, placeholder = 'Select…', error, editIcon }) {
   const c = useColors();
   const [open, setOpen] = useState(false);
   const selected = options.find((o) => o.value === value);
@@ -147,7 +148,7 @@ export function Select({ label, value, options, onChange, placeholder = 'Select�
         <Text style={{ color: selected ? c.text : c.muted, fontSize: 16, flex: 1 }} numberOfLines={1}>
           {selected?.label ?? placeholder}
         </Text>
-        <Ionicons name="chevron-down" size={18} color={c.muted} />
+        <Ionicons name={editIcon ? 'pencil-outline' : 'chevron-down'} size={editIcon ? 17 : 18} color={c.muted} />
       </Pressable>
       {error ? <Text style={{ color: c.danger, fontSize: 13 }}>{error}</Text> : null}
       <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
@@ -194,7 +195,8 @@ const WEB_INPUT = {
  * Date (or time) field with the native picker. Value is "YYYY-MM-DD" (or "HH:MM" for mode="time").
  * `clearable`: an optional date gets a clear button (onChange("")).
  */
-export function DateField({ label, value, onChange, mode = 'date', error, minimumDate, maximumDate, clearable }) {
+/** Labelled date / time picker. `editIcon`: a pen instead of the calendar, like an editable `Field` with `editIcon`. */
+export function DateField({ label, value, onChange, mode = 'date', error, minimumDate, maximumDate, clearable, editIcon }) {
   const c = useColors();
   const [open, setOpen] = useState(false);
   const current = (() => {
@@ -244,7 +246,11 @@ export function DateField({ label, value, onChange, mode = 'date', error, minimu
               <Ionicons name="close-circle" size={18} color={c.muted} />
             </Pressable>
           ) : null}
-          <Ionicons name={mode === 'time' ? 'time-outline' : 'calendar-outline'} size={18} color={c.muted} />
+          <Ionicons
+            name={editIcon ? 'pencil-outline' : mode === 'time' ? 'time-outline' : 'calendar-outline'}
+            size={editIcon ? 17 : 18}
+            color={c.muted}
+          />
         </Pressable>
       )}
       {error ? <Text style={{ color: c.danger, fontSize: 13 }}>{error}</Text> : null}
