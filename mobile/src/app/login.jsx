@@ -70,7 +70,7 @@ export default function LoginScreen() {
             returnKeyType="go"
           />
           <ErrorText>{error || notice}</ErrorText>
-          <Button title="Sign in" onPress={submit} loading={busy} />
+          <Button title="Sign in" onPress={submit} loading={busy} color="#2B387D" />
         </Card>
       </Screen>
     </KeyboardAvoidingView>
