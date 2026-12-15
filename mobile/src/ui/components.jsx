@@ -32,10 +32,13 @@ export function Card({ children, style }) {
   const c = useColors();
   return <View style={[styles.card, { backgroundColor: c.card, borderColor: c.border }, style]}>{children}</View>;
 }
-/** `size="sm"` is the web's small button; `icon` is an Ionicons name drawn before the text (after it with `iconAfter`). */
-export function Button({ title, onPress, loading, disabled, variant = 'primary', size, icon, iconAfter }) {
+/**
+ * `size="sm"` is the web's small button; `icon` is an Ionicons name drawn before the text (after it with `iconAfter`).
+ * `color` = a custom fill for a primary button (the sign-in button uses the brand navy).
+ */
+export function Button({ title, onPress, loading, disabled, variant = 'primary', size, icon, iconAfter, color }) {
   const c = useColors();
-  const bg = variant === 'primary' ? c.primary : variant === 'danger' ? c.danger : 'transparent';
+  const bg = variant === 'primary' ? color || c.primary : variant === 'danger' ? c.danger : 'transparent';
   const fg = variant === 'outline' ? c.text : c.primaryText;
   const small = size === 'sm';
   return (
