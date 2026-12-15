@@ -1,4 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useColors } from './theme';
@@ -63,24 +64,67 @@ export function Button({ title, onPress, loading, disabled, variant = 'primary',
     </Pressable>
   );
 }
-export function Field({ label, error, ...props }) {
+/**
+ * Labelled text box.
+ * - `editIcon` puts a pen at the right of an editable box (tapping it focuses the box), so a form that mixes editable
+ *   and locked boxes shows at a glance which ones can be changed.
+ * - `revealable` (with `secureTextEntry`) puts an eye at the right that shows / hides the password.
+ */
+export function Field({ label, error, editIcon, revealable, ...props }) {
   const c = useColors();
+  const ref = useRef(null);
+  const [shown, setShown] = useState(false);
+  const eye = revealable && props.secureTextEntry;
+  const pen = !eye && editIcon && props.editable !== false;
+  const input = (
+    <TextInput
+      placeholderTextColor={c.muted}
+      {...props}
+      {...(pen ? { ref } : null)}
+      {...(eye ? { secureTextEntry: !shown } : null)}
+      style={[
+        styles.input,
+        props.multiline && { height: undefined, minHeight: 96, paddingTop: 12, textAlignVertical: 'top' },
+        pen && { paddingRight: 42 },
+        eye && { paddingRight: 48 },
+        {
+          color: c.text,
+          borderColor: error ? c.danger : c.border,
+          backgroundColor: props.editable === false ? c.mutedBg : c.card,
+        },
+      ]}
+    />
+  );
   return (
     <View style={{ gap: 6 }}>
       {label ? <Text style={{ color: c.text, fontWeight: '600', fontSize: 14 }}>{label}</Text> : null}
-      <TextInput
-        placeholderTextColor={c.muted}
-        {...props}
-        style={[
-          styles.input,
-          props.multiline && { height: undefined, minHeight: 96, paddingTop: 12, textAlignVertical: 'top' },
-          {
-            color: c.text,
-            borderColor: error ? c.danger : c.border,
-            backgroundColor: props.editable === false ? c.mutedBg : c.card,
-          },
-        ]}
-      />
+      {eye ? (
+        <View>
+          {input}
+          <Pressable
+            onPress={() => setShown((v) => !v)}
+            hitSlop={10}
+            accessibilityRole="button"
+            accessibilityLabel={shown ? 'Hide password' : 'Show password'}
+            style={styles.pen}>
+            <Ionicons name={shown ? 'eye-off-outline' : 'eye-outline'} size={20} color={c.muted} />
+          </Pressable>
+        </View>
+      ) : pen ? (
+        <View>
+          {input}
+          <Pressable
+            onPress={() => ref.current?.focus()}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={typeof label === 'string' ? `Edit ${label.replace(/\s*\*$/, '')}` : 'Edit'}
+            style={props.multiline ? styles.penTop : styles.pen}>
+            <Ionicons name="pencil-outline" size={17} color={c.muted} />
+          </Pressable>
+        </View>
+      ) : (
+        input
+      )}
       {error ? <Text style={{ color: c.danger, fontSize: 13 }}>{error}</Text> : null}
     </View>
   );
@@ -126,6 +170,8 @@ const styles = StyleSheet.create({
   buttonSmall: { height: 38, borderRadius: 10, paddingHorizontal: 14 },
   buttonText: { fontSize: 16, fontWeight: '600' },
   input: { height: 48, borderWidth: 1, borderRadius: 12, paddingHorizontal: 14, fontSize: 16 },
+  pen: { position: 'absolute', right: 14, top: 0, bottom: 0, justifyContent: 'center' },
+  penTop: { position: 'absolute', right: 14, top: 14 },
   row: {
     flexDirection: 'row',
     justifyContent: 'space-between',
