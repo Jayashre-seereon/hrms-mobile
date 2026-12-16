@@ -6,7 +6,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { create } from 'zustand';
 import { useMenuItems } from '@/features/nav/menu';
 import { displayName, profileOf, useSession } from '@/store/session';
-import { BrandLogo } from './BrandLogo';
 import { MyAvatar } from './MyAvatar';
 import { useColors } from './theme';
 
@@ -97,29 +96,28 @@ export function SideMenu() {
             styles.drawer,
             { width: WIDTH, backgroundColor: c.sidebar, paddingTop: insets.top, transform: [{ translateX: x }] },
           ]}>
-          {/* Brand (web sidebar) + the signed-in user */}
+          {/* The signed-in user and the close button (no brand logo: the user asked for it to go) */}
           <View style={[styles.head, { borderBottomColor: c.sidebarBorder }]}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-              <View style={{ flex: 1 }}>
-                <BrandLogo dark />
-              </View>
+              <Pressable
+                onPress={() => go('/profile')}
+                style={[styles.user, { flex: 1, backgroundColor: c.sidebarAccent }]}>
+                <View style={[styles.avatar, { borderColor: c.sidebarActive }]}>
+                  <MyAvatar size={36} fill="transparent" textColor={c.sidebarText} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text numberOfLines={1} style={{ color: c.sidebarText, fontWeight: '700', fontSize: 15 }}>
+                    {name}
+                  </Text>
+                  <Text numberOfLines={1} style={{ color: c.sidebarMuted, fontSize: 12, textTransform: 'capitalize' }}>
+                    {[p.designation, role.toLowerCase()].filter(Boolean).join(' · ')}
+                  </Text>
+                </View>
+              </Pressable>
               <Pressable onPress={hide} hitSlop={10} accessibilityLabel="Close menu">
                 <Ionicons name="close" size={22} color={c.sidebarMuted} />
               </Pressable>
             </View>
-            <Pressable onPress={() => go('/profile')} style={[styles.user, { backgroundColor: c.sidebarAccent }]}>
-              <View style={[styles.avatar, { borderColor: c.sidebarActive }]}>
-                <MyAvatar size={36} fill="transparent" textColor={c.sidebarText} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text numberOfLines={1} style={{ color: c.sidebarText, fontWeight: '700', fontSize: 15 }}>
-                  {name}
-                </Text>
-                <Text numberOfLines={1} style={{ color: c.sidebarMuted, fontSize: 12, textTransform: 'capitalize' }}>
-                  {[p.designation, role.toLowerCase()].filter(Boolean).join(' · ')}
-                </Text>
-              </View>
-            </Pressable>
           </View>
 
           <ScrollView contentContainerStyle={{ paddingVertical: 8, paddingHorizontal: 10 }}>
