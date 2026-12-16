@@ -10,7 +10,7 @@ import { BrandLogo } from './BrandLogo';
 import { MyAvatar } from './MyAvatar';
 import { useColors } from './theme';
 
-/** Open / close the side menu from anywhere (☰ button, Menu tab). */
+/** Open / close the side menu from anywhere (the ☰ button; the Menu tab opens the menu sheet instead). */
 export const useSideMenu = create((set) => ({
   open: false,
   show: () => set({ open: true }),
@@ -28,9 +28,12 @@ export function MenuButton({ light = false }) {
       accessibilityLabel="Open menu"
       style={({ pressed }) => [
         styles.menuBtn,
-        { backgroundColor: light ? '#FFFFFF22' : c.mutedBg, opacity: pressed ? 0.7 : 1 },
+        light
+          ? { backgroundColor: '#FFFFFF22' }
+          : { backgroundColor: c.background, borderWidth: 1, borderColor: c.border, borderRadius: 19, width: 38, height: 38 },
+        { opacity: pressed ? 0.7 : 1 },
       ]}>
-      <Ionicons name="menu" size={22} color={light ? '#FFFFFF' : c.text} />
+      <Ionicons name="menu" size={20} color={light ? '#FFFFFF' : c.text} />
     </Pressable>
   );
 }

@@ -1,8 +1,8 @@
 /**
- * Employee dashboard, drawn like the web MyDashboardView on a phone: plain greeting header, today's punch card,
- * KPI cards, this month, quick actions, leave balance (+ holidays in the free space beside one leave card),
- * upcoming holidays, promotion and notices. Neutral surfaces; colour only for the primary button and for
- * attendance status (present green, absent red, leave gold — fixed, not the company colour).
+ * Employee dashboard (Home tab), top to bottom: greeting header with shift / manager / employee ID, today's punch card,
+ * My Overview (this month: present, absent, average hours, overtime), quick actions, a holiday calendar, leave balance,
+ * then promotion and notices when there are any. Everything comes from the server. Neutral cards; colour only on
+ * icons that carry a meaning (present green, absent red, holidays orange — fixed, not the company colour).
  */
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useQuery } from '@tanstack/react-query';
@@ -13,11 +13,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { getMySummary, getTodayStatus } from '@/api/attendance';
 import { loadEmployeeHolidays } from '@/api/holidays';
 import { getMyBalances } from '@/api/leave';
+import { HolidayMonth } from '@/features/dashboard/HolidayMonth';
 import Panel from '@/features/dashboard/Panel';
 import {
   AppraisalOutcomeCard,
   balanceLines,
-  DashboardKpis,
   DashPanel,
   NoticesCard,
   round,
@@ -30,13 +30,14 @@ import { Button, ErrorText, Muted } from '@/ui/components';
 import { Progress, Skeleton } from '@/ui/dashboard';
 import { fmtTime } from '@/ui/format';
 import { HelpAlerts } from '@/ui/HelpAlerts';
+import { MenuButton } from '@/ui/SideMenu';
 import { MyAvatar } from '@/ui/MyAvatar';
 import { isNoEmployeeProfile } from '@/ui/NoEmployeeProfile';
-import { MenuButton } from '@/ui/SideMenu';
 import { useColors } from '@/ui/theme';
+import { tone } from '@/ui/tones';
 
 const num = (v) => (v == null || Number.isNaN(Number(v)) ? null : Number(v));
-const hours = (v) => (num(v) == null ? '—' : `${Number(v).toFixed(1)}h`);
+const oneDecimal = (v) => (num(v) == null ? null : Number(v).toFixed(1));
 const greeting = () => {
   const h = new Date().getHours();
   return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
@@ -49,91 +50,129 @@ const monthName = (period) => {
   const d = m ? new Date(Number(m[1]), Number(m[2]) - 1, 1) : new Date();
   return d.toLocaleDateString([], { month: 'long', year: 'numeric' });
 };
-/** Days from today to a YYYY-MM-DD date: "Today", "Tomorrow", "In 10 days". */
+/** Days from today to a YYYY-MM-DD date: "today", "tomorrow", "in 10 days". */
 function daysAway(isoDate) {
   const [y, m, d] = String(isoDate).split('-').map(Number);
   const now = new Date();
   const diff = Math.round((new Date(y, m - 1, d) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 86_400_000);
-  return diff <= 0 ? 'Today' : diff === 1 ? 'Tomorrow' : `In ${diff} days`;
+  return diff <= 0 ? 'today' : diff === 1 ? 'tomorrow' : `in ${diff} days`;
 }
 
-// Fixed attendance colours, the same as the attendance calendar (AttendanceHistoryBody STATUS_TONE).
-const PRESENT = { light: ['#047857', '#E3F5EC'], dark: ['#34D399', '#0F2E24'] };
-const ABSENT = { light: ['#DC2626', '#FDECEC'], dark: ['#F87171', '#3A1414'] };
-
-// Leave boxes are LEAVE_BOX wide with GAP between them. When they leave at least HOLIDAYS_MIN of the leave card's
-// inner width free, the next holidays fill that space instead of a separate "Upcoming holidays" card.
-const LEAVE_BOX = 140;
 const GAP = 10;
-const HOLIDAYS_MIN = 150;
+// Leave boxes share the row when each can be at least this wide; otherwise they scroll sideways.
+const LEAVE_BOX = 140;
 // Screen padding (16 + 16) + card padding (16 + 16) + card border (1 + 1).
 const PANEL_INSET = 66;
 
-function Clock() {
-  const c = useColors();
+/** The current time, refreshed every 15 seconds. */
+function useNow() {
   const [now, setNow] = useState(new Date());
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 15_000);
     return () => clearInterval(t);
   }, []);
-  return (
-    <Text style={{ color: c.text, fontSize: 34, fontWeight: '700', letterSpacing: 0.3 }}>
-      {now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-    </Text>
-  );
+  return now;
+}
+/** "12:08 PM" → { main: '12:08', suffix: 'PM' } (any locale's am / pm marker). */
+function splitTime(d) {
+  const t = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const m = /^(.*?)\s*([AaPp]\.?\s?[Mm]\.?)$/.exec(t);
+  return m ? { main: m[1], suffix: m[2].replace(/[.\s]/g, '').toUpperCase() } : { main: t, suffix: '' };
+}
+/** Minutes after midnight of "09:00", "09:00:00" or a date-time; null when there is no time in it. */
+const minutesOf = (v) => {
+  const m = /(\d{1,2}):(\d{2})/.exec(String(v ?? ''));
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+};
+const span = (mins) => (mins >= 60 ? `${Math.floor(mins / 60)}h${mins % 60 ? ` ${mins % 60}m` : ''}` : `${mins}m`);
+/** Where now is inside today's shift: { ratio 0..1, label "Starts in 1h 10m" / "4h 12m left" / "Shift over" }. */
+function shiftProgress(shift, now) {
+  const start = minutesOf(shift?.start);
+  let end = minutesOf(shift?.end);
+  if (start == null || end == null) return null;
+  if (end <= start) end += 1440; // night shift
+  let cur = now.getHours() * 60 + now.getMinutes();
+  if (cur < start && cur + 1440 <= end) cur += 1440; // after midnight, still inside a night shift
+  const ratio = Math.min(1, Math.max(0, (cur - start) / (end - start)));
+  const label = cur < start ? `Starts in ${span(start - cur)}` : cur >= end ? 'Shift over' : `${span(end - cur)} left`;
+  return { ratio, label };
 }
 
-function InfoChip({ icon, label, value }) {
+/** A soft filled pill in the home card: icon and value (Manager, Employee ID). Hidden when there is no value. */
+function InfoPill({ icon, label, value }) {
   const c = useColors();
+  if (!value) return null;
   return (
-    <View style={[styles.chip, { borderColor: c.border, backgroundColor: c.card }]}>
-      <Ionicons name={icon} size={13} color={c.muted} />
-      <Text numberOfLines={1} style={{ color: c.muted, fontSize: 12 }}>
-        {label}
-      </Text>
-      <Text numberOfLines={1} style={{ color: c.text, fontSize: 12, fontWeight: '600', flexShrink: 1 }}>
+    <View accessible accessibilityLabel={`${label}: ${value}`} style={[styles.pill, { backgroundColor: c.mutedBg }]}>
+      <Ionicons name={icon} size={14} color={c.primary} />
+      <Text numberOfLines={1} style={{ color: c.text, fontSize: 12.5, fontWeight: '600', flexShrink: 1 }}>
         {value}
       </Text>
     </View>
   );
 }
 
-function TimeBox({ icon, label, value }) {
+/** Check in / Check out: tinted icon, label, time. */
+function TimeBox({ icon, toneName, label, value }) {
   const c = useColors();
+  const [fg, bg] = tone(c, toneName);
   return (
-    <View style={[styles.timeBox, { borderColor: c.border }]}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-        <Ionicons name={icon} size={13} color={c.muted} />
-        <Text style={{ color: c.muted, fontSize: 12 }}>{label}</Text>
+    <View style={[styles.timeBox, { backgroundColor: c.background, borderColor: c.border }]}>
+      <View style={[styles.timeIcon, { backgroundColor: bg }]}>
+        <Ionicons name={icon} size={14} color={fg} />
       </View>
-      <Text style={{ color: c.text, fontSize: 16, fontWeight: '700', marginTop: 2 }}>{value}</Text>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text numberOfLines={1} style={{ color: c.muted, fontSize: 11 }}>
+          {label}
+        </Text>
+        <Text numberOfLines={1} style={{ color: c.text, fontSize: 14, fontWeight: '800' }}>
+          {value}
+        </Text>
+      </View>
     </View>
   );
 }
 
-function MonthStat({ icon, color, label, value }) {
+/**
+ * A My Overview card: neutral background, the label with a tinted icon bubble, the big number (with its unit) and an
+ * optional bar (share of the working days) in the tone colour, and a short note. Opens the attendance history.
+ */
+function OverviewTile({ icon, toneName, label, value, unit, ratio, note, onPress }) {
   const c = useColors();
+  const [fg, bg] = tone(c, toneName);
+  const shown = value != null && value !== '';
   return (
-    <View style={[styles.monthStat, { backgroundColor: c.mutedBg }]}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-        <Ionicons name={icon} size={13} color={color ?? c.muted} />
-        <Text style={{ color: c.muted, fontSize: 12 }}>{label}</Text>
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`${label}: ${shown ? `${value}${unit ?? ''}` : 'not available'}`}
+      style={({ pressed }) => [
+        styles.overview,
+        { backgroundColor: c.background, borderColor: c.border, opacity: pressed ? 0.85 : 1 },
+      ]}>
+      <View style={styles.overviewHead}>
+        <Text numberOfLines={1} style={{ flex: 1, color: c.text, fontSize: 12.5, fontWeight: '700' }}>
+          {label}
+        </Text>
+        <View style={[styles.bubble, { backgroundColor: bg }]}>
+          <Ionicons name={icon} size={14} color={fg} />
+        </View>
       </View>
-      <Text style={{ color: c.text, fontSize: 22, fontWeight: '700', marginTop: 2 }}>{value ?? '—'}</Text>
-    </View>
-  );
-}
-
-function DateChip({ iso, size = 44 }) {
-  const c = useColors();
-  const d = new Date(`${iso}T00:00:00`);
-  return (
-    <View style={[styles.dateChip, { width: size, height: size, backgroundColor: c.goldSoft }]}>
-      <Text style={{ color: c.goldText, fontSize: size > 40 ? 16 : 14, fontWeight: '800' }}>{d.getDate()}</Text>
-      <Text style={{ color: c.goldText, fontSize: 9.5, fontWeight: '700' }}>
-        {d.toLocaleDateString([], { month: 'short' }).toUpperCase()}
+      <Text numberOfLines={1} style={{ color: fg, fontSize: 24, fontWeight: '800', letterSpacing: -0.4 }}>
+        {shown ? value : '—'}
+        {shown && unit ? <Text style={{ fontSize: 12.5, fontWeight: '700' }}>{unit}</Text> : null}
       </Text>
-    </View>
+      {ratio != null ? (
+        <View style={[styles.track, { backgroundColor: c.mutedBg }]}>
+          <View style={[styles.fill, { backgroundColor: fg, width: `${Math.round(Math.min(1, Math.max(0, ratio)) * 100)}%` }]} />
+        </View>
+      ) : null}
+      {note ? (
+        <Text numberOfLines={1} style={{ color: c.muted, fontSize: 11, fontWeight: '500' }}>
+          {note}
+        </Text>
+      ) : null}
+    </Pressable>
   );
 }
 
@@ -162,43 +201,14 @@ function LeaveBox({ line: l, style }) {
   );
 }
 
-/** The next two holidays, in the free space beside the leave box. Opens the holiday calendar. */
-function HolidaysBox({ holidays }) {
+/**
+ * Today's punch status (GET /attendance/today), the lower half of the home card: the date, the time with the status
+ * pill, where now is in the shift, check in / check out and a button to the punch card.
+ */
+function TodaySection({ query }) {
   const c = useColors();
   const router = useRouter();
-  return (
-    <Pressable
-      onPress={() => router.push('/holidays')}
-      accessibilityRole="button"
-      accessibilityLabel="Upcoming holidays, see all"
-      style={({ pressed }) => [styles.box, { flex: 1, borderColor: c.border, opacity: pressed ? 0.85 : 1 }]}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-        <Text numberOfLines={1} style={{ flex: 1, color: c.text, fontSize: 13, fontWeight: '600' }}>
-          Upcoming holidays
-        </Text>
-        <Ionicons name="chevron-forward" size={13} color={c.muted} />
-      </View>
-      {holidays.slice(0, 2).map((h) => (
-        <View key={h.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <DateChip iso={h.date} size={36} />
-          <View style={{ flex: 1 }}>
-            <Text numberOfLines={1} style={{ color: c.text, fontWeight: '600', fontSize: 12.5 }}>
-              {h.name}
-            </Text>
-            <Text numberOfLines={1} style={{ color: c.muted, fontSize: 11 }}>
-              {daysAway(h.date)}
-            </Text>
-          </View>
-        </View>
-      ))}
-    </Pressable>
-  );
-}
-
-/** Today's punch status (GET /attendance/today) with a button to the punch card. */
-function TodayCard({ query }) {
-  const c = useColors();
-  const router = useRouter();
+  const now = useNow();
   const error = isNoEmployeeProfile(query.error) ? null : query.error;
   const t = query.data;
   const punchedIn = Boolean(t?.is_punched_in);
@@ -207,59 +217,79 @@ function TodayCard({ query }) {
   const lastOut = [...punches].reverse().find((x) => x.out_time);
   const checkIn = punchedIn ? fmtTime(open?.in_time ?? t?.active_punch?.punch_in) : fmtTime(punches[0]?.in_time);
   const missed = t?.missed_punch_outs?.length ?? 0;
-  const [statusFg, statusBg] = punchedIn
-    ? PRESENT[c.isDark ? 'dark' : 'light']
-    : t?.locked
-      ? [c.goldText, c.goldSoft]
-      : [c.muted, c.mutedBg];
+  const [statusFg, statusBg] = punchedIn ? tone(c, 'green') : t?.locked ? [c.goldText, c.goldSoft] : [c.muted, c.mutedBg];
+  const time = splitTime(now);
+  const progress = shiftProgress(t?.shift, now);
   return (
-    <Panel style={{ gap: 14 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' }}>
-        <View style={{ gap: 2 }}>
-          <Text style={{ color: c.text, fontWeight: '700', fontSize: 15 }}>Today</Text>
-          <Text style={{ color: c.muted, fontSize: 12 }}>
-            {new Date().toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'short' })}
+    <View style={{ gap: 14 }}>
+      <View style={{ gap: 2 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <Ionicons name="calendar-clear-outline" size={14} color={c.primary} />
+          <Text numberOfLines={1} style={{ flex: 1, color: c.muted, fontSize: 12.5, fontWeight: '600' }}>
+            Today · {now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'short' })}
           </Text>
         </View>
-        {!query.isLoading && !error ? (
-          <View style={[styles.status, { backgroundColor: statusBg }]}>
-            <View style={[styles.dot, { backgroundColor: statusFg }]} />
-            <Text style={{ color: statusFg, fontSize: 12, fontWeight: '700' }}>
-              {punchedIn ? 'Checked in' : t?.locked ? 'Locked' : 'Not checked in'}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <View style={{ flex: 1, flexDirection: 'row', alignItems: 'flex-end', gap: 6 }}>
+            <Text style={{ color: c.text, fontSize: 36, lineHeight: 42, fontWeight: '800', letterSpacing: -0.8 }}>
+              {time.main}
             </Text>
+            {time.suffix ? (
+              <Text style={{ color: c.muted, fontSize: 14, fontWeight: '700', marginBottom: 7 }}>{time.suffix}</Text>
+            ) : null}
           </View>
-        ) : null}
+          {!query.isLoading && !error ? (
+            <View style={[styles.status, { backgroundColor: statusBg }]}>
+              <View style={[styles.dot, { backgroundColor: statusFg }]} />
+              <Text style={{ color: statusFg, fontSize: 12, fontWeight: '700' }}>
+                {punchedIn ? 'Checked in' : t?.locked ? 'Locked' : 'Not checked in'}
+              </Text>
+            </View>
+          ) : null}
+        </View>
       </View>
 
-      <Clock />
+      {t?.shift ? (
+        <View style={{ gap: 7 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <Ionicons name="briefcase-outline" size={14} color={c.muted} />
+            <Text numberOfLines={1} style={{ flex: 1, color: c.text, fontSize: 13, fontWeight: '600' }}>
+              {t.shift.name}
+            </Text>
+            {progress ? <Text style={{ color: c.muted, fontSize: 12, fontWeight: '600' }}>{progress.label}</Text> : null}
+          </View>
+          {progress ? (
+            <View style={[styles.shiftTrack, { backgroundColor: c.mutedBg }]}>
+              <View style={[styles.shiftFill, { backgroundColor: c.primary, width: `${Math.round(progress.ratio * 100)}%` }]} />
+            </View>
+          ) : null}
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+            <Text style={{ color: c.muted, fontSize: 11.5 }}>{fmtTime(t.shift.start)}</Text>
+            <Text style={{ color: c.muted, fontSize: 11.5 }}>{fmtTime(t.shift.end)}</Text>
+          </View>
+        </View>
+      ) : null}
 
       {query.isLoading ? (
-        <Skeleton height={62} radius={12} />
+        <Skeleton height={52} radius={14} />
       ) : error ? (
         <ErrorText>{errorMessage(error, 'Could not load today’s status.')}</ErrorText>
       ) : (
         <View style={{ flexDirection: 'row', gap: GAP }}>
-          <TimeBox icon="log-in-outline" label="Check in" value={checkIn} />
-          <TimeBox icon="log-out-outline" label="Check out" value={punchedIn ? '—' : fmtTime(lastOut?.out_time)} />
+          <TimeBox icon="log-in-outline" toneName="green" label="Check in" value={checkIn} />
+          <TimeBox
+            icon="log-out-outline"
+            toneName="orange"
+            label="Check out"
+            value={punchedIn ? '—' : fmtTime(lastOut?.out_time)}
+          />
         </View>
       )}
-
-      {t?.shift ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-          <Ionicons name="briefcase-outline" size={13} color={c.muted} />
-          <Text style={{ color: c.muted, fontSize: 12.5 }}>
-            {t.shift.name} · {fmtTime(t.shift.start)} – {fmtTime(t.shift.end)}
-          </Text>
-        </View>
-      ) : null}
 
       {missed ? (
         <Pressable
           onPress={() => router.push('/attendance/regularisation')}
-          style={({ pressed }) => [
-            styles.notice,
-            { backgroundColor: c.goldSoft, borderColor: c.goldSoft, opacity: pressed ? 0.85 : 1 },
-          ]}>
+          style={({ pressed }) => [styles.notice, { backgroundColor: c.goldSoft, opacity: pressed ? 0.85 : 1 }]}>
           <Ionicons name="warning-outline" size={14} color={c.goldText} />
           <Text style={{ flex: 1, color: c.goldText, fontSize: 12.5, fontWeight: '600' }}>
             {missed} missed punch-out{missed > 1 ? 's' : ''} — regularise
@@ -270,10 +300,12 @@ function TodayCard({ query }) {
 
       <Button
         title={punchedIn ? 'Go to punch out' : 'Go to punch in'}
+        icon="finger-print-outline"
         variant={punchedIn ? 'outline' : 'primary'}
         onPress={() => router.navigate({ pathname: '/attendance', params: { section: 'mark' } })}
+        style={{ height: 42, borderRadius: 12 }}
       />
-    </Panel>
+    </View>
   );
 }
 
@@ -312,38 +344,33 @@ export default function SelfDashboard() {
   // Like the web dashboard: no linked employee record (403 "No employee profile") → empty values, no error.
   const noProfile = isNoEmployeeProfile(today.error) || isNoEmployeeProfile(summary.error);
   const s = summary.data;
+  const workDays = num(s?.working_days);
+  const openHistory = () => router.push('/attendance/history');
   const name = displayName(me);
-  const subtitle = [p.designation, p.department, p.branch_name].filter(Boolean).join(' · ') || p.company_name || '';
+  const subtitle = [p.designation, p.department].filter(Boolean).join(' · ') || p.company_name || '';
 
-  const todayIso = localIso();
   const holidaysOn = hasModule('attendance', 'leave');
-  const upcoming = (holidays.data ?? []).filter((h) => h.date >= todayIso).slice(0, 4);
+  const nextHoliday = (holidays.data ?? []).find((h) => h.date >= localIso());
 
   const leaveOn = hasModule('leave');
   const leave = leaveOn ? balanceLines(balances.data) : [];
   const leaveTotal = leave.reduce((sum, l) => sum + l.entitled, 0);
   const leaveLeft = leaveTotal - leave.reduce((sum, l) => sum + l.used + l.pending, 0);
-  // Room inside the leave card: one box leaves space for the next holidays; boxes that fit share the width;
-  // more than fit scroll sideways.
+  // Boxes that fit share the card's width; more than fit scroll sideways.
   const inner = width - PANEL_INSET;
-  const boxesWidth = leave.length * LEAVE_BOX + Math.max(0, leave.length - 1) * GAP;
-  const holidaysBeside = leave.length > 0 && upcoming.length > 0 && inner - boxesWidth - GAP >= HOLIDAYS_MIN;
-  const boxesFit = boxesWidth <= inner;
-
-  const present = PRESENT[c.isDark ? 'dark' : 'light'][0];
-  const absent = ABSENT[c.isDark ? 'dark' : 'light'][0];
+  const boxesFit = leave.length * LEAVE_BOX + Math.max(0, leave.length - 1) * GAP <= inner;
 
   const actions = [
-    { icon: 'airplane-outline', label: 'Apply leave', href: '/leave/apply', show: leaveOn },
-    { icon: 'calendar-outline', label: 'History', href: '/attendance/history', show: hasModule('attendance') },
-    { icon: 'time-outline', label: 'Regularise', href: '/attendance/regularisation', show: hasModule('attendance') },
+    { icon: 'airplane-outline', tone: 'orange', label: 'Apply leave', href: '/leave/apply', show: leaveOn },
+    { icon: 'calendar-outline', tone: 'blue', label: 'History', href: '/attendance/history', show: hasModule('attendance') },
+    { icon: 'time-outline', tone: 'teal', label: 'Regularise', href: '/attendance/regularisation', show: hasModule('attendance') },
     // Web: /emp/timesheets belongs to no module (module-routes.json) — offered without the attendance module.
-    { icon: 'document-text-outline', label: 'Timesheets', href: '/timesheets', show: true },
-    { icon: 'wallet-outline', label: 'Payslips', href: '/payslips', show: hasModule('payroll') },
+    { icon: 'document-text-outline', tone: 'slate', label: 'Timesheets', href: '/timesheets', show: true },
+    { icon: 'wallet-outline', tone: 'violet', label: 'Payslips', href: '/payslips', show: hasModule('payroll') },
     // Web module-routes.json: /emp/holidays needs the attendance module.
-    { icon: 'sunny-outline', label: 'Holidays', href: '/holidays', show: hasModule('attendance') },
-    { icon: 'folder-open-outline', label: 'Documents', href: '/documents', show: hasModule('documents') },
-    { icon: 'chatbubble-ellipses-outline', label: 'Grievance', href: '/complaints', show: hasModule('helpdesk') },
+    { icon: 'sunny-outline', tone: 'gold', label: 'Holidays', href: '/holidays', show: hasModule('attendance') },
+    { icon: 'folder-open-outline', tone: 'blue', label: 'Documents', href: '/documents', show: hasModule('documents') },
+    { icon: 'chatbubble-ellipses-outline', tone: 'teal', label: 'Grievance', href: '/complaints', show: hasModule('helpdesk') },
   ].filter((a) => a.show);
 
   return (
@@ -351,33 +378,59 @@ export default function SelfDashboard() {
       <ScrollView
         contentContainerStyle={styles.body}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={c.primary} colors={[c.primary]} />}>
-        {/* Top bar: menu, help, alerts */}
+        {/* Top bar: the ☰ sidebar on the left, help and alerts on the right */}
         <View style={styles.topBar}>
           <MenuButton />
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <HelpAlerts light={false} />
-          </View>
+          <View style={{ flex: 1 }} />
+          <HelpAlerts light={false} />
         </View>
 
-        {/* Greeting */}
-        <View style={{ gap: 12 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-            <MyAvatar size={52} fill={c.mutedBg} textColor={c.text} borderColor={c.border} />
-            <View style={{ flex: 1 }}>
-              <Text numberOfLines={1} style={{ color: c.text, fontSize: 21, fontWeight: '800' }}>
-                {greeting()}, {name.split(' ')[0]}
+        {/* Home card: photo, greeting, name, designation · department, manager and ID pills; a divider; then today's
+            punch status (the shift name shows in the shift row there). Soft shadow and no border in light mode; a
+            hairline border in dark mode, where a shadow does not show. */}
+        <View
+          style={[
+            styles.homeCard,
+            {
+              backgroundColor: c.card,
+              shadowColor: c.primaryDark,
+              borderWidth: c.isDark ? StyleSheet.hairlineWidth : 0,
+              borderColor: c.border,
+            },
+          ]}>
+          <Pressable
+            onPress={() => router.navigate('/profile')}
+            accessibilityRole="button"
+            accessibilityLabel="Open my profile"
+            style={({ pressed }) => [styles.header, { opacity: pressed ? 0.8 : 1 }]}>
+            <View style={[styles.avatarRing, { borderColor: c.primarySoft }]}>
+              <MyAvatar size={56} fill={c.mutedBg} textColor={c.text} borderColor={c.card} />
+            </View>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text numberOfLines={1} style={{ color: c.muted, fontSize: 13 }}>
+                {greeting()} 👋
+              </Text>
+              <Text numberOfLines={1} style={{ color: c.text, fontSize: 21, fontWeight: '800', letterSpacing: -0.3 }}>
+                {name}
               </Text>
               {subtitle ? (
-                <Text numberOfLines={2} style={{ color: c.muted, fontSize: 13, marginTop: 2 }}>
+                <Text numberOfLines={2} style={{ color: c.muted, fontSize: 13 }}>
                   {subtitle}
                 </Text>
               ) : null}
             </View>
-          </View>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-            <InfoChip icon="time-outline" label="Shift" value={today.data?.shift?.name ?? '—'} />
-            <InfoChip icon="person-outline" label="Manager" value={extras.managerName ?? '—'} />
-          </View>
+            <View style={[styles.chevron, { backgroundColor: c.mutedBg }]}>
+              <Ionicons name="chevron-forward" size={16} color={c.muted} />
+            </View>
+          </Pressable>
+          {extras.managerName || p.employee_code ? (
+            <View style={styles.pills}>
+              <InfoPill icon="person-outline" label="Manager" value={extras.managerName} />
+              <InfoPill icon="id-card-outline" label="Employee ID" value={p.employee_code} />
+            </View>
+          ) : null}
+          <View style={[styles.divider, { backgroundColor: c.border }]} />
+          <TodaySection query={today} />
         </View>
 
         {noProfile ? (
@@ -386,31 +439,57 @@ export default function SelfDashboard() {
           </Panel>
         ) : null}
 
-        <TodayCard query={today} />
-
-        <DashboardKpis summary={s} balances={balances.data} payslips={extras.payslips} />
-
-        {/* This month */}
+        {/* My Overview: this month's attendance */}
         {hasModule('attendance') ? (
           <DashPanel
-            title="This month"
+            title="My Overview"
             subtitle={
               s ? `${monthName(s.period)}${s.working_days != null ? ` · ${s.working_days} working days` : ''}` : monthName()
             }
             action="History"
             onAction={() => router.push('/attendance/history')}>
             {summary.isLoading ? (
-              <Skeleton height={150} radius={12} />
+              <Skeleton height={190} radius={14} />
             ) : summary.error && !noProfile ? (
               <ErrorText>{errorMessage(summary.error, 'Could not load this month’s attendance.')}</ErrorText>
             ) : (
               <View style={styles.grid2}>
-                <MonthStat icon="checkmark-circle-outline" color={present} label="Present" value={s?.present_days} />
-                <MonthStat icon="close-circle-outline" color={absent} label="Absent" value={s?.absent_days} />
-                <MonthStat icon="airplane-outline" color={c.goldText} label="On leave" value={s?.leave_days} />
-                <MonthStat icon="alarm-outline" label="Late marks" value={s?.late_marks} />
-                <MonthStat icon="hourglass-outline" label="Avg hours" value={hours(s?.avg_work_hours)} />
-                <MonthStat icon="flash-outline" label="Overtime" value={hours(s?.overtime_hours)} />
+                <OverviewTile
+                  icon="checkmark-circle"
+                  toneName="green"
+                  label="Present"
+                  value={num(s?.present_days)}
+                  ratio={workDays ? num(s?.present_days) / workDays : null}
+                  note={workDays ? `of ${workDays} working days` : 'days this month'}
+                  onPress={openHistory}
+                />
+                <OverviewTile
+                  icon="close-circle"
+                  toneName="red"
+                  label="Absent"
+                  value={num(s?.absent_days)}
+                  ratio={workDays ? num(s?.absent_days) / workDays : null}
+                  note={workDays ? `of ${workDays} working days` : 'days this month'}
+                  onPress={openHistory}
+                />
+                <OverviewTile
+                  icon="hourglass"
+                  toneName="blue"
+                  label="Avg hours"
+                  value={oneDecimal(s?.avg_work_hours)}
+                  unit=" h"
+                  note="per working day"
+                  onPress={openHistory}
+                />
+                <OverviewTile
+                  icon="flash"
+                  toneName="violet"
+                  label="Overtime"
+                  value={oneDecimal(s?.overtime_hours)}
+                  unit=" h"
+                  note="this month"
+                  onPress={openHistory}
+                />
               </View>
             )}
           </DashPanel>
@@ -420,38 +499,48 @@ export default function SelfDashboard() {
         {actions.length ? (
           <DashPanel title="Quick actions">
             <View style={styles.qaGrid}>
-              {actions.map((a) => (
-                <Pressable
-                  key={a.href}
-                  onPress={() => router.push(a.href)}
-                  style={({ pressed }) => [styles.qa, { opacity: pressed ? 0.7 : 1 }]}>
-                  <View style={[styles.qaIcon, { backgroundColor: c.mutedBg }]}>
-                    <Ionicons name={a.icon} size={20} color={c.text} />
-                  </View>
-                  <Text numberOfLines={1} style={{ color: c.text, fontSize: 11.5, fontWeight: '500' }}>
-                    {a.label}
-                  </Text>
-                </Pressable>
-              ))}
+              {actions.map((a) => {
+                const [fg, bg] = tone(c, a.tone);
+                return (
+                  <Pressable
+                    key={a.href}
+                    onPress={() => router.push(a.href)}
+                    accessibilityRole="button"
+                    style={({ pressed }) => [styles.qa, { opacity: pressed ? 0.6 : 1 }]}>
+                    <View style={[styles.qaIcon, { backgroundColor: bg }]}>
+                      <Ionicons name={a.icon} size={21} color={fg} />
+                    </View>
+                    <Text numberOfLines={1} style={{ color: c.text, fontSize: 11.5, fontWeight: '600' }}>
+                      {a.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
             </View>
           </DashPanel>
         ) : null}
 
-        {/* Leave balance (with the next holidays beside a single leave box) */}
+        {/* Holidays as a month calendar */}
+        {holidaysOn && holidays.data ? (
+          <DashPanel
+            title="Upcoming holidays"
+            subtitle={nextHoliday ? `Next: ${nextHoliday.name}, ${daysAway(nextHoliday.date)}` : 'No upcoming holidays'}
+            action="See all"
+            onAction={() => router.push('/holidays')}>
+            <HolidayMonth holidays={holidays.data} />
+          </DashPanel>
+        ) : holidaysOn && holidays.isLoading ? (
+          <Skeleton height={320} radius={18} />
+        ) : null}
+
+        {/* Leave balance */}
         {leave.length ? (
           <DashPanel
-            title={holidaysBeside ? 'Leave & holidays' : 'Leave balance'}
+            title="Leave balance"
             subtitle={`${round(leaveLeft)} of ${round(leaveTotal)} days left this year`}
             action="Apply leave"
             onAction={() => router.push('/leave/apply')}>
-            {holidaysBeside ? (
-              <View style={{ flexDirection: 'row', gap: GAP }}>
-                {leave.map((l) => (
-                  <LeaveBox key={`${l.code}-${l.name}`} line={l} style={{ width: LEAVE_BOX }} />
-                ))}
-                <HolidaysBox holidays={upcoming} />
-              </View>
-            ) : boxesFit ? (
+            {boxesFit ? (
               <View style={{ flexDirection: 'row', gap: GAP }}>
                 {leave.map((l) => (
                   <LeaveBox key={`${l.code}-${l.name}`} line={l} style={{ flex: 1 }} />
@@ -467,37 +556,6 @@ export default function SelfDashboard() {
           </DashPanel>
         ) : null}
 
-        {/* Upcoming holidays (unless already shown beside the leave box) */}
-        {holidaysOn && holidays.data && !holidaysBeside ? (
-          <DashPanel title="Upcoming holidays" action="See all" onAction={() => router.push('/holidays')}>
-            {upcoming.length ? (
-              <View style={{ gap: 12 }}>
-                {upcoming.map((h) => {
-                  const d = new Date(`${h.date}T00:00:00`);
-                  return (
-                    <View key={h.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                      <DateChip iso={h.date} />
-                      <View style={{ flex: 1 }}>
-                        <Text numberOfLines={1} style={{ color: c.text, fontWeight: '600', fontSize: 14 }}>
-                          {h.name}
-                        </Text>
-                        <Text numberOfLines={1} style={{ color: c.muted, fontSize: 12 }}>
-                          {[d.toLocaleDateString([], { weekday: 'long' }), h.type, h.paid ? 'Paid' : 'Unpaid']
-                            .filter(Boolean)
-                            .join(' · ')}
-                        </Text>
-                      </View>
-                      <Text style={{ color: c.muted, fontSize: 12 }}>{daysAway(h.date)}</Text>
-                    </View>
-                  );
-                })}
-              </View>
-            ) : (
-              <Muted style={{ fontSize: 13 }}>No upcoming holidays.</Muted>
-            )}
-          </DashPanel>
-        ) : null}
-
         <AppraisalOutcomeCard />
         <NoticesCard />
       </ScrollView>
@@ -506,27 +564,55 @@ export default function SelfDashboard() {
 }
 
 const styles = StyleSheet.create({
-  body: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 32, gap: 14 },
-  topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  chip: {
+  body: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 32, gap: 14 },
+  topBar: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  homeCard: {
+    borderRadius: 22,
+    padding: 16,
+    gap: 14,
+    shadowOpacity: 0.08,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 3,
+  },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  avatarRing: { borderWidth: 3, borderRadius: 34 },
+  chevron: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  pills: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  pill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    borderWidth: 1,
-    borderRadius: 999,
-    paddingHorizontal: 11,
-    paddingVertical: 6,
+    gap: 6,
     maxWidth: '100%',
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
   },
+  divider: { height: StyleSheet.hairlineWidth, marginHorizontal: -16 },
+  shiftTrack: { height: 8, borderRadius: 4, overflow: 'hidden' },
+  shiftFill: { height: 8, borderRadius: 4 },
+  timeIcon: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   status: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
   dot: { width: 6, height: 6, borderRadius: 3 },
-  timeBox: { flex: 1, borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10 },
-  notice: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 9 },
+  timeBox: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderWidth: 1,
+    borderRadius: 14,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  notice: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 9 },
   grid2: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP },
-  monthStat: { flexBasis: '47%', flexGrow: 1, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12 },
-  qaGrid: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -4 },
-  qa: { width: '25%', alignItems: 'center', gap: 6, paddingVertical: 6, paddingHorizontal: 2 },
-  qaIcon: { width: 46, height: 46, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
-  box: { borderWidth: 1, borderRadius: 12, padding: 12, gap: 8 },
-  dateChip: { borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  overview: { flexBasis: '47%', flexGrow: 1, borderWidth: 1, borderRadius: 16, padding: 12, gap: 4 },
+  overviewHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  bubble: { width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
+  track: { height: 5, borderRadius: 3, overflow: 'hidden' },
+  fill: { height: 5, borderRadius: 3 },
+  qaGrid: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -4, rowGap: 4 },
+  qa: { width: '25%', alignItems: 'center', gap: 7, paddingVertical: 6, paddingHorizontal: 2 },
+  qaIcon: { width: 50, height: 50, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  box: { borderWidth: 1, borderRadius: 14, padding: 12, gap: 8 },
 });

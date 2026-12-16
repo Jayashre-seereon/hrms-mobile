@@ -1,5 +1,6 @@
 import { Stack } from 'expo-router';
 import { ScreenBackdrop } from '@/ui/Backdrop';
+import { MenuSheet } from '@/ui/MenuSheet';
 import { SideMenu } from '@/ui/SideMenu';
 import { useColors } from '@/ui/theme';
 
@@ -51,8 +52,10 @@ export default function AppLayout() {
         {/* The title is what the back arrow is called (long-press menu, screen readers). */}
         <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Home' }} />
       </Stack>
-      {/* Web-style sidebar, opened from the ☰ button or the Menu tab. */}
+      {/* Web-style sidebar, opened from the ☰ button. */}
       <SideMenu />
+      {/* Every sidebar entry as a bottom sheet, opened from the Menu tab. */}
+      <MenuSheet />
     </>
   );
 }
