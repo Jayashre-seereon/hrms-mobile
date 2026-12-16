@@ -14,9 +14,12 @@ function Icon({ name, label, onPress, count, light }) {
       accessibilityLabel={count ? `${label}, ${count} unread` : label}
       style={({ pressed }) => [
         styles.icon,
-        { backgroundColor: light ? '#FFFFFF22' : c.mutedBg, opacity: pressed ? 0.7 : 1 },
+        light
+          ? { backgroundColor: '#FFFFFF22' }
+          : { backgroundColor: c.background, borderWidth: 1, borderColor: c.border, borderRadius: 19, width: 38, height: 38 },
+        { opacity: pressed ? 0.7 : 1 },
       ]}>
-      <Ionicons name={name} size={19} color={light ? '#FFFFFF' : c.text} />
+      <Ionicons name={name} size={18} color={light ? '#FFFFFF' : c.text} />
       {count ? (
         <View style={styles.badge}>
           <Text style={styles.badgeText}>{count > 9 ? '9+' : count}</Text>
