@@ -2,8 +2,22 @@ import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleShee
 import { Button, Muted } from './components';
 import { useColors } from './theme';
 
-/** A bottom sheet for a short action form (the web's dialog): title, fields, Cancel and the action. */
-export function Sheet({ visible, title, hint, action, disabled, onAction, onClose, closeLabel = 'Cancel', children }) {
+/**
+ * A bottom sheet for a short action form (the web's dialog): title, fields, Cancel and the action.
+ * `actionVariant`: 'danger' for a destructive action (withdraw, reject).
+ */
+export function Sheet({
+  visible,
+  title,
+  hint,
+  action,
+  actionVariant = 'primary',
+  disabled,
+  onAction,
+  onClose,
+  closeLabel = 'Cancel',
+  children,
+}) {
   const c = useColors();
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
@@ -20,7 +34,7 @@ export function Sheet({ visible, title, hint, action, disabled, onAction, onClos
               </View>
               {action ? (
                 <View style={{ flex: 1 }}>
-                  <Button title={action} disabled={disabled} onPress={onAction} />
+                  <Button title={action} variant={actionVariant} disabled={disabled} onPress={onAction} />
                 </View>
               ) : null}
             </View>

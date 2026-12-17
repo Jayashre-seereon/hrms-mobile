@@ -12,7 +12,7 @@ import { MenuRow, Segments } from '@/ui/kit';
  * Attendance tab — the web My Attendance page in three sections:
  *  - History (default): KPIs, day/week/month calendar, register totals and monthly history.
  *  - Mark attendance: manual / biometric punch plus "My marked attendance" (month log, totals, export).
- *  - Requests: regularisation, comp-off, timesheets and, for HR, punch corrections.
+ *  - Requests: regularisation, timesheets and, for HR, punch corrections.
  * `?section=mark` opens Mark attendance (dashboard "Go to punch in").
  */
 const SECTIONS = [
@@ -26,12 +26,6 @@ const REQUESTS = [
     hint: 'Fix a missed or wrong punch',
     href: '/attendance/regularisation',
     icon: 'time-outline',
-  },
-  {
-    label: 'Comp-off',
-    hint: 'Ask for comp-off for extra days worked',
-    href: '/attendance/comp-off',
-    icon: 'swap-horizontal-outline',
   },
   { label: 'Timesheets', hint: 'Log your hours', href: '/timesheets', icon: 'document-text-outline' },
   // HR punch corrections: an Edit grant on the Attendance screen (web AttendanceView canCorrectPunches).

@@ -1,7 +1,7 @@
 import * as DocumentPicker from 'expo-document-picker';
 import { Alert } from 'react-native';
 import { api } from '@/lib/api';
-import { saveBytes } from '@/lib/files';
+import { appendFile, saveBytes } from '@/lib/files';
 /**
  * My movements / promotions — same endpoints and bodies as the web app
  * (src/services/api/endpoints/promotions.js; features/employees/views/MyMovementsView.jsx).
@@ -12,7 +12,8 @@ const multipart = { headers: { 'Content-Type': 'multipart/form-data' } };
 /** Files: [{ uri, name, type }] (expo-document-picker assets) → FormData with repeated "files" parts. */
 function filesForm(files) {
   const form = new FormData();
-  files.forEach((f) => form.append('files', { uri: f.uri, name: f.name, type: f.type || 'application/octet-stream' }));
+  // a real file part on a phone and in the browser (on web the picked asset carries the browser File)
+  files.forEach((f) => appendFile(form, 'files', { ...f, mimeType: f.type }));
   return form;
 }
 
@@ -69,7 +70,7 @@ export async function pickPromotionFiles(current = []) {
   if (res.canceled) return current;
   const picked = res.assets
     .filter((a) => !a.size || a.size <= 5 * 1024 * 1024)
-    .map((a) => ({ uri: a.uri, name: a.name, type: a.mimeType ?? 'application/octet-stream', size: a.size }));
+    .map((a) => ({ uri: a.uri, name: a.name, type: a.mimeType ?? 'application/octet-stream', size: a.size, file: a.file }));
   const merged = [...current, ...picked.filter((f) => !current.some((c) => c.name === f.name && c.size === f.size))];
   if (picked.length < res.assets.length || merged.length > 5)
     Alert.alert('Attachments', 'Up to 5 files, 5 MB each (PDF, PNG, JPG). Some files were skipped.');

@@ -44,12 +44,6 @@ export const regularisePunch = async (id, body) => (await api.post(`${BASE}/punc
 /** Employees for the correction form (same call as the web: GET /employees?page=1&limit=100). */
 export const getEmployeesForPicker = async () =>
   itemsOf((await api.get('/employees', { params: { page: 1, limit: 100 } })).data);
-export const getMyCompOffSummary = async () => {
-  const res = (await api.get('/leave/compoff/me')).data;
-  return res?.data ?? res ?? {};
-};
-export const submitCompOffRedemption = async (body) => (await api.post('/leave/compoff/redemptions', body)).data;
-export const withdrawCompOffRedemption = async (id) => (await api.delete(`/leave/compoff/redemptions/${id}`)).data;
 // ── My attendance extras (web MyAttendanceView) ──
 /** GET /attendance/my-calendar?month&year → { period, days: { 'YYYY-MM-DD': 'P'|'A'|'L'|'WO'|'H'|'MP'|'' } }. */
 export const getMyCalendar = async (month, year) =>
