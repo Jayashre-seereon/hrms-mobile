@@ -1,31 +1,34 @@
-/** My Leave pieces from the web: the withdraw dialog and the comp-off card (MyLeaveView, CompOffCard). */
+/** My Leave pieces from the web: the withdraw dialog and the CL / EL clubbing card (MyLeaveView). */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { Alert, Text, View } from 'react-native';
-import { getMyCompOffSummary, withdrawCompOffRedemption } from '@/api/attendance';
-import { loadMyClubbing, withdrawLeaveRequest } from '@/api/leave';
+import { listMyLeaveRequests, loadMyClubbing, withdrawLeaveRequest } from '@/api/leave';
 import { errorMessage } from '@/lib/api';
-import { Button, ErrorText, Field, Loading, Muted } from '@/ui/components';
+import { Field, Muted } from '@/ui/components';
 import { Badge } from '@/ui/kit';
 import { Sheet } from '@/ui/Sheet';
+import { StatusPill, daysText, fmtRange } from './leaveKit';
 import { useColors } from '@/ui/theme';
-import { LinkText, Section } from './parts';
 
-/** Withdraw a pending request: a remark is required. `request` = null keeps it closed. */
+/**
+ * Withdraw a pending request, or cancel an approved leave that has not started (the server allows both while
+ * actions.can_cancel is true): a remark is required. `request` = null keeps it closed.
+ */
 export function WithdrawLeaveSheet({ request, onClose }) {
   const qc = useQueryClient();
   const [remark, setRemark] = useState('');
+  const approved = request?.status === 'Approved';
   const close = () => {
     setRemark('');
     onClose();
   };
   const withdraw = useMutation({
     mutationFn: () => withdrawLeaveRequest(request.apiId ?? request.id, remark.trim()),
-    onSuccess: () => Alert.alert('Leave', `Leave request ${request.id} withdrawn.`),
+    onSuccess: () =>
+      Alert.alert('Leave', approved ? `Leave ${request.id} cancelled.` : `Leave request ${request.id} withdrawn.`),
     onError: (err) => {
-      const message = errorMessage(err, 'Could not withdraw this request.');
+      const message = errorMessage(err, approved ? 'Could not cancel this leave.' : 'Could not withdraw this request.');
       // Already decided (or already withdrawn) since the screen was loaded.
       Alert.alert('Leave', err?.response?.status === 409 ? `${message}. Refreshing your requests.` : message);
     },
@@ -35,20 +38,32 @@ export function WithdrawLeaveSheet({ request, onClose }) {
     },
   });
   const confirm = () => {
-    if (!remark.trim()) return Alert.alert('Leave', 'Please enter a remark for withdrawing this leave.');
+    if (!remark.trim())
+      return Alert.alert('Leave', `Please enter a remark for ${approved ? 'cancelling' : 'withdrawing'} this leave.`);
     withdraw.mutate();
   };
   const r = request;
+  const busyLabel = approved ? 'Cancelling…' : 'Withdrawing…';
   return (
     <Sheet
       visible={Boolean(r)}
-      title="Withdraw leave request?"
+      title={approved ? 'Cancel this approved leave?' : 'Withdraw this request?'}
       hint={
         r
-          ? `${r.leaveType} · ${r.from} → ${r.to} (${r.days} day${Number(r.days) === 1 ? '' : 's'}). The request will be closed and the days return to your balance.`
+          ? `${r.leaveType} · ${fmtRange(r.from, r.to)} · ${daysText(r.days)}. ${
+              approved
+                ? 'The leave is cancelled and the days go back to your balance.'
+                : 'The request closes and the days go back to your balance.'
+            }${
+              r.clubParts
+                ? ` This is a clubbed leave (${r.clubbing?.summary}): all ${r.clubParts.length} parts are ${approved ? 'cancelled' : 'withdrawn'} together.`
+                : ''
+            }`
           : ''
       }
-      action={withdraw.isPending ? 'Withdrawing...' : 'Withdraw'}
+      action={withdraw.isPending ? busyLabel : approved ? 'Cancel leave' : 'Withdraw'}
+      actionVariant="danger"
+      closeLabel={approved ? 'Keep leave' : 'Keep request'}
       disabled={!remark.trim() || withdraw.isPending}
       onAction={confirm}
       onClose={() => (withdraw.isPending ? null : close())}>
@@ -57,94 +72,9 @@ export function WithdrawLeaveSheet({ request, onClose }) {
         value={remark}
         onChangeText={setRemark}
         multiline
-        placeholder="Why are you withdrawing this leave?"
+        placeholder={approved ? 'Why are you cancelling it?' : 'Why are you withdrawing it?'}
       />
     </Sheet>
-  );
-}
-
-function Stat({ label, value }) {
-  const c = useColors();
-  return (
-    <View style={{ flex: 1, alignItems: 'center', backgroundColor: c.mutedBg, borderRadius: 10, paddingVertical: 8 }}>
-      <Text style={{ color: c.text, fontSize: 18, fontWeight: '800' }}>{value ?? 0}</Text>
-      <Muted style={{ fontSize: 11 }}>{label}</Muted>
-    </View>
-  );
-}
-
-/** Comp-off on My Leave: server balance and latest redemptions. */
-export function CompOffCard() {
-  const c = useColors();
-  const router = useRouter();
-  const qc = useQueryClient();
-  // Same query as the Comp-off screen.
-  const query = useQuery({ queryKey: ['attendance', 'comp-off'], queryFn: getMyCompOffSummary });
-  const withdraw = useMutation({
-    mutationFn: (id) => withdrawCompOffRedemption(id),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['attendance', 'comp-off'] });
-      Alert.alert('Comp-off', 'Withdrawn');
-    },
-    onError: (err) => Alert.alert('Comp-off', errorMessage(err, 'Could not withdraw this redemption.')),
-  });
-  const s = query.data;
-  const redemptions = (s?.redemptions ?? []).map((r) => ({
-    id: r.id || r.redemption_code,
-    from: r.from_date || r.fromDate,
-    to: r.to_date || r.toDate,
-    days: r.days || (r.half_day ? 0.5 : 1),
-    status: r.status,
-  }));
-  const onHold = redemptions
-    .filter((r) => r.status === 'Pending Approval')
-    .reduce((sum, r) => sum + Number(r.days), 0);
-  const free = Math.max(0, Number(s?.available ?? 0) - onHold);
-  return (
-    <Section title="Comp-off" action="View all" onAction={() => router.push('/attendance/comp-off')}>
-      {query.isLoading ? (
-        <Loading />
-      ) : query.error ? (
-        <ErrorText>{errorMessage(query.error, 'Could not load your comp-off balance.')}</ErrorText>
-      ) : (
-        <View style={{ flexDirection: 'row', gap: 8 }}>
-          <Stat label="Earned" value={s?.earned} />
-          <Stat label="Redeemed" value={s?.redeemed} />
-          <Stat label="Available" value={s?.available} />
-        </View>
-      )}
-      <Muted style={{ fontSize: 12 }}>
-        Credited automatically when you work on a declared off day or are on tour during one — no request needed for the
-        credit itself. Redeeming a comp-off day needs your HOD&apos;s approval.
-      </Muted>
-      {redemptions.slice(0, 3).map((r) => (
-        <View
-          key={String(r.id)}
-          style={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: 8,
-            borderWidth: 1,
-            borderColor: c.border,
-            borderRadius: 10,
-            padding: 8,
-          }}>
-          <Text style={{ color: c.text, fontSize: 12.5, flex: 1 }}>
-            {r.from} → {r.to} · {r.days}d
-          </Text>
-          <Badge label={r.status} tone={r.status === 'Pending Approval' ? 'warning' : undefined} />
-          {r.status === 'Pending Approval' ? (
-            <LinkText label="Withdraw" danger disabled={withdraw.isPending} onPress={() => withdraw.mutate(r.id)} />
-          ) : null}
-        </View>
-      ))}
-      <Button
-        title="Redeem comp-off"
-        variant="outline"
-        disabled={!s || free <= 0}
-        onPress={() => router.push('/attendance/comp-off-new')}
-      />
-    </Section>
   );
 }
 
@@ -155,8 +85,13 @@ export function CompOffCard() {
 export function ClubbingCard() {
   const c = useColors();
   const query = useQuery({ queryKey: ['leave', 'clubbing'], queryFn: () => loadMyClubbing().catch(() => null) });
+  // the same list My Leave shows: a clubbed leave is one row carrying its parts
+  const requests = useQuery({ queryKey: ['leave', 'my-requests'], queryFn: listMyLeaveRequests });
   const club = query.data;
   if (!club?.enabled) return null;
+  const clubbed = (requests.data ?? [])
+    .filter((r) => r.clubParts && (r.status === 'Pending' || r.status === 'Approved'))
+    .sort((a, b) => String(b.from).localeCompare(String(a.from)));
   const box = (soft) => ({
     borderWidth: 1,
     borderColor: soft ? c.danger : c.border,
@@ -200,43 +135,33 @@ export function ClubbingCard() {
         <View style={{ gap: 6 }}>
           {club.order.length > 0 ? arrow : null}
           <View style={box(true)}>
-            <Muted style={{ fontSize: 12 }}>{club.order.length + 1}. Loss of Pay (LOP)</Muted>
+            <Muted style={{ fontSize: 12 }}>
+              {club.order.length + 1}. {club.lopLeaveType || 'Loss of Pay (LOP)'}
+            </Muted>
             <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
               <Text style={{ color: c.text, fontSize: 20, fontWeight: '700' }}>{club.lopUsed}</Text>
-              <Muted style={{ fontSize: 12 }}>LOP day(s) taken</Muted>
+              <Muted style={{ fontSize: 12 }}>taken · unpaid</Muted>
             </View>
             <Muted style={{ fontSize: 11 }}>{club.lopPending} on hold · unpaid</Muted>
           </View>
         </View>
       ) : null}
       {club.note ? <Muted style={{ fontSize: 12 }}>{club.note}</Muted> : null}
-    </View>
-  );
-}
-
-/**
- * Web Apply-leave clubbing preview (GET /leave-requests/clubbing/preview): which leave types the selected dates are
- * deducted from. Shown only when the leave is clubbed or (partly) Loss of Pay.
- */
-export function ClubbingPreview({ preview }) {
-  const c = useColors();
-  if (!preview || !preview.parts.length || !(preview.clubbed || preview.lopDays > 0)) return null;
-  return (
-    <View style={{ borderWidth: 1, borderColor: c.gold, backgroundColor: c.goldSoft, borderRadius: 8, padding: 10, gap: 4 }}>
-      <Text style={{ color: c.text, fontWeight: '700', fontSize: 13 }}>
-        {preview.clubbed
-          ? `This leave will be clubbed: ${preview.summary}`
-          : `This leave will be Loss of Pay: ${preview.summary}`}
-      </Text>
-      {preview.parts.map((p) => (
-        <Text key={`${p.code}-${p.from}-${p.to}`} style={{ color: c.text, fontSize: 12 }}>
-          • {p.days} day{p.days === 1 ? '' : 's'} · {p.leaveType} · {p.from}
-          {p.to !== p.from ? ` → ${p.to}` : ''}
-          {p.paid ? '' : ' · unpaid, deducted from salary'}
-        </Text>
-      ))}
-      {preview.clubbed ? (
-        <Muted style={{ fontSize: 12 }}>One request is created per leave type and each follows its own approval.</Muted>
+      {clubbed.length ? (
+        <View style={{ gap: 6 }}>
+          <Muted style={{ fontSize: 11, fontWeight: '700' }}>YOUR CLUBBED LEAVE</Muted>
+          {clubbed.map((r) => (
+            <View key={r.id} style={{ borderWidth: 1, borderColor: c.border, borderRadius: 10, padding: 10, gap: 4 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <Text style={{ flex: 1, color: c.text, fontWeight: '700', fontSize: 13 }}>{r.clubbing?.summary}</Text>
+                <StatusPill status={r.status} />
+              </View>
+              <Muted style={{ fontSize: 12 }}>
+                {fmtRange(r.from, r.to)} · {daysText(r.days)} · {r.id}
+              </Muted>
+            </View>
+          ))}
+        </View>
       ) : null}
     </View>
   );

@@ -538,8 +538,8 @@ export default function SelfDashboard() {
           <DashPanel
             title="Leave balance"
             subtitle={`${round(leaveLeft)} of ${round(leaveTotal)} days left this year`}
-            action="Apply leave"
-            onAction={() => router.push('/leave/apply')}>
+            action="My leave"
+            onAction={() => router.push('/leave')}>
             {boxesFit ? (
               <View style={{ flexDirection: 'row', gap: GAP }}>
                 {leave.map((l) => (

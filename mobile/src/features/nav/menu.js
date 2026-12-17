@@ -65,7 +65,7 @@ const ASSIGNED_ICONS = {
 const pageOf = (to) => String(to).split(/[?#]/)[0];
 /** Organisation pages an older backend (no `assigned_modules`) may grant that have a screen in this app. */
 const GRANTED_ORG_PAGES = [
-  { web: '/org/leave', label: 'Leave & Comp-off' },
+  { web: '/org/leave', label: 'Leave approvals' },
   { web: '/org/team', label: 'My Team' },
 ];
 
