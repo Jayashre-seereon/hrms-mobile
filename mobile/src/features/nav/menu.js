@@ -1,5 +1,5 @@
 import { hrefForWeb } from '@/features/nav/web-links';
-import { hasModule, isAdminRole, permissionsOf, roleOf, useAccess } from '@/lib/access';
+import { canScreen, hasModule, isAdminRole, permissionsOf, roleOf, useAccess } from '@/lib/access';
 import { canOpen, useCurrentUser } from '@/web/features/auth/data/auth-session';
 // Importing this also registers the web's rule that opens screens from a person's roles and modules.
 import {
@@ -61,7 +61,15 @@ const ASSIGNED_ICONS = {
   performance: 'locate-outline',
   workplace: 'megaphone-outline',
   configuration: 'business-outline',
+  'career-exit': 'exit-outline',
 };
+/** Web EmpSidebar: Resignation Approvals is listed only for roles holding one of its tabs (the server decides what it lists). */
+const RESIGNATION_APPROVAL_SCREENS = [
+  'resignation-pending-approvals',
+  'resignation-approval-history',
+  'resignation-all-requests',
+  'resignation-fnf-settlements',
+];
 const pageOf = (to) => String(to).split(/[?#]/)[0];
 /** Organisation pages an older backend (no `assigned_modules`) may grant that have a screen in this app. */
 const GRANTED_ORG_PAGES = [
@@ -151,7 +159,14 @@ function employeeItems(me, webRole) {
     const key = moduleOfRoute(web);
     return !key || !isAdminRole(roleOf(me)) || hasModule(me, key);
   };
-  const emp = (web, icon, label, href) => item(icon, label, href, canOpen(webRole, web) && moduleShown(web));
+  // `screens` (web EmpSidebar `screens`): listed only when one of these tabs is granted with View.
+  const emp = (web, icon, label, href, screens) =>
+    item(
+      icon,
+      label,
+      href,
+      canOpen(webRole, web) && moduleShown(web) && (!screens || screens.some((screen) => canScreen(me, screen, 'View'))),
+    );
   return [
     emp('/emp/dashboard', 'grid-outline', 'My Dashboard', '/'),
     emp('/emp/profile', 'person-circle-outline', 'My Profile', '/profile'),
@@ -192,6 +207,13 @@ function employeeItems(me, webRole) {
     folder('career', 'exit-outline', 'Career & Exit', [
       emp('/emp/movements', 'git-compare-outline', 'My Movements & Letters', '/movements'),
       emp('/emp/resignation', 'exit-outline', 'Resignation & Exit', '/resignation'),
+      emp(
+        '/emp/resignation-approvals',
+        'clipboard-outline',
+        'Resignation Approvals',
+        '/resignation-approvals',
+        RESIGNATION_APPROVAL_SCREENS,
+      ),
     ]),
   ];
 }
