@@ -16,6 +16,7 @@ const SCREENS = {
   '/emp/complaints': '/complaints',
   '/emp/referrals': '/referrals',
   '/emp/resignation': '/resignation',
+  '/emp/resignation-approvals': '/resignation-approvals',
   '/emp/reports': '/my-reports',
   '/emp/ytd': '/ytd',
   '/emp/it-statement': '/it-statement',

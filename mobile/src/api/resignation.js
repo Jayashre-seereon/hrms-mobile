@@ -1,62 +1,57 @@
-import * as SecureStore from 'expo-secure-store';
-import { Platform } from 'react-native';
-import { api } from '@/lib/api';
-/** Same endpoints and field mapping as the web app (src/api/resignation_api.js + exit/data/resignation_adapter.js). */
+import { api, errorMessage } from '@/lib/api';
+import { MULTIPART, appendFile } from '@/lib/files';
+/**
+ * Apply for resignation — same endpoints and field mapping as the web app (src/api/resignation_api.js +
+ * exit/data/resignation_adapter.js). The resignation itself, its three approvals and the Full & Final settlement are
+ * in api/careerExit.js.
+ */
 const BASE = '/resignations';
+const clean = (v) => String(v ?? '').trim();
 const unwrap = (data) => (data?.data != null ? data.data : data);
-export const fromApi = (r = {}) => ({
-  id: String(r.id ?? ''),
-  code: r.resignation_code ?? '',
-  reason: r.reason ?? '',
-  requestedLwd: r.requested_last_working_day ?? '',
-  note: r.resignation_note ?? '',
-  letter: r.resignation_letter
-    ? {
-        name: r.resignation_letter.file_name ?? '',
-        url: r.resignation_letter.file_url ?? '',
-        type: r.resignation_letter.file_type ?? '',
-      }
-    : null,
-  submittedAt: r.submitted_at ?? '',
-  status: r.status ?? '',
-  managerName: r.reporting_manager?.name ?? '',
-  managerStatus: r.manager_approval_status ?? '',
-  managerRemarks: r.manager_remarks ?? '',
-  hrStatus: r.hr_clearance_status ?? '',
-  hrRemarks: r.hr_remarks ?? '',
-  noticeDays: r.notice_period?.notice_period_days ?? null,
-  noticeStart: r.notice_period?.notice_period_start_date ?? '',
-  noticeEnd: r.notice_period?.notice_period_end_date ?? '',
-  finalLwd: r.final_last_working_day ?? '',
-});
+
+/** Resignation letter rules of the API: PDF / JPG / JPEG / PNG, at most 5 MB. */
+export const LETTER_TYPES = ['application/pdf', 'image/jpeg', 'image/png'];
+export const LETTER_MAX_BYTES = 5 * 1024 * 1024;
+
+/** Why a picked letter cannot be sent, or '' when it is fine (web validateLetter). */
+export function letterProblem(file) {
+  if (!file) return '';
+  if (file.mimeType && !LETTER_TYPES.includes(file.mimeType)) return 'Letter must be a PDF, JPG, JPEG or PNG file.';
+  if (file.size > LETTER_MAX_BYTES) return 'Letter must be 5 MB or smaller.';
+  return '';
+}
+
+/** The web resignationErrorMessage: the server's own words, else a message for 409 / 403. */
+export function resignationError(err, fallback = 'Something went wrong') {
+  const status = err?.response?.status;
+  const detail = err?.response?.data?.detail ?? err?.response?.data?.message;
+  if (!detail && status === 409) return 'You already have an active resignation.';
+  if (!detail && status === 403) return 'You are not allowed to do this.';
+  return errorMessage(err, fallback);
+}
+
+/** GET /resignations/reasons — the Reason dropdown (only these values are accepted). */
 export async function getResignationReasons() {
   const d = unwrap((await api.get(`${BASE}/reasons`)).data);
   const items = Array.isArray(d) ? d : (d?.items ?? d?.results ?? d?.reasons ?? []);
   return items
     .map((o) => (typeof o === 'string' ? o : (o?.value ?? o?.name ?? o?.label ?? o?.reason ?? '')))
-    .map((s) => String(s).trim())
+    .map(clean)
     .filter(Boolean);
 }
-/** POST /resignations/apply (multipart). Letter: { uri, name, type } from expo-document-picker. */
-export async function applyForResignation({ reason, requestedLwd, note, letter }) {
+
+/**
+ * POST /resignations/apply (multipart). The employee, manager, company and branch come from the profile on the
+ * server. `letter`: a picked file { uri, name, mimeType, size, file? }. `emailSubject` / `emailMessage`: the mail to
+ * the first approvers, as the employee wrote or edited it.
+ */
+export async function applyForResignation({ reason, requestedLwd, note, letter, emailSubject, emailMessage }) {
   const fd = new FormData();
-  fd.append('reason', reason.trim());
+  fd.append('reason', clean(reason));
   fd.append('requested_last_working_day', requestedLwd);
-  fd.append('resignation_note', note.trim());
-  if (letter) fd.append('resignation_letter', letter);
-  const { data } = await api.post(`${BASE}/apply`, fd, { headers: { 'Content-Type': 'multipart/form-data' } });
-  return fromApi(unwrap(data));
-}
-export async function getResignation(id) {
-  return fromApi(unwrap((await api.get(`${BASE}/${id}`)).data));
-}
-// The API has no "my resignation" list endpoint, so (like the web) the id returned by apply is remembered on the device.
-const KEY = 'hrms.myResignationId';
-export async function rememberResignationId(id) {
-  if (Platform.OS === 'web') globalThis.localStorage?.setItem(KEY, id);
-  else await SecureStore.setItemAsync(KEY, id);
-}
-export async function recalledResignationId() {
-  if (Platform.OS === 'web') return globalThis.localStorage?.getItem(KEY) ?? '';
-  return (await SecureStore.getItemAsync(KEY)) ?? '';
+  fd.append('resignation_note', clean(note));
+  if (clean(emailSubject)) fd.append('email_subject', clean(emailSubject));
+  if (clean(emailMessage)) fd.append('email_message', clean(emailMessage));
+  if (letter) appendFile(fd, 'resignation_letter', letter);
+  return unwrap((await api.post(`${BASE}/apply`, fd, MULTIPART)).data);
 }

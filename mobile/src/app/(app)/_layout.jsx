@@ -12,6 +12,10 @@ const TITLES = {
   'timesheets/approvals': 'Timesheet approvals',
   'attendance/history': 'Attendance history',
   'attendance/punches': 'My punches',
+  resignation: 'Resignation & Exit',
+  'resignation/apply': 'Apply for resignation',
+  'resignation-approvals': 'Resignation approvals',
+  'resignation-approvals/fnf/[id]': 'Full & Final',
 };
 const SEGMENT = { new: 'New', edit: 'Edit', form: 'Details', '[id]': 'Details', index: '' };
 /** "helpdesk/index" → "Helpdesk"; "[type]/[id]" → "Details" — never the raw file path. */
