@@ -65,6 +65,7 @@ export const MASTER_DATA_TAB_BY_SCREEN = {
   "payroll-flow": "payrollflow",
   "asset-master": "assetmaster",
   "asset-flow": "assetflow",
+  "career-exit-flow": "careerexitflow",
   "termination-types": "termination",
   "warning-types": "warning",
 };
@@ -160,6 +161,7 @@ export const RBAC_MODULES = [
       { key: "exit-cases-grievance", name: "Exit, Cases & Grievance", screens: [
         { key: "termination-types", name: "Termination Types", actions: ["Create", "View", "Edit", "Delete","Export","Print"] },
         { key: "warning-types", name: "Warning Types", actions: ["Create", "View", "Edit", "Delete","Export","Print"] },
+        { key: "career-exit-flow", name: "Career & Exit Approval Flow — 3 Steps", actions: ["View", "Edit", "Approve", "Reject"] },
       ] },
     ],
   },
@@ -179,7 +181,7 @@ export const RBAC_MODULES = [
         { key: "employee-transfers", name: "Transfers", actions: ["Create", "View", "Edit", "Approve"] },
         { key: "employee-resignations", name: "Resignations", actions: ["Create", "View", "Edit", "Approve"] },
         { key: "employee-terminations", name: "Terminations", actions: ["Create", "View", "Edit", "Approve"] },
-        { key: "employee-warnings", name: "Warnings", actions: ["Create", "View", "Edit", "Delete"] },
+        { key: "employee-warnings", name: "Warnings", actions: ["Create", "View", "Edit", "Delete", "Review", "Close", "Escalate"] },
         { key: "employee-complaints", name: "Complaints", actions: ["Create", "View", "Edit", "Delete", "Approve"] },
         { key: "employee-referrals", name: "Referrals", actions: ["Create", "View", "Edit", "Delete"] },
         { key: "employee-insurance", name: "Insurance", actions: ["Create", "View", "Edit", "Approve","Export"] },
@@ -251,7 +253,24 @@ export const RBAC_MODULES = [
 },
   sidebarScreen("payroll", "Claims & Insurance", "reimbursements", "Claims & Insurance", "Payroll & Finance", "claims", ["Create", "View", "Edit", "Approve", "Reject", "Export"], "/org/claims"),
   // Sidebar "Reports" page: Payment Report tab = the month's salary register (server: payroll.reports.payment-report.view)
-  sidebarScreen("payroll", "Reports", "payment-report", "Payment Report", "Reports", "reports", ["View", "Export"], "/org/payroll-reports"),
+  // Form XIII tab = each employee's Form XIII PDF (server: payroll.reports.form-xiii.view)
+  {
+    ...sidebarScreen("payroll", "Reports", "payment-report", "Payment Report", "Reports", "reports", ["View", "Export"], "/org/payroll-reports"),
+    submodules: [
+      {
+        key: "reports",
+        name: "Reports",
+        screens: [
+          { key: "payment-report", name: "Payment Report", actions: ["View", "Export"] },
+          // Payslips tab = the month's salary slips (server: payroll.reports.payslip-report.view)
+          { key: "payslip-report", name: "Payslips", actions: ["View"] },
+          // ECR tab = the month's bank payment sheet (server: payroll.reports.ecr-report.view)
+          { key: "ecr-report", name: "ECR", actions: ["View", "Export"] },
+          { key: "form-xiii", name: "Form XIII", actions: ["View"] },
+        ],
+      },
+    ],
+  },
   sidebarScreen("workplace", "Projects & Assignments", "projects", "Projects & Assignments", "Projects & Tasks", "projects", ["Create", "View", "Edit", "Delete", "Export"], "/org/projects"),
   sidebarScreen("workplace", "Tasks", "tasks", "Tasks", "Projects & Tasks", "work", ["Create", "View", "Edit", "Delete", "Approve", "Reject", "Export"], "/org/tasks"),
   // One screen per tab of the Asset Lifecycle page (AssetsWorkspace.jsx).
@@ -291,7 +310,7 @@ export const RBAC_MODULES = [
         screens: [
           { key: "my-promotions", name: "Promotions", actions: ["View", "Accept", "Raise Query", "Download"] },
           { key: "my-transfers", name: "Transfers", actions: ["View", "Download"] },
-          { key: "my-warnings", name: "Warnings", actions: ["View", "Acknowledge", "Download"] },
+          { key: "my-warnings", name: "Warnings", actions: ["View", "Acknowledge", "Download", "Explain"] },
           { key: "my-separation-records", name: "Resignation & Termination Records", actions: ["View", "Download"] },
           { key: "my-referral-records", name: "Referrals Made", actions: ["View"] },
           { key: "my-insurance-retirement", name: "Insurance & Retirement", actions: ["View"] },
@@ -305,6 +324,20 @@ export const RBAC_MODULES = [
           { key: "my-resignation", name: "My Resignation", actions: ["View", "Create", "Withdraw"] },
           { key: "my-exit-survey", name: "Exit Survey", actions: ["View", "Create"] },
           { key: "my-full-final", name: "Full & Final Settlement", actions: ["View"] },
+        ],
+      },
+      // One screen per tab of ResignationApprovalsView. Approving also needs the role to hold the step in
+      // Master Data → Career & Exit Approval Flow; saving the flow ticks Pending Approvals and Approval History.
+      {
+        key: "resignation-approvals",
+        name: "Resignation Approvals",
+        route: "/emp/resignation-approvals",
+        screens: [
+          { key: "resignation-pending-approvals", name: "Pending Approvals", actions: ["View", "Approve", "Reject"] },
+          { key: "resignation-approval-history", name: "Approval History", actions: ["View"] },
+          { key: "resignation-all-requests", name: "All Requests", actions: ["View", "Export"] },
+          // the roles of the final approval step work it; saving the flow ticks it for them
+          { key: "resignation-fnf-settlements", name: "Full & Final Settlements", actions: ["View", "Edit", "Settle"] },
         ],
       },
     ],

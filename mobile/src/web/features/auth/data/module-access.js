@@ -22,7 +22,7 @@ export const moduleOfRoute = (to) => ROUTE_MODULE.get(String(to).split("?")[0]) 
 // no module guard (`/emp/promotions/*` is in self_service_router: "self-service for every employee"). A role such as
 // Employee Self-Service does not list that module in `permitted_modules`, so without this the page would vanish for
 // every imported employee. The module map itself (module-routes.json) mirrors the backend and is left untouched.
-const OWN_DATA_ROUTES = new Set(["/emp/movements"]);
+const OWN_DATA_ROUTES = new Set(["/emp/movements", "/emp/warnings"]);
 const isOwnDataRoute = (to) => OWN_DATA_ROUTES.has(String(to).split("?")[0]);
 
 /** Older sessions stored objects; accept both shapes. */

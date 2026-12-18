@@ -76,6 +76,7 @@ export const SCREEN_ROUTES = {
   "employee-resignations": "/org/exits",
   "employee-terminations": "/org/exits",
   "employee-warnings": "/org/employees",
+  "my-warnings": "/emp/warnings",
   "employee-complaints": "/org/grievances",
   "employee-referrals": "/org/employees",
   "employee-insurance": "/org/claims",
