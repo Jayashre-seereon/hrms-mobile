@@ -10,8 +10,11 @@ import { useColors } from './theme';
  * logo and name; a Super Admin always sees the product logo and "Enterprise".
  * `dark` = on the emerald sidebar. `fixed` = always the product logo (sign-in screen).
  * `stacked` = a large logo above "The World Group HRMS", centred (sign-in screen).
+ * `title={false}` = no "The World HRMS": the logo and the company's name only (sidebar); add `name={false}` for the
+ * logo alone (dashboard navbar).
+ * `size` = the logo tile's width and height in the row layout (default 40).
  */
-export function BrandLogo({ dark = false, fixed = false, stacked = false }) {
+export function BrandLogo({ dark = false, fixed = false, stacked = false, title = true, name = true, size = 40 }) {
   const c = useColors();
   const me = useSession((s) => s.me);
   const brand = fixed ? {} : companyBranding(me);
@@ -54,9 +57,9 @@ export function BrandLogo({ dark = false, fixed = false, stacked = false }) {
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
       <View
         style={{
-          width: 40,
-          height: 40,
-          borderRadius: 12,
+          width: size,
+          height: size,
+          borderRadius: Math.round(size * 0.3),
           borderWidth: 1,
           borderColor: c.gold,
           backgroundColor: '#FFFFFF',
@@ -65,33 +68,39 @@ export function BrandLogo({ dark = false, fixed = false, stacked = false }) {
           overflow: 'hidden',
         }}>
         {logo === failed ? (
-          <Text style={{ color: '#0B4F3A', fontWeight: '800', fontSize: 18 }}>W</Text>
+          <Text style={{ color: '#0B4F3A', fontWeight: '800', fontSize: Math.round(size * 0.45) }}>W</Text>
         ) : (
           <Image
             source={{ uri: logo }}
             accessibilityLabel={`${BRAND_NAME} logo`}
             onError={() => setFailed(logo)}
             resizeMode="contain"
-            style={{ width: 36, height: 36 }}
+            style={{ width: size - 4, height: size - 4 }}
           />
         )}
       </View>
-      <View style={{ flexShrink: 1 }}>
-        <Text numberOfLines={1} style={{ color: dark ? '#FFFFFF' : c.text, fontWeight: '800', fontSize: 17 }}>
-          The World <Text style={{ color: c.gold }}>HRMS</Text>
+      {title ? (
+        <View style={{ flexShrink: 1 }}>
+          <Text numberOfLines={1} style={{ color: dark ? '#FFFFFF' : c.text, fontWeight: '800', fontSize: 17 }}>
+            The World <Text style={{ color: c.gold }}>HRMS</Text>
+          </Text>
+          <Text
+            numberOfLines={1}
+            style={{
+              color: dark ? '#FFFFFF99' : c.muted,
+              fontSize: 10,
+              fontWeight: '600',
+              letterSpacing: 0.8,
+              textTransform: 'uppercase',
+            }}>
+            {brand.name || 'Enterprise'}
+          </Text>
+        </View>
+      ) : name && brand.name ? (
+        <Text numberOfLines={2} style={{ flexShrink: 1, color: dark ? '#FFFFFF' : c.text, fontWeight: '800', fontSize: 16 }}>
+          {brand.name}
         </Text>
-        <Text
-          numberOfLines={1}
-          style={{
-            color: dark ? '#FFFFFF99' : c.muted,
-            fontSize: 10,
-            fontWeight: '600',
-            letterSpacing: 0.8,
-            textTransform: 'uppercase',
-          }}>
-          {brand.name || 'Enterprise'}
-        </Text>
-      </View>
+      ) : null}
     </View>
   );
 }

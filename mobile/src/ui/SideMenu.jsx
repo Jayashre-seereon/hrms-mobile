@@ -5,8 +5,8 @@ import { Animated, Dimensions, Modal, Pressable, ScrollView, StyleSheet, Text, V
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { create } from 'zustand';
 import { useMenuItems } from '@/features/nav/menu';
-import { displayName, profileOf, useSession } from '@/store/session';
-import { MyAvatar } from './MyAvatar';
+import { useSession } from '@/store/session';
+import { BrandLogo } from './BrandLogo';
 import { useColors } from './theme';
 
 /** Open / close the side menu from anywhere (the ☰ button; the Menu tab opens the menu sheet instead). */
@@ -48,7 +48,6 @@ export function SideMenu() {
   const path = usePathname();
   const open = useSideMenu((s) => s.open);
   const hide = useSideMenu((s) => s.hide);
-  const me = useSession((s) => s.me);
   const signOut = useSession((s) => s.signOut);
   const items = useMenuItems();
   const [expanded, setExpanded] = useState({});
@@ -73,9 +72,6 @@ export function SideMenu() {
     .flatMap((i) => [i.href, ...(i.children ?? []).map((ch) => ch.href)])
     .filter((h) => isActive(path, h))
     .sort((a, b) => b.length - a.length)[0];
-  const p = profileOf(me);
-  const name = displayName(me);
-  const role = String(p.role ?? '').replace(/_/g, ' ');
 
   return (
     <Modal visible={visible} transparent animationType="none" onRequestClose={hide} statusBarTranslucent>
@@ -96,24 +92,13 @@ export function SideMenu() {
             styles.drawer,
             { width: WIDTH, backgroundColor: c.sidebar, paddingTop: insets.top, transform: [{ translateX: x }] },
           ]}>
-          {/* The signed-in user and the close button (no brand logo: the user asked for it to go) */}
+          {/* The company's logo and name (the product logo when the company has none; no "The World HRMS") and the
+              close button */}
           <View style={[styles.head, { borderBottomColor: c.sidebarBorder }]}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-              <Pressable
-                onPress={() => go('/profile')}
-                style={[styles.user, { flex: 1, backgroundColor: c.sidebarAccent }]}>
-                <View style={[styles.avatar, { borderColor: c.sidebarActive }]}>
-                  <MyAvatar size={36} fill="transparent" textColor={c.sidebarText} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text numberOfLines={1} style={{ color: c.sidebarText, fontWeight: '700', fontSize: 15 }}>
-                    {name}
-                  </Text>
-                  <Text numberOfLines={1} style={{ color: c.sidebarMuted, fontSize: 12, textTransform: 'capitalize' }}>
-                    {[p.designation, role.toLowerCase()].filter(Boolean).join(' · ')}
-                  </Text>
-                </View>
-              </Pressable>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <BrandLogo dark title={false} />
+              </View>
               <Pressable onPress={hide} hitSlop={10} accessibilityLabel="Close menu">
                 <Ionicons name="close" size={22} color={c.sidebarMuted} />
               </Pressable>
@@ -223,15 +208,6 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   head: { padding: 16, gap: 14, borderBottomWidth: StyleSheet.hairlineWidth },
-  user: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 10, borderRadius: 14 },
-  avatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    borderWidth: 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   item: {
     flexDirection: 'row',
     alignItems: 'center',

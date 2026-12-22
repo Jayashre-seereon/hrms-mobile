@@ -1,8 +1,10 @@
 /**
- * Employee dashboard (Home tab), top to bottom: greeting header with shift / manager / employee ID, today's punch card,
- * My Overview (this month: present, absent, average hours, overtime), quick actions, a holiday calendar, leave balance,
- * then promotion and notices when there are any. Everything comes from the server. Neutral cards; colour only on
- * icons that carry a meaning (present green, absent red, holidays orange — fixed, not the company colour).
+ * Employee dashboard (Home tab), top to bottom: a navbar that stays on top (only ☰, the company logo and the alerts
+ * bell), my photo with the greeting, my name and designation, pills for manager / employee ID, quick actions, today's
+ * punch card with a live "time worked today" timer, My Overview (this month: present, absent, average hours, overtime),
+ * a holiday calendar, leave balance, then promotion and notices when there are any. Everything comes from the server.
+ * Neutral cards; colour only on icons that carry a meaning (present green, absent red, holidays orange — fixed, not the
+ * company colour).
  */
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useQuery } from '@tanstack/react-query';
@@ -26,6 +28,7 @@ import {
 import { errorMessage } from '@/lib/api';
 import { useAccess } from '@/lib/access';
 import { displayName, profileOf, useSession } from '@/store/session';
+import { BrandLogo } from '@/ui/BrandLogo';
 import { Button, ErrorText, Muted } from '@/ui/components';
 import { Progress, Skeleton } from '@/ui/dashboard';
 import { fmtTime } from '@/ui/format';
@@ -73,11 +76,44 @@ function useNow() {
   }, []);
   return now;
 }
-/** "12:08 PM" → { main: '12:08', suffix: 'PM' } (any locale's am / pm marker). */
-function splitTime(d) {
-  const t = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  const m = /^(.*?)\s*([AaPp]\.?\s?[Mm]\.?)$/.exec(t);
-  return m ? { main: m[1], suffix: m[2].replace(/[.\s]/g, '').toUpperCase() } : { main: t, suffix: '' };
+/** 15130 → "04:12:10". */
+const stopwatch = (secs) => {
+  const s = Math.max(0, Math.floor(secs));
+  return [Math.floor(s / 3600), Math.floor((s % 3600) / 60), s % 60].map((n) => String(n).padStart(2, '0')).join(':');
+};
+/**
+ * A server date-time ("2026-12-22T04:28:00.123456+00:00") in ms. Fractions are cut to milliseconds, which every JS
+ * engine parses; a time without a zone is UTC, as the server stores it.
+ */
+function instantMs(v) {
+  if (!v) return NaN;
+  const s = String(v).trim().replace(' ', 'T').replace(/(\.\d{3})\d+/, '$1');
+  return Date.parse(/(Z|[+-]\d{2}:?\d{2})$/i.test(s) ? s : `${s}Z`);
+}
+/** A punch's date and "HH:MM:SS" in ms. The server sends punch times in India time. */
+const istMs = (date, time) => (date && time ? Date.parse(`${date}T${String(time).slice(0, 8)}+05:30`) : NaN);
+/**
+ * Seconds worked today: each closed punch (in → out, the server's own hours: no break taken off) plus the open punch
+ * up to `nowMs`. A missed punch-out counts nothing until it is regularised.
+ */
+function workedSeconds(t, nowMs) {
+  const punches = t?.today_punches ?? [];
+  let total = 0;
+  for (const p of punches) {
+    if (!p.out_time) continue;
+    const from = istMs(p.date, p.in_time);
+    const to = istMs(p.out_date || p.date, p.out_time);
+    total += Number.isFinite(from) && Number.isFinite(to) && to >= from ? (to - from) / 1000 : (Number(p.hours) || 0) * 3600;
+  }
+  if (t?.is_punched_in) {
+    let start = instantMs(t.active_punch?.punch_in);
+    if (!Number.isFinite(start)) {
+      const open = [...punches].reverse().find((x) => !x.out_time);
+      start = istMs(open?.date, open?.in_time);
+    }
+    if (Number.isFinite(start)) total += Math.max(0, (nowMs - start) / 1000);
+  }
+  return Math.floor(total);
 }
 /** Minutes after midnight of "09:00", "09:00:00" or a date-time; null when there is no time in it. */
 const minutesOf = (v) => {
@@ -98,14 +134,18 @@ function shiftProgress(shift, now) {
   return { ratio, label };
 }
 
-/** A soft filled pill in the home card: icon and value (Manager, Employee ID). Hidden when there is no value. */
+/** A pill under my name: icon, a muted label and the value (Manager, Emp ID). Hidden when there is no value. */
 function InfoPill({ icon, label, value }) {
   const c = useColors();
   if (!value) return null;
   return (
-    <View accessible accessibilityLabel={`${label}: ${value}`} style={[styles.pill, { backgroundColor: c.mutedBg }]}>
+    <View
+      accessible
+      accessibilityLabel={`${label}: ${value}`}
+      style={[styles.pill, { backgroundColor: c.card, borderColor: c.border }]}>
       <Ionicons name={icon} size={14} color={c.primary} />
-      <Text numberOfLines={1} style={{ color: c.text, fontSize: 12.5, fontWeight: '600', flexShrink: 1 }}>
+      <Text style={{ color: c.muted, fontSize: 12 }}>{label}</Text>
+      <Text numberOfLines={1} style={{ color: c.text, fontSize: 12.5, fontWeight: '700', flexShrink: 1 }}>
         {value}
       </Text>
     </View>
@@ -202,8 +242,60 @@ function LeaveBox({ line: l, style }) {
 }
 
 /**
- * Today's punch status (GET /attendance/today), the lower half of the home card: the date, the time with the status
- * pill, where now is in the shift, check in / check out and a button to the punch card.
+ * Time worked today, in a soft box: ticks every second from the punch-in and stops at the punch-out (the total of
+ * today's punches then stays). The green dot blinks while it runs.
+ */
+function WorkTimer({ today: t }) {
+  const c = useColors();
+  const running = Boolean(t?.is_punched_in);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    if (!running) return undefined;
+    setNowMs(Date.now());
+    const id = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [running]);
+  const secs = workedSeconds(t, nowMs);
+  const punches = t?.today_punches ?? [];
+  const open = [...punches].reverse().find((x) => !x.out_time);
+  const lastOut = [...punches].reverse().find((x) => x.out_time);
+  const [green] = tone(c, 'green');
+  const note = running
+    ? `Running since ${fmtTime(open?.in_time ?? t?.active_punch?.punch_in)}`
+    : lastOut
+      ? `Stopped at ${fmtTime(lastOut.out_time)}`
+      : 'Starts when you punch in';
+  return (
+    <View
+      accessible
+      accessibilityLabel={`Time worked today ${stopwatch(secs)}. ${note}`}
+      style={[styles.timer, { backgroundColor: c.mutedBg }]}>
+      <Text style={{ color: c.muted, fontSize: 11.5, fontWeight: '700', letterSpacing: 0.6 }}>TIME WORKED TODAY</Text>
+      <Text
+        style={{
+          color: secs || running ? c.text : c.muted,
+          fontSize: 40,
+          lineHeight: 48,
+          fontWeight: '800',
+          letterSpacing: -0.5,
+          fontVariant: ['tabular-nums'],
+        }}>
+        {stopwatch(secs)}
+      </Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+        {running ? <View style={[styles.dot, { backgroundColor: green, opacity: secs % 2 ? 1 : 0.3 }]} /> : null}
+        <Text numberOfLines={1} style={{ color: running ? green : c.muted, fontSize: 12.5, fontWeight: '600' }}>
+          {note}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+/**
+ * Today's punch card (GET /attendance/today): the date with the status pill, the live time-worked timer, where now is
+ * in the shift, check in / check out and a button to the punch screen. A soft shadow and no border in light mode; a
+ * hairline border in dark mode, where a shadow does not show.
  */
 function TodaySection({ query }) {
   const c = useColors();
@@ -218,36 +310,36 @@ function TodaySection({ query }) {
   const checkIn = punchedIn ? fmtTime(open?.in_time ?? t?.active_punch?.punch_in) : fmtTime(punches[0]?.in_time);
   const missed = t?.missed_punch_outs?.length ?? 0;
   const [statusFg, statusBg] = punchedIn ? tone(c, 'green') : t?.locked ? [c.goldText, c.goldSoft] : [c.muted, c.mutedBg];
-  const time = splitTime(now);
   const progress = shiftProgress(t?.shift, now);
   return (
-    <View style={{ gap: 14 }}>
-      <View style={{ gap: 2 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-          <Ionicons name="calendar-clear-outline" size={14} color={c.primary} />
-          <Text numberOfLines={1} style={{ flex: 1, color: c.muted, fontSize: 12.5, fontWeight: '600' }}>
-            Today · {now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'short' })}
+    <View
+      style={[
+        styles.homeCard,
+        {
+          backgroundColor: c.card,
+          shadowColor: c.primaryDark,
+          borderWidth: c.isDark ? StyleSheet.hairlineWidth : 0,
+          borderColor: c.border,
+        },
+      ]}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={{ color: c.text, fontWeight: '700', fontSize: 15 }}>Today</Text>
+          <Text numberOfLines={1} style={{ color: c.muted, fontSize: 12 }}>
+            {now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })}
           </Text>
         </View>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-          <View style={{ flex: 1, flexDirection: 'row', alignItems: 'flex-end', gap: 6 }}>
-            <Text style={{ color: c.text, fontSize: 36, lineHeight: 42, fontWeight: '800', letterSpacing: -0.8 }}>
-              {time.main}
+        {!query.isLoading && !error ? (
+          <View style={[styles.status, { backgroundColor: statusBg }]}>
+            <View style={[styles.dot, { backgroundColor: statusFg }]} />
+            <Text style={{ color: statusFg, fontSize: 12, fontWeight: '700' }}>
+              {punchedIn ? 'Checked in' : t?.locked ? 'Locked' : lastOut ? 'Checked out' : 'Not checked in'}
             </Text>
-            {time.suffix ? (
-              <Text style={{ color: c.muted, fontSize: 14, fontWeight: '700', marginBottom: 7 }}>{time.suffix}</Text>
-            ) : null}
           </View>
-          {!query.isLoading && !error ? (
-            <View style={[styles.status, { backgroundColor: statusBg }]}>
-              <View style={[styles.dot, { backgroundColor: statusFg }]} />
-              <Text style={{ color: statusFg, fontSize: 12, fontWeight: '700' }}>
-                {punchedIn ? 'Checked in' : t?.locked ? 'Locked' : 'Not checked in'}
-              </Text>
-            </View>
-          ) : null}
-        </View>
+        ) : null}
       </View>
+
+      {query.isLoading ? <Skeleton height={112} radius={16} /> : !error ? <WorkTimer today={t} /> : null}
 
       {t?.shift ? (
         <View style={{ gap: 7 }}>
@@ -317,6 +409,7 @@ export default function SelfDashboard() {
   const { hasModule } = useAccess();
   const me = useSession((s) => s.me);
   const p = profileOf(me);
+  const [scrolled, setScrolled] = useState(false);
 
   const today = useQuery({ queryKey: ['attendance', 'today'], queryFn: getTodayStatus });
   const summary = useQuery({ queryKey: ['attendance', 'my-summary'], queryFn: () => getMySummary() });
@@ -375,62 +468,56 @@ export default function SelfDashboard() {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: c.background }} edges={['top']}>
+      {/* Navbar, outside the scroll so it stays on top: only the ☰ sidebar, the company logo (no name; the product logo
+          when the company has none) and the alerts bell. A hairline under it once the page scrolls. */}
+      <View style={[styles.navbar, { backgroundColor: c.background, borderBottomColor: scrolled ? c.border : 'transparent' }]}>
+        <MenuButton />
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <BrandLogo title={false} name={false} size={34} />
+        </View>
+        <HelpAlerts light={false} help={false} />
+      </View>
+
       <ScrollView
         contentContainerStyle={styles.body}
+        onScroll={(e) => {
+          const past = e.nativeEvent.contentOffset.y > 2;
+          if (past !== scrolled) setScrolled(past);
+        }}
+        scrollEventThrottle={32}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={c.primary} colors={[c.primary]} />}>
-        {/* Top bar: the ☰ sidebar on the left, help and alerts on the right */}
-        <View style={styles.topBar}>
-          <MenuButton />
-          <View style={{ flex: 1 }} />
-          <HelpAlerts light={false} />
-        </View>
-
-        {/* Home card: photo, greeting, name, designation · department, manager and ID pills; a divider; then today's
-            punch status (the shift name shows in the shift row there). Soft shadow and no border in light mode; a
-            hairline border in dark mode, where a shadow does not show. */}
-        <View
-          style={[
-            styles.homeCard,
-            {
-              backgroundColor: c.card,
-              shadowColor: c.primaryDark,
-              borderWidth: c.isDark ? StyleSheet.hairlineWidth : 0,
-              borderColor: c.border,
-            },
-          ]}>
+        {/* Under the navbar: my photo in a ring in the company colour, the greeting, my name and designation ·
+            department (opens Profile); then manager and employee ID as labelled pills on one row (each hidden when
+            empty) */}
+        <View style={{ gap: 14 }}>
           <Pressable
             onPress={() => router.navigate('/profile')}
             accessibilityRole="button"
-            accessibilityLabel="Open my profile"
-            style={({ pressed }) => [styles.header, { opacity: pressed ? 0.8 : 1 }]}>
-            <View style={[styles.avatarRing, { borderColor: c.primarySoft }]}>
-              <MyAvatar size={56} fill={c.mutedBg} textColor={c.text} borderColor={c.card} />
+            accessibilityLabel={`${name}, open my profile`}
+            style={({ pressed }) => [styles.hello, { opacity: pressed ? 0.8 : 1 }]}>
+            <View style={[styles.avatarRing, { borderColor: c.primary }]}>
+              <MyAvatar size={58} fill={c.primarySoft} textColor={c.primary} borderColor={c.background} />
             </View>
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <Text numberOfLines={1} style={{ color: c.muted, fontSize: 13 }}>
+            <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
+              <Text numberOfLines={1} style={{ color: c.muted, fontSize: 13.5 }}>
                 {greeting()} 👋
               </Text>
               <Text numberOfLines={1} style={{ color: c.text, fontSize: 21, fontWeight: '800', letterSpacing: -0.3 }}>
                 {name}
               </Text>
               {subtitle ? (
-                <Text numberOfLines={2} style={{ color: c.muted, fontSize: 13 }}>
+                <Text numberOfLines={1} style={{ color: c.muted, fontSize: 13, fontWeight: '500' }}>
                   {subtitle}
                 </Text>
               ) : null}
-            </View>
-            <View style={[styles.chevron, { backgroundColor: c.mutedBg }]}>
-              <Ionicons name="chevron-forward" size={16} color={c.muted} />
             </View>
           </Pressable>
           {extras.managerName || p.employee_code ? (
             <View style={styles.pills}>
               <InfoPill icon="person-outline" label="Manager" value={extras.managerName} />
-              <InfoPill icon="id-card-outline" label="Employee ID" value={p.employee_code} />
+              <InfoPill icon="id-card-outline" label="Emp ID" value={p.employee_code} />
             </View>
           ) : null}
-          <View style={[styles.divider, { backgroundColor: c.border }]} />
-          <TodaySection query={today} />
         </View>
 
         {noProfile ? (
@@ -438,6 +525,34 @@ export default function SelfDashboard() {
             <Muted style={{ textAlign: 'center', fontSize: 13 }}>Your employee profile is not linked yet — ask HR.</Muted>
           </Panel>
         ) : null}
+
+        {/* Quick actions */}
+        {actions.length ? (
+          <DashPanel title="Quick actions">
+            <View style={styles.qaGrid}>
+              {actions.map((a) => {
+                const [fg, bg] = tone(c, a.tone);
+                return (
+                  <Pressable
+                    key={a.href}
+                    onPress={() => router.push(a.href)}
+                    accessibilityRole="button"
+                    style={({ pressed }) => [styles.qa, { opacity: pressed ? 0.6 : 1 }]}>
+                    <View style={[styles.qaIcon, { backgroundColor: bg }]}>
+                      <Ionicons name={a.icon} size={21} color={fg} />
+                    </View>
+                    <Text numberOfLines={1} style={{ color: c.text, fontSize: 11.5, fontWeight: '600' }}>
+                      {a.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </DashPanel>
+        ) : null}
+
+        {/* Punch in / out with the live time-worked timer */}
+        <TodaySection query={today} />
 
         {/* My Overview: this month's attendance */}
         {hasModule('attendance') ? (
@@ -495,31 +610,6 @@ export default function SelfDashboard() {
           </DashPanel>
         ) : null}
 
-        {/* Quick actions */}
-        {actions.length ? (
-          <DashPanel title="Quick actions">
-            <View style={styles.qaGrid}>
-              {actions.map((a) => {
-                const [fg, bg] = tone(c, a.tone);
-                return (
-                  <Pressable
-                    key={a.href}
-                    onPress={() => router.push(a.href)}
-                    accessibilityRole="button"
-                    style={({ pressed }) => [styles.qa, { opacity: pressed ? 0.6 : 1 }]}>
-                    <View style={[styles.qaIcon, { backgroundColor: bg }]}>
-                      <Ionicons name={a.icon} size={21} color={fg} />
-                    </View>
-                    <Text numberOfLines={1} style={{ color: c.text, fontSize: 11.5, fontWeight: '600' }}>
-                      {a.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          </DashPanel>
-        ) : null}
-
         {/* Holidays as a month calendar */}
         {holidaysOn && holidays.data ? (
           <DashPanel
@@ -564,8 +654,15 @@ export default function SelfDashboard() {
 }
 
 const styles = StyleSheet.create({
-  body: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 32, gap: 14 },
-  topBar: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  body: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 32, gap: 14 },
+  navbar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
   homeCard: {
     borderRadius: 22,
     padding: 16,
@@ -575,20 +672,20 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 6 },
     elevation: 3,
   },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  avatarRing: { borderWidth: 3, borderRadius: 34 },
-  chevron: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  hello: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  avatarRing: { borderWidth: 2, borderRadius: 34 },
   pills: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   pill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 5,
     maxWidth: '100%',
     borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: 12,
     paddingVertical: 7,
   },
-  divider: { height: StyleSheet.hairlineWidth, marginHorizontal: -16 },
+  timer: { alignItems: 'center', gap: 2, borderRadius: 16, paddingVertical: 14, paddingHorizontal: 12 },
   shiftTrack: { height: 8, borderRadius: 4, overflow: 'hidden' },
   shiftFill: { height: 8, borderRadius: 4 },
   timeIcon: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },

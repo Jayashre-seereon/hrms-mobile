@@ -29,15 +29,18 @@ function Icon({ name, label, onPress, count, light }) {
   );
 }
 
-/** The Help and Alerts buttons of the web top bar. `light` = white icons on a coloured header. */
-export function HelpAlerts({ light = true }) {
+/**
+ * The Help and Alerts buttons of the web top bar. `light` = white icons on a coloured header; `help={false}` = the
+ * Alerts bell only (Helpdesk stays in the menus).
+ */
+export function HelpAlerts({ light = true, help = true }) {
   const router = useRouter();
   // Same list as the Alerts screen, so opening one there updates this count.
   const alerts = useQuery({ queryKey: ['notifications'], queryFn: () => getMyNotifications() });
   const unread = (alerts.data ?? []).filter((a) => !a.read).length;
   return (
     <>
-      <Icon name="help-circle-outline" label="Help" light={light} onPress={() => router.push('/helpdesk')} />
+      {help ? <Icon name="help-circle-outline" label="Help" light={light} onPress={() => router.push('/helpdesk')} /> : null}
       <Icon
         name="notifications-outline"
         label="Alerts"
