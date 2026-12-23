@@ -43,6 +43,12 @@
       ],
       "expo-secure-store",
       "expo-sharing",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Your location is checked when you punch in or out, to confirm you are at the office."
+        }
+      ],
       "@react-native-community/datetimepicker"
     ],
     "experiments": {

@@ -7,16 +7,17 @@
  * company colour).
  */
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { getMySummary, getTodayStatus } from '@/api/attendance';
+import { getMySummary, getTodayStatus, punchIn, punchOut } from '@/api/attendance';
 import { loadEmployeeHolidays } from '@/api/holidays';
 import { getMyBalances } from '@/api/leave';
 import { HolidayMonth } from '@/features/dashboard/HolidayMonth';
 import Panel from '@/features/dashboard/Panel';
+import { GeofenceNotice, useOfficeGeofence } from '@/features/self/OfficeGeofence';
 import {
   AppraisalOutcomeCard,
   balanceLines,
@@ -293,8 +294,64 @@ function WorkTimer({ today: t }) {
 }
 
 /**
+ * The Today card's Punch in / Punch out (a manual punch, as on Attendance → Mark attendance). With an office geofence
+ * it shows only within it and sends the position; outside it, or while the position is unknown, the reason shows.
+ */
+function PunchButton({ today: t }) {
+  const c = useColors();
+  const qc = useQueryClient();
+  const { fence, retry, openSettings, punchFields } = useOfficeGeofence(t?.geofence);
+  const punchedIn = Boolean(t?.is_punched_in);
+  const punch = useMutation({
+    mutationFn: () =>
+      punchedIn
+        ? punchOut(punchFields)
+        : punchIn({ source: 'MANUAL', device_id: null, location_name: 'Self-marked · Mobile app', ...punchFields }),
+    onSuccess: (rec) => {
+      const at = String((punchedIn ? rec?.out_time : rec?.in_time) ?? '').slice(0, 5) || 'now';
+      const hours = punchedIn && rec?.hours != null ? ` · ${Number(rec.hours).toFixed(2)} h` : '';
+      const done = rec?.warning?.startsWith('Duplicate')
+        ? rec.warning
+        : `Punched ${punchedIn ? 'out' : 'in'} at ${at}${hours}${rec?.warning ? `\n\n${rec.warning}` : ''}`;
+      Alert.alert('Attendance', done);
+      qc.invalidateQueries({ queryKey: ['attendance'] });
+    },
+    onError: (err) =>
+      Alert.alert(
+        'Attendance',
+        err?.response?.status === 423
+          ? 'Attendance for this month is locked.'
+          : errorMessage(err, `Failed to punch ${punchedIn ? 'out' : 'in'}`),
+      ),
+  });
+
+  if (!fence.canPunch) return <GeofenceNotice fence={fence} onRetry={retry} onSettings={openSettings} />;
+  return (
+    <View style={{ gap: 6 }}>
+      <Button
+        title={punchedIn ? 'Punch out' : 'Punch in'}
+        icon={punchedIn ? 'log-out-outline' : 'log-in-outline'}
+        variant={punchedIn ? 'outline' : 'primary'}
+        onPress={() => punch.mutate()}
+        loading={punch.isPending}
+        disabled={!t || Boolean(t.locked)}
+        style={{ height: 42, borderRadius: 12 }}
+      />
+      {fence.status === 'inside' ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4 }}>
+          <Ionicons name="location-outline" size={12} color={c.muted} />
+          <Text numberOfLines={1} style={{ color: c.muted, fontSize: 11.5 }}>
+            {fence.detail}
+          </Text>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+/**
  * Today's punch card (GET /attendance/today): the date with the status pill, the live time-worked timer, where now is
- * in the shift, check in / check out and a button to the punch screen. A soft shadow and no border in light mode; a
+ * in the shift, check in / check out and the punch button (only within the office geofence). A soft shadow and no border in light mode; a
  * hairline border in dark mode, where a shadow does not show.
  */
 function TodaySection({ query }) {
@@ -390,13 +447,7 @@ function TodaySection({ query }) {
         </Pressable>
       ) : null}
 
-      <Button
-        title={punchedIn ? 'Go to punch out' : 'Go to punch in'}
-        icon="finger-print-outline"
-        variant={punchedIn ? 'outline' : 'primary'}
-        onPress={() => router.navigate({ pathname: '/attendance', params: { section: 'mark' } })}
-        style={{ height: 42, borderRadius: 12 }}
-      />
+      {error ? null : <PunchButton today={t} />}
     </View>
   );
 }
