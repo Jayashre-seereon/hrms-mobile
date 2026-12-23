@@ -122,8 +122,9 @@ export function geofenceState(geofence, position, error) {
       status: "approximate",
       canPunch: false,
       distance,
-      title: "We couldn't get your exact location",
-      detail: `Turn on precise location (GPS), then tap Check again. Punching works within ${radius} m of ${office}.`,
+      title: "Let's confirm you're at the office",
+      detail:
+        "We can't see your exact location yet. Please turn on precise location and tap Check again.",
     };
   return {
     status: "outside",

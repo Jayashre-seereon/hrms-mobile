@@ -41,7 +41,7 @@ export function GeofenceNotice({ fence, onRetry, onSettings }) {
   // not at the office yet / only a rough position (Precise location off): a warning, not an error
   const outside = fence.status === 'outside' || fence.status === 'approximate';
   const locating = fence.status === 'locating';
-  const settings = ['denied', 'error', 'approximate'].includes(fence.status);
+  const settings = fence.status === 'denied' || fence.status === 'error';
   const ink = outside ? c.warning : locating ? c.muted : c.danger;
   return (
     <View
