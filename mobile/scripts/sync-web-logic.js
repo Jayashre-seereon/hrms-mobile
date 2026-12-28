@@ -15,6 +15,7 @@ const OUT = path.resolve(__dirname, '../src/web');
 
 const ENTRIES = Object.entries({
   administration: 'appearance',
+  attendance: 'geofence',
   auth: 'auth-session module-access rbac',
   employees: 'onboardingInputRules profile-fields record-history',
   organization: 'group-data',
