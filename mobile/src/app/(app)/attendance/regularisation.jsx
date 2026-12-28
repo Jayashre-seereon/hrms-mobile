@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Modal, Pressable, Text, TextInput, View } from 'react-native';
+import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import {
   decideRegularisation,
   getMyRegularisations,
@@ -10,22 +10,36 @@ import {
   withdrawRegularisation,
 } from '@/api/attendance';
 import { errorMessage } from '@/lib/api';
-import { Button, Card, ErrorText, Muted } from '@/ui/components';
-import { fmtDate, fmtTime } from '@/ui/format';
-import { Badge, DateField, Fab, Header, ItemCard, QueryList, Segments, Select } from '@/ui/kit';
+import { ApprovalTimeline, RequestTimes } from '@/features/self/RegularisationParts';
+import { ClockField } from '@/ui/ClockField';
+import { Button, Card, ErrorText, Field, Muted } from '@/ui/components';
+import { Badge, Fab, Header, QueryList, Segments } from '@/ui/kit';
+import { Sheet } from '@/ui/Sheet';
 import { useColors } from '@/ui/theme';
+import { clockLabel, dayLabel } from '@/web/features/attendance/data/regularisation';
 import { useCurrentUser } from '@/web/features/auth/data/auth-session';
 const QUEUE_STATUSES = ['pending', 'approved', 'rejected', 'withdrawn', 'closed', 'all'];
 // Web MyAttendanceView: these roles always get the approver queue (HR may also set the approved out time).
 const HR_ROLES = ['HR', 'CHRO', 'Admin', 'SuperAdmin', 'BranchAdmin'];
-/** "Pending · First approval" (the company's regularisation approval flow) or "Pending · Manager" / "Pending · HR". */
-function statusLabel(r) {
-  const stage = r.stage_label || (r.stage === 'HR' ? 'HR' : 'Manager');
-  return r.status === 'PENDING' && r.stage ? `Pending · ${stage}` : r.status;
-}
-/** Who a flow step waits for ("With Asha, Ravi"), or null. */
-function waitingFor(r) {
-  return r.status === 'PENDING' && r.pending_with?.length ? `With ${r.pending_with.join(', ')}` : null;
+const titleCase = (s) => s[0].toUpperCase() + s.slice(1).toLowerCase();
+/** A request: whose / which day, status, the times, the reason and the approval steps. `children`: the actions. */
+function RequestCard({ r, title, subtitle, children }) {
+  const c = useColors();
+  return (
+    <Card style={{ gap: 12 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={{ color: c.text, fontSize: 15.5, fontWeight: '700' }}>{title}</Text>
+          <Muted style={{ fontSize: 12.5 }}>{subtitle}</Muted>
+        </View>
+        <Badge label={titleCase(r.status)} tone={r.status === 'WITHDRAWN' ? 'muted' : undefined} />
+      </View>
+      <RequestTimes r={r} />
+      <Text style={{ color: c.text, fontSize: 14 }}>{r.reason}</Text>
+      <ApprovalTimeline r={r} />
+      {children}
+    </Card>
+  );
 }
 /** Small text action of a banner row (web: the outline "Withdraw" / "Request again" buttons). */
 function RowLink({ label, onPress, disabled, danger }) {
@@ -70,7 +84,7 @@ function MissedBanner() {
         return (
           <View key={String(m.punch_id)} style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
             <Text style={{ color: c.text, flexGrow: 1 }}>
-              {fmtDate(m.date)} · in {fmtTime(m.in_time)}
+              {dayLabel(m.date)} · in {clockLabel(m.in_time)}
             </Text>
             {reg?.status === 'PENDING' ? (
               <>
@@ -123,39 +137,27 @@ function MyRequests() {
       query={query}
       empty="No regularisation requests yet."
       header={<MissedBanner />}
-      renderItem={(r) => {
-        const d = r.hr_decision ?? r.manager_decision;
-        return (
-          <ItemCard
-            title={fmtDate(r.date)}
-            badge={<Badge label={statusLabel(r)} tone={r.status === 'PENDING' ? 'warning' : undefined} />}
-            lines={[
-              r.kind === 'ADD_DAY' ? 'No punch that day' : null,
-              `${r.requested_in_time ? `In ${fmtTime(r.requested_in_time)} · out` : 'Out'} ${fmtTime(
-                r.approved_out_time || r.requested_out_time
-              )}${r.next_day ? ' (+1 day)' : ''}`,
-              r.reason,
-              waitingFor(r),
-              d ? `Decision: ${d.reason || d.status}` : null,
-            ]}>
-            {r.can_withdraw ? (
-              <View style={{ marginTop: 6 }}>
-                <Button
-                  title="Withdraw"
-                  variant="outline"
-                  loading={withdraw.isPending && withdraw.variables === r.id}
-                  onPress={() =>
-                    Alert.alert('Withdraw request', 'Withdraw this regularisation request?', [
-                      { text: 'Cancel', style: 'cancel' },
-                      { text: 'Withdraw', style: 'destructive', onPress: () => withdraw.mutate(r.id) },
-                    ])
-                  }
-                />
-              </View>
-            ) : null}
-          </ItemCard>
-        );
-      }}
+      renderItem={(r) => (
+        <RequestCard
+          r={r}
+          title={dayLabel(r.date)}
+          subtitle={r.kind === 'ADD_DAY' ? 'Attendance to add' : 'Punch correction'}>
+          {r.can_withdraw ? (
+            <Button
+              title="Withdraw"
+              variant="outline"
+              size="sm"
+              loading={withdraw.isPending && withdraw.variables === r.id}
+              onPress={() =>
+                Alert.alert('Withdraw request', 'Withdraw this regularisation request?', [
+                  { text: 'Cancel', style: 'cancel' },
+                  { text: 'Withdraw', style: 'destructive', onPress: () => withdraw.mutate(r.id) },
+                ])
+              }
+            />
+          ) : null}
+        </RequestCard>
+      )}
     />
   );
 }
@@ -174,9 +176,36 @@ function useApproverAccess() {
   });
   return { isHr, visible: isHr || (probe.data?.length ?? 0) > 0 };
 }
+/** The status filter of the approver queue. */
+function StatusChips({ value, onChange }) {
+  const c = useColors();
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+      {QUEUE_STATUSES.map((s) => {
+        const on = s === value;
+        return (
+          <Pressable
+            key={s}
+            onPress={() => onChange(s)}
+            accessibilityRole="button"
+            accessibilityState={{ selected: on }}
+            style={{
+              borderWidth: 1,
+              borderColor: on ? c.primary : c.border,
+              backgroundColor: on ? c.primary : c.card,
+              borderRadius: 999,
+              paddingHorizontal: 14,
+              paddingVertical: 7,
+            }}>
+            <Text style={{ color: on ? c.primaryText : c.muted, fontSize: 13, fontWeight: '600' }}>{titleCase(s)}</Text>
+          </Pressable>
+        );
+      })}
+    </ScrollView>
+  );
+}
 /** Approver queue — reporting managers, HR, and the roles holding a step of the regularisation approval flow. */
 function Approvals() {
-  const c = useColors();
   const qc = useQueryClient();
   const [status, setStatus] = useState('pending');
   const [rejecting, setRejecting] = useState(null);
@@ -208,41 +237,47 @@ function Approvals() {
       <QueryList
         query={query}
         empty="No requests in this list."
-        header={
-          <Select
-            label="Status"
-            value={status}
-            onChange={setStatus}
-            options={QUEUE_STATUSES.map((s) => ({ label: s[0].toUpperCase() + s.slice(1), value: s }))}
-          />
-        }
+        header={<StatusChips value={status} onChange={setStatus} />}
         renderItem={(r) => (
-          <ItemCard
-            title={`${r.employee_name ?? 'Employee'}${r.employee_code ? ` · ${r.employee_code}` : ''}`}
-            badge={<Badge label={statusLabel(r)} tone={r.status === 'PENDING' ? 'warning' : undefined} />}
-            lines={[
-              `${fmtDate(r.date)} · in ${fmtTime(r.requested_in_time)} · out ${fmtTime(r.requested_out_time)}${r.next_day ? ' (+1 day)' : ''}`,
-              r.kind === 'ADD_DAY' ? 'No punch that day · approving adds the attendance' : null,
-              r.reason,
-              waitingFor(r),
-            ]}>
+          <RequestCard
+            r={r}
+            title={r.employee_name ?? 'Employee'}
+            subtitle={[
+              r.employee_code,
+              dayLabel(r.date),
+              r.kind === 'ADD_DAY' ? 'no punch for these hours; approving adds them' : 'punch correction',
+            ]
+              .filter(Boolean)
+              .join(' · ')}>
             {r.can_decide ? (
-              <View style={{ gap: 8, marginTop: 6 }}>
+              <View style={{ gap: 10 }}>
                 {r.stage === 'HR' ? (
-                  <DateField
-                    label="Approved out time (optional)"
-                    mode="time"
+                  <ClockField
+                    label="Change the out time (optional)"
+                    placeholder="As requested"
                     value={outTimes[r.id] ?? ''}
+                    start={r.requested_out_time}
                     onChange={(v) => setOutTimes((m) => ({ ...m, [r.id]: v }))}
                   />
                 ) : null}
-                <View style={{ flexDirection: 'row', gap: 8 }}>
+                <View style={{ flexDirection: 'row', gap: 10 }}>
+                  <View style={{ flex: 1 }}>
+                    <Button
+                      title="Reject"
+                      variant="outline"
+                      disabled={decide.isPending}
+                      onPress={() => {
+                        decide.reset();
+                        setReason('');
+                        setRejecting(r);
+                      }}
+                    />
+                  </View>
                   <View style={{ flex: 1 }}>
                     <Button
                       title="Approve"
-                      loading={
-                        decide.isPending && decide.variables?.id === r.id && decide.variables?.action === 'approve'
-                      }
+                      disabled={decide.isPending}
+                      loading={decide.isPending && decide.variables?.id === r.id}
                       onPress={() =>
                         decide.mutate({
                           id: r.id,
@@ -252,47 +287,30 @@ function Approvals() {
                       }
                     />
                   </View>
-                  <View style={{ flex: 1 }}>
-                    <Button title="Reject" variant="danger" onPress={() => setRejecting(r)} />
-                  </View>
                 </View>
               </View>
             ) : null}
-          </ItemCard>
+          </RequestCard>
         )}
       />
-      <Modal visible={!!rejecting} transparent animationType="fade" onRequestClose={() => setRejecting(null)}>
-        <View style={{ flex: 1, backgroundColor: '#0006', justifyContent: 'center', padding: 24 }}>
-          <Card style={{ gap: 12 }}>
-            <Text style={{ color: c.text, fontWeight: '700', fontSize: 16 }}>Reject request</Text>
-            <TextInput
-              value={reason}
-              onChangeText={setReason}
-              placeholder="Reason (required)"
-              placeholderTextColor={c.muted}
-              multiline
-              style={{
-                minHeight: 80,
-                borderWidth: 1,
-                borderColor: c.border,
-                borderRadius: 12,
-                padding: 12,
-                color: c.text,
-                textAlignVertical: 'top',
-              }}
-            />
-            {decide.error ? <ErrorText>{errorMessage(decide.error)}</ErrorText> : null}
-            <Button
-              title="Reject"
-              variant="danger"
-              disabled={!reason.trim()}
-              loading={decide.isPending}
-              onPress={() => rejecting && decide.mutate({ id: rejecting.id, action: 'reject', reason })}
-            />
-            <Button title="Cancel" variant="outline" onPress={() => setRejecting(null)} />
-          </Card>
-        </View>
-      </Modal>
+      <Sheet
+        visible={!!rejecting}
+        title="Reject request"
+        hint={rejecting ? `${rejecting.employee_name} · ${dayLabel(rejecting.date)}` : null}
+        action="Reject"
+        actionVariant="danger"
+        disabled={!reason.trim() || decide.isPending}
+        onAction={() => decide.mutate({ id: rejecting.id, action: 'reject', reason })}
+        onClose={() => setRejecting(null)}>
+        <Field
+          label="Reason"
+          value={reason}
+          onChangeText={setReason}
+          placeholder="Why is it rejected? The employee sees this."
+          multiline
+        />
+        {decide.error ? <ErrorText>{errorMessage(decide.error)}</ErrorText> : null}
+      </Sheet>
     </>
   );
 }
