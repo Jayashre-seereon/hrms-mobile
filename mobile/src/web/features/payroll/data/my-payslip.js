@@ -17,6 +17,12 @@ const amountOf = (v) => {
 /** Days and hours without trailing zeros: 26, 1.5. */
 const count = (v) => (Number.isFinite(Number(v)) ? String(Number(v)) : String(v));
 
+/** A PAN or UAN as a payslip shows it: only the last four characters, like the account number. */
+export function maskId(value) {
+  const text = String(value ?? "").trim();
+  return text.length <= 4 ? text : "X".repeat(text.length - 4) + text.slice(-4);
+}
+
 /** "2026-12-05" → "5 Dec 2026"; "" when there is no date. */
 export function payDay(iso) {
   if (!has(iso)) return "";

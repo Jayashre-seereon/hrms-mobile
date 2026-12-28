@@ -190,7 +190,7 @@ const RULES = {
     live: true,
     createOnly: true,
     check: (v) =>
-      !/^\d{4}-\d{2}-\d{2}$/.test(v) ? "enter a valid date" : v < firstJoiningDate() ? "must be a future date" : "",
+      !/^\d{4}-\d{2}-\d{2}$/.test(v) || v < FIRST_JOB_DATE ? "enter a valid date" : "",
   },
   dob: {
     label: "Date of birth",
@@ -199,6 +199,9 @@ const RULES = {
     check: (v) => (ageOn(v) >= 18 ? "" : "must make the employee at least 18 years old"),
   },
   fatherSpouse: { ...person("Father / Mother / Spouse name"), tab: "personal" },
+  fatherName: { ...person("Father's name"), tab: "personal" },
+  motherName: { ...person("Mother's name"), tab: "personal" },
+  spouseName: { ...person("Spouse's name"), tab: "personal" },
   emergencyName: { ...person("Emergency contact name"), tab: "personal" },
   emergencyRelation: { ...text("Emergency contact relationship"), tab: "personal" },
   nationality: { ...text("Nationality"), tab: "personal" },

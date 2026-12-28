@@ -863,6 +863,7 @@ const EMP_COMMON = [
   "/emp/assets",
   "/emp/tours",
   "/emp/appraisals",
+  "/emp/growth-reimbursements",
 ];
 
 export const ROLE_EMP_NAV = {

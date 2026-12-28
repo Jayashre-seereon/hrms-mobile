@@ -55,10 +55,9 @@ export const EDIT_TABS = [
           f("blood_group", "Blood Group", "choice", { options: BLOOD_GROUPS }),
           f("nationality", "Nationality", "text", { rule: "nationality" }),
           f("religion", "Religion (Optional)", "text", { rule: "religion" }),
-          f("father_spouse_name", "Father / Mother / Spouse Name (Optional)", "text", {
-            rule: "fatherSpouse",
-            max: 100,
-          }),
+          f("father_name", "Father's Name (Optional)", "text", { rule: "fatherName", max: 100 }),
+          f("mother_name", "Mother's Name (Optional)", "text", { rule: "motherName", max: 100 }),
+          f("spouse_name", "Spouse's Name (Optional)", "text", { rule: "spouseName", max: 100 }),
           f("place_of_birth", "Place of Birth (Optional)", "text", {
             rule: "placeOfBirth",
             max: 100,
