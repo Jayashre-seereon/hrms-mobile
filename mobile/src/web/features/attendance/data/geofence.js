@@ -3,9 +3,12 @@
 import '@/web/setup';
 /**
  * Office geofence for punching. GET /attendance/today returns `geofence`: { enabled, company_name, latitude,
- * longitude, radius_m }. When it is enabled the Punch in / Punch out buttons show only while the device is within
- * radius_m (100 m) of the office, and each punch sends the device position (the server checks it again and refuses
- * a punch from outside). A company without an office location has enabled = false: punching works as before.
+ * longitude, radius_m, max_accuracy_m }. When it is enabled:
+ * Punch in / Punch out stay on screen, on the web and in the app, and the device's position is read when one is
+ * pressed: within radius_m (100 m) of the office, with a precise enough position, the punch goes through with the
+ * position (punchPosition), otherwise geofenceState() says why. The server checks the position again.
+ * Regularisation can be asked for from anywhere. A company without an office location has enabled = false: punching
+ * works as before, from anywhere.
  *
  * Shared with the mobile app (npm run sync:web copies this file), so both apps decide and word it the same way.
  * Only plain maths here: reading the position is the browser's / phone's job.
@@ -13,6 +16,11 @@ import '@/web/setup';
 
 /** Punching works only this close to the office (metres). The server's RADIUS_M, sent as geofence.radius_m. */
 export const OFFICE_RADIUS_M = 100;
+/**
+ * A position rougher than this (GPS accuracy, metres) cannot tell whether the employee is at the office: the server
+ * refuses it (MAX_ACCURACY_M, sent as geofence.max_accuracy_m).
+ */
+export const MAX_ACCURACY_M = 150;
 
 const EARTH_RADIUS_M = 6371008.8;
 const rad = (deg) => (deg * Math.PI) / 180;
@@ -54,7 +62,8 @@ export const geofenceOn = (geofence) =>
 
 /**
  * Where the employee stands against the office geofence.
- * `position`: { latitude, longitude, accuracy, mocked } or null; `error`: "denied" | "unavailable" | "timeout" | null.
+ * `position`: { latitude, longitude, accuracy, mocked } or null; `error`: "denied" | "unavailable" | "timeout" | null;
+ * `device`: "phone" (the app) or "computer" (the web), for the tips on what to turn on.
  * Returns { status, canPunch, distance, title, detail }, status being:
  *   off       – the company has no office location: punch as usual
  *   locating  – waiting for the first position
@@ -63,11 +72,14 @@ export const geofenceOn = (geofence) =>
  *   mocked    – the phone reports a fake (mock) location: the server refuses it too
  *   inside / outside – the device is within / beyond radius_m of the office
  *   approximate – the device knows its place only roughly (precise location off, a computer without GPS) and might
- *                 be at the office: ask for precise location instead of quoting a distance that may be wrong
+ *                 be at the office: ask for precise location instead of quoting a distance that may be wrong (also
+ *                 within radius_m when the position is rougher than max_accuracy_m: the server refuses that)
  */
-export function geofenceState(geofence, position, error) {
+export function geofenceState(geofence, position, error, device = "phone") {
+  const computer = device === "computer";
   if (!geofenceOn(geofence)) return { status: "off", canPunch: true, distance: null };
   const radius = geofence.radius_m || OFFICE_RADIUS_M;
+  const roughest = geofence.max_accuracy_m || MAX_ACCURACY_M;
   const office = geofence.company_name ? `the ${geofence.company_name} office` : "the office";
   if (!position) {
     if (error === "denied")
@@ -76,7 +88,9 @@ export function geofenceState(geofence, position, error) {
         canPunch: false,
         distance: null,
         title: "Location access is off",
-        detail: `Allow location access to punch in and out. Punching works only within ${radius} m of ${office}.`,
+        detail: computer
+          ? `Allow location for this site in your browser (the icon next to the address), then try again. Punching works only within ${radius} m of ${office}.`
+          : `Allow location access to punch in and out. Punching works only within ${radius} m of ${office}.`,
       };
     if (error)
       return {
@@ -84,7 +98,9 @@ export function geofenceState(geofence, position, error) {
         canPunch: false,
         distance: null,
         title: "Could not find your location",
-        detail: "Turn on location (GPS) and try again.",
+        detail: computer
+          ? "Turn on location in your computer's settings and try again."
+          : "Turn on location (GPS) and try again.",
       };
     return {
       status: "locating",
@@ -108,7 +124,8 @@ export function geofenceState(geofence, position, error) {
     position.latitude,
     position.longitude,
   );
-  if (distance <= radius)
+  const rough = position.accuracy != null && position.accuracy > roughest;
+  if (distance <= radius && !rough)
     return {
       status: "inside",
       canPunch: true,
@@ -117,21 +134,22 @@ export function geofenceState(geofence, position, error) {
       detail: `${formatDistance(distance)} from ${office}`,
     };
   // a rough position (accuracy wider than the radius) whose circle still reaches the office cannot tell either way
-  if (position.accuracy > radius && distance - position.accuracy <= radius)
+  if (rough || (position.accuracy > radius && distance - position.accuracy <= radius))
     return {
       status: "approximate",
       canPunch: false,
       distance,
       title: "Let's confirm you're at the office",
-      detail:
-        "We can't see your exact location yet. Please turn on precise location and tap Check again.",
+      detail: computer
+        ? "Your computer knows its location only roughly. Turn on Wi-Fi and location in your computer's settings and try again, or punch from the mobile app."
+        : "We can't see your exact location yet. Turn on precise location and try again.",
     };
   return {
     status: "outside",
     canPunch: false,
     distance,
     title: `You are ${formatDistance(distance)} away from ${office}`,
-    detail: `Punch in and punch out open when you are within ${radius} m of it.`,
+    detail: `You can punch in and out only within ${radius} m of it.`,
   };
 }
 

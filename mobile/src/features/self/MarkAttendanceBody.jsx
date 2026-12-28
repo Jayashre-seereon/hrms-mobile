@@ -21,7 +21,12 @@ import { Badge, Segments, Select } from '@/ui/kit';
 import { useColors } from '@/ui/theme';
 import { ExportBar } from '@/ui/ExportBar';
 import { displayName, profileOf, useSession } from '@/store/session';
-import { GeofenceNotice, useOfficeGeofence } from '@/features/self/OfficeGeofence';
+import {
+  PunchNotice,
+  RegularisationLink,
+  usePunchGate,
+  useRegularisationRequest,
+} from '@/features/self/OfficeGeofence';
 
 const pad2 = (n) => String(n).padStart(2, '0');
 const periodOf = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`;
@@ -197,6 +202,8 @@ export function MarkAttendanceBody() {
 
   const t = today.data;
   const punchedIn = Boolean(t?.is_punched_in);
+  // the open punch's row: active_punch itself has no in_time or location_name
+  const active = t?.today_punches?.find((p) => p.id === t.active_punch?.id);
   const locked = Boolean(t?.locked);
   const deviceList = devices.data ?? [];
   // Web MarkAttendanceCard disables INACTIVE devices in the picker: they are listed apart and cannot be chosen.
@@ -205,23 +212,24 @@ export function MarkAttendanceBody() {
   const deviceId = activeDevices.some((d) => d.id === device) ? device : activeDevices[0]?.id || '';
   const dev = deviceList.find((d) => d.id === deviceId);
   const location = punchedIn
-    ? t?.active_punch?.location_name || 'Self-marked'
+    ? active?.location_name || 'Self-marked'
     : source === 'Manual'
       ? MANUAL_LOCATION
       : (dev?.location ?? 'Biometric device');
   const list = punches.data ?? [];
 
-  const { fence, retry, openSettings, punchFields: position, where } = useOfficeGeofence(t?.geofence);
-  const place = where || location;
+  // the office geofence is checked when Punch in / Punch out is tapped (the phone's position is read then)
+  const gate = usePunchGate(t?.geofence);
+  const requestRegularisation = useRegularisationRequest(t);
 
   const doPunchIn = useMutation({
-    mutationFn: () =>
+    mutationFn: (fields) =>
       punchIn({
         source: source === 'Biometric' ? 'BIOMETRIC' : 'MANUAL',
         device_id: source === 'Biometric' ? deviceId : null,
         location_name: location,
         note: note.trim() || undefined,
-        ...position,
+        ...fields,
       }),
     onSuccess: (rec) => {
       setNote('');
@@ -233,7 +241,7 @@ export function MarkAttendanceBody() {
     onError: onError('Failed to punch in'),
   });
   const doPunchOut = useMutation({
-    mutationFn: () => punchOut({ note: note.trim() || undefined, ...position }),
+    mutationFn: (fields) => punchOut({ note: note.trim() || undefined, ...fields }),
     onSuccess: (rec) => {
       setNote('');
       setWarning('');
@@ -259,12 +267,15 @@ export function MarkAttendanceBody() {
       { text: 'Remove', style: 'destructive', onPress: () => remove.mutate(p.id) },
     ]);
 
-  const onPunchIn = () => {
-    if (!fence.canPunch) return Alert.alert('Attendance', fence.title);
+  const onPunchIn = async () => {
     if (source === 'Biometric' && !deviceId) return Alert.alert('Attendance', 'Choose a biometric device.');
-    return doPunchIn.mutate();
+    const fields = await gate.check();
+    if (fields) doPunchIn.mutate(fields);
   };
-  const onPunchOut = () => (fence.canPunch ? doPunchOut.mutate() : Alert.alert('Attendance', fence.title));
+  const onPunchOut = async () => {
+    const fields = await gate.check();
+    if (fields) doPunchOut.mutate(fields);
+  };
 
   return (
     <>
@@ -319,7 +330,7 @@ export function MarkAttendanceBody() {
                 }}
               />
               <Text style={{ color: c.text, fontSize: 14, fontWeight: '600' }}>
-                {punchedIn ? `Punched in at ${fmtTime(t?.active_punch?.in_time)}` : 'Not punched in'}
+                {punchedIn ? `Punched in at ${fmtTime(active?.in_time)}` : 'Not punched in'}
               </Text>
             </View>
 
@@ -361,35 +372,36 @@ export function MarkAttendanceBody() {
             <Field label="Note (optional)" value={note} onChangeText={setNote} placeholder="Client visit, WFH…" />
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
               <Ionicons name="location-outline" size={15} color={c.muted} />
-              <Muted style={{ fontSize: 12.5, flex: 1 }}>{place}</Muted>
+              <Muted style={{ fontSize: 12.5, flex: 1 }}>{location}</Muted>
             </View>
 
-            {fence.canPunch ? (
-              <View style={{ flexDirection: 'row', gap: 10 }}>
-                <View style={{ flex: 1 }}>
-                  <Button
-                    title="Punch in"
-                    icon="log-in-outline"
-                    variant={punchedIn ? 'outline' : 'primary'}
-                    onPress={onPunchIn}
-                    loading={doPunchIn.isPending}
-                    disabled={punchedIn || locked || doPunchOut.isPending}
-                  />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Button
-                    title="Punch out"
-                    icon="log-out-outline"
-                    variant={punchedIn ? 'primary' : 'outline'}
-                    onPress={onPunchOut}
-                    loading={doPunchOut.isPending}
-                    disabled={!punchedIn || locked || doPunchIn.isPending}
-                  />
-                </View>
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <View style={{ flex: 1 }}>
+                <Button
+                  title="Punch in"
+                  icon="log-in-outline"
+                  variant={punchedIn ? 'outline' : 'primary'}
+                  onPress={() => void onPunchIn()}
+                  loading={doPunchIn.isPending || (gate.checking && !punchedIn)}
+                  disabled={punchedIn || locked || doPunchOut.isPending}
+                />
               </View>
-            ) : (
-              <GeofenceNotice fence={fence} onRetry={retry} onSettings={openSettings} />
-            )}
+              <View style={{ flex: 1 }}>
+                <Button
+                  title="Punch out"
+                  icon="log-out-outline"
+                  variant={punchedIn ? 'primary' : 'outline'}
+                  onPress={() => void onPunchOut()}
+                  loading={doPunchOut.isPending || (gate.checking && punchedIn)}
+                  disabled={!punchedIn || locked || doPunchIn.isPending}
+                />
+              </View>
+            </View>
+            {gate.checking ? (
+              <Muted style={{ fontSize: 12, textAlign: 'center' }}>Checking your location…</Muted>
+            ) : null}
+            <PunchNotice notice={gate.notice} onSettings={gate.openSettings} />
+            <RegularisationLink today={t} onRequest={requestRegularisation} />
             <Muted style={{ fontSize: 12, textAlign: 'center' }}>The time is taken from the server when you punch.</Muted>
           </>
         )}

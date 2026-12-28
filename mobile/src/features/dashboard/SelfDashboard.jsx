@@ -17,7 +17,12 @@ import { loadEmployeeHolidays } from '@/api/holidays';
 import { getMyBalances } from '@/api/leave';
 import { HolidayMonth } from '@/features/dashboard/HolidayMonth';
 import Panel from '@/features/dashboard/Panel';
-import { GeofenceNotice, useOfficeGeofence } from '@/features/self/OfficeGeofence';
+import {
+  PunchNotice,
+  RegularisationLink,
+  usePunchGate,
+  useRegularisationRequest,
+} from '@/features/self/OfficeGeofence';
 import {
   AppraisalOutcomeCard,
   balanceLines,
@@ -294,19 +299,20 @@ function WorkTimer({ today: t }) {
 }
 
 /**
- * The Today card's Punch in / Punch out (a manual punch, as on Attendance → Mark attendance). With an office geofence
- * it shows only within it and sends the position; outside it, or while the position is unknown, the reason shows.
+ * The Today card's Punch in / Punch out (a manual punch, as on Attendance → Mark attendance). The button always shows;
+ * with an office geofence a tap reads the phone's position first and punches only within the office, otherwise says
+ * why. "Request regularisation" is under it wherever the employee is.
  */
 function PunchButton({ today: t }) {
-  const c = useColors();
   const qc = useQueryClient();
-  const { fence, retry, openSettings, punchFields } = useOfficeGeofence(t?.geofence);
+  const gate = usePunchGate(t?.geofence);
+  const requestRegularisation = useRegularisationRequest(t);
   const punchedIn = Boolean(t?.is_punched_in);
   const punch = useMutation({
-    mutationFn: () =>
+    mutationFn: (fields) =>
       punchedIn
-        ? punchOut(punchFields)
-        : punchIn({ source: 'MANUAL', device_id: null, location_name: 'Self-marked · Mobile app', ...punchFields }),
+        ? punchOut(fields)
+        : punchIn({ source: 'MANUAL', device_id: null, location_name: 'Self-marked · Mobile app', ...fields }),
     onSuccess: (rec) => {
       const at = String((punchedIn ? rec?.out_time : rec?.in_time) ?? '').slice(0, 5) || 'now';
       const hours = punchedIn && rec?.hours != null ? ` · ${Number(rec.hours).toFixed(2)} h` : '';
@@ -324,34 +330,31 @@ function PunchButton({ today: t }) {
           : errorMessage(err, `Failed to punch ${punchedIn ? 'out' : 'in'}`),
       ),
   });
+  const onPress = async () => {
+    const fields = await gate.check();
+    if (fields) punch.mutate(fields);
+  };
 
-  if (!fence.canPunch) return <GeofenceNotice fence={fence} onRetry={retry} onSettings={openSettings} />;
   return (
-    <View style={{ gap: 6 }}>
+    <View style={{ gap: 10 }}>
       <Button
-        title={punchedIn ? 'Punch out' : 'Punch in'}
+        title={gate.checking ? 'Checking your location…' : punchedIn ? 'Punch out' : 'Punch in'}
         icon={punchedIn ? 'log-out-outline' : 'log-in-outline'}
         variant={punchedIn ? 'outline' : 'primary'}
-        onPress={() => punch.mutate()}
-        loading={punch.isPending}
+        onPress={() => void onPress()}
+        loading={punch.isPending || gate.checking}
         disabled={!t || Boolean(t.locked)}
         style={{ height: 42, borderRadius: 12 }}
       />
-      {fence.status === 'inside' ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4 }}>
-          <Ionicons name="location-outline" size={12} color={c.muted} />
-          <Text numberOfLines={1} style={{ color: c.muted, fontSize: 11.5 }}>
-            {fence.detail}
-          </Text>
-        </View>
-      ) : null}
+      <PunchNotice notice={gate.notice} onSettings={gate.openSettings} />
+      <RegularisationLink today={t} onRequest={requestRegularisation} />
     </View>
   );
 }
 
 /**
  * Today's punch card (GET /attendance/today): the date with the status pill, the live time-worked timer, where now is
- * in the shift, check in / check out and the punch button (only within the office geofence). A soft shadow and no border in light mode; a
+ * in the shift, check in / check out and the punch button (the office geofence is checked when it is tapped). A soft shadow and no border in light mode; a
  * hairline border in dark mode, where a shadow does not show.
  */
 function TodaySection({ query }) {

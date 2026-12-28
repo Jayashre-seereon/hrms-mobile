@@ -56,6 +56,7 @@ export const MASTER_DATA_TAB_BY_SCREEN = {
   "penalty-overtime-rules": "rules",
   "timesheet-formats": "timesheet",
   "holiday-calendars": "holidays",
+  "regularisation-flow": "regflow",
   "leave-master-policy": "leavemaster",
   "leave-flow": "leaveflow",
   "pay-grades-bands": "paygrade",
@@ -142,6 +143,7 @@ export const RBAC_MODULES = [
         { key: "penalty-overtime-rules", name: "Penalty & Overtime Rules", actions: ["Create", "View", "Edit", "Delete"] },
         { key: "timesheet-formats", name: "Timesheet Formats", actions: ["Create", "View", "Edit", "Delete"] },
         { key: "holiday-calendars", name: "Holiday Calendars", actions: ["Create", "View", "Edit", "Delete", "Export", "Bulk Upload"] },
+        { key: "regularisation-flow", name: "Regularisation Approval Flow — Steps by Role", actions: ["View", "Edit"] },
       ] },
       { key: "leave", name: "Leave", screens: [
         { key: "leave-master-policy", name: "Leave Master & Leave Policy", actions: ["Create", "View", "Edit", "Delete", "Bulk Upload"] },
@@ -207,6 +209,7 @@ export const RBAC_MODULES = [
           { key: "work-hours-overtime", name: "Work Hours & Overtime", actions: ["View", "Edit", "Approve", "Export"] },
           { key: "daily-wages", name: "Daily Wages", actions: ["View", "Create", "Edit", "Approve", "Export"] },
           { key: "attendance-payroll-lock", name: "Payroll Attendance Lock", actions: ["View", "Lock"] },
+          { key: "attendance-regularisation", name: "Regularisation Requests", actions: ["View", "Approve"] },
           { key: "attendance-work-orders", name: "Work Orders", actions: ["Create", "View", "Edit", "Delete", "Export"] },
         ],
       },
