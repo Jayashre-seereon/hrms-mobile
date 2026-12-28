@@ -21,6 +21,12 @@ import { Badge, Segments, Select } from '@/ui/kit';
 import { useColors } from '@/ui/theme';
 import { ExportBar } from '@/ui/ExportBar';
 import { displayName, profileOf, useSession } from '@/store/session';
+import {
+  PunchNotice,
+  RegularisationLink,
+  usePunchGate,
+  useRegularisationRequest,
+} from '@/features/self/OfficeGeofence';
 
 const pad2 = (n) => String(n).padStart(2, '0');
 const periodOf = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`;
@@ -158,6 +164,8 @@ function PunchRow({ p, last, canRemove, onRemove }) {
  * (DELETE /attendance/punches/{id}) — offered, like the web, only for today's punch in an unlocked month.
  * Body only (no Page/Header) so it can live in the Attendance tab and in the My punches screen.
  * Layout: month + export on top, today's punch card, the month KPIs and calendar, then the totals and punch log.
+ * Office geofence (GET /attendance/today → geofence): with a company location the punch buttons show only within
+ * its radius (100 m) and each punch carries the GPS position; the server checks it again.
  */
 export function MarkAttendanceBody() {
   const c = useColors();
@@ -194,6 +202,8 @@ export function MarkAttendanceBody() {
 
   const t = today.data;
   const punchedIn = Boolean(t?.is_punched_in);
+  // the open punch's row: active_punch itself has no in_time or location_name
+  const active = t?.today_punches?.find((p) => p.id === t.active_punch?.id);
   const locked = Boolean(t?.locked);
   const deviceList = devices.data ?? [];
   // Web MarkAttendanceCard disables INACTIVE devices in the picker: they are listed apart and cannot be chosen.
@@ -202,19 +212,24 @@ export function MarkAttendanceBody() {
   const deviceId = activeDevices.some((d) => d.id === device) ? device : activeDevices[0]?.id || '';
   const dev = deviceList.find((d) => d.id === deviceId);
   const location = punchedIn
-    ? t?.active_punch?.location_name || 'Self-marked'
+    ? active?.location_name || 'Self-marked'
     : source === 'Manual'
       ? MANUAL_LOCATION
       : (dev?.location ?? 'Biometric device');
   const list = punches.data ?? [];
 
+  // the office geofence is checked when Punch in / Punch out is tapped (the phone's position is read then)
+  const gate = usePunchGate(t?.geofence);
+  const requestRegularisation = useRegularisationRequest(t);
+
   const doPunchIn = useMutation({
-    mutationFn: () =>
+    mutationFn: (fields) =>
       punchIn({
         source: source === 'Biometric' ? 'BIOMETRIC' : 'MANUAL',
         device_id: source === 'Biometric' ? deviceId : null,
         location_name: location,
         note: note.trim() || undefined,
+        ...fields,
       }),
     onSuccess: (rec) => {
       setNote('');
@@ -226,7 +241,7 @@ export function MarkAttendanceBody() {
     onError: onError('Failed to punch in'),
   });
   const doPunchOut = useMutation({
-    mutationFn: () => punchOut({ note: note.trim() || undefined }),
+    mutationFn: (fields) => punchOut({ note: note.trim() || undefined, ...fields }),
     onSuccess: (rec) => {
       setNote('');
       setWarning('');
@@ -252,9 +267,14 @@ export function MarkAttendanceBody() {
       { text: 'Remove', style: 'destructive', onPress: () => remove.mutate(p.id) },
     ]);
 
-  const onPunchIn = () => {
+  const onPunchIn = async () => {
     if (source === 'Biometric' && !deviceId) return Alert.alert('Attendance', 'Choose a biometric device.');
-    return doPunchIn.mutate();
+    const fields = await gate.check();
+    if (fields) doPunchIn.mutate(fields);
+  };
+  const onPunchOut = async () => {
+    const fields = await gate.check();
+    if (fields) doPunchOut.mutate(fields);
   };
 
   return (
@@ -310,7 +330,7 @@ export function MarkAttendanceBody() {
                 }}
               />
               <Text style={{ color: c.text, fontSize: 14, fontWeight: '600' }}>
-                {punchedIn ? `Punched in at ${fmtTime(t?.active_punch?.in_time)}` : 'Not punched in'}
+                {punchedIn ? `Punched in at ${fmtTime(active?.in_time)}` : 'Not punched in'}
               </Text>
             </View>
 
@@ -361,8 +381,8 @@ export function MarkAttendanceBody() {
                   title="Punch in"
                   icon="log-in-outline"
                   variant={punchedIn ? 'outline' : 'primary'}
-                  onPress={onPunchIn}
-                  loading={doPunchIn.isPending}
+                  onPress={() => void onPunchIn()}
+                  loading={doPunchIn.isPending || (gate.checking && !punchedIn)}
                   disabled={punchedIn || locked || doPunchOut.isPending}
                 />
               </View>
@@ -371,12 +391,17 @@ export function MarkAttendanceBody() {
                   title="Punch out"
                   icon="log-out-outline"
                   variant={punchedIn ? 'primary' : 'outline'}
-                  onPress={() => doPunchOut.mutate()}
-                  loading={doPunchOut.isPending}
+                  onPress={() => void onPunchOut()}
+                  loading={doPunchOut.isPending || (gate.checking && punchedIn)}
                   disabled={!punchedIn || locked || doPunchIn.isPending}
                 />
               </View>
             </View>
+            {gate.checking ? (
+              <Muted style={{ fontSize: 12, textAlign: 'center' }}>Checking your location…</Muted>
+            ) : null}
+            <PunchNotice notice={gate.notice} onSettings={gate.openSettings} />
+            <RegularisationLink today={t} onRequest={requestRegularisation} />
             <Muted style={{ fontSize: 12, textAlign: 'center' }}>The time is taken from the server when you punch.</Muted>
           </>
         )}

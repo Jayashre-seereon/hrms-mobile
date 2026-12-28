@@ -15,11 +15,17 @@ import { fmtDate, fmtTime } from '@/ui/format';
 import { Badge, DateField, Fab, Header, ItemCard, QueryList, Segments, Select } from '@/ui/kit';
 import { useColors } from '@/ui/theme';
 import { useCurrentUser } from '@/web/features/auth/data/auth-session';
-const QUEUE_STATUSES = ['pending', 'approved', 'rejected', 'withdrawn', 'all'];
+const QUEUE_STATUSES = ['pending', 'approved', 'rejected', 'withdrawn', 'closed', 'all'];
 // Web MyAttendanceView: these roles always get the approver queue (HR may also set the approved out time).
 const HR_ROLES = ['HR', 'CHRO', 'Admin', 'SuperAdmin', 'BranchAdmin'];
+/** "Pending · First approval" (the company's regularisation approval flow) or "Pending · Manager" / "Pending · HR". */
 function statusLabel(r) {
-  return r.status === 'PENDING' && r.stage ? `Pending · ${r.stage === 'HR' ? 'HR' : 'Manager'}` : r.status;
+  const stage = r.stage_label || (r.stage === 'HR' ? 'HR' : 'Manager');
+  return r.status === 'PENDING' && r.stage ? `Pending · ${stage}` : r.status;
+}
+/** Who a flow step waits for ("With Asha, Ravi"), or null. */
+function waitingFor(r) {
+  return r.status === 'PENDING' && r.pending_with?.length ? `With ${r.pending_with.join(', ')}` : null;
 }
 /** Small text action of a banner row (web: the outline "Withdraw" / "Request again" buttons). */
 function RowLink({ label, onPress, disabled, danger }) {
@@ -124,8 +130,12 @@ function MyRequests() {
             title={fmtDate(r.date)}
             badge={<Badge label={statusLabel(r)} tone={r.status === 'PENDING' ? 'warning' : undefined} />}
             lines={[
-              `Out ${fmtTime(r.approved_out_time || r.requested_out_time)}${r.next_day ? ' (+1 day)' : ''}`,
+              r.kind === 'ADD_DAY' ? 'No punch that day' : null,
+              `${r.requested_in_time ? `In ${fmtTime(r.requested_in_time)} · out` : 'Out'} ${fmtTime(
+                r.approved_out_time || r.requested_out_time
+              )}${r.next_day ? ' (+1 day)' : ''}`,
               r.reason,
+              waitingFor(r),
               d ? `Decision: ${d.reason || d.status}` : null,
             ]}>
             {r.can_withdraw ? (
@@ -151,7 +161,8 @@ function MyRequests() {
 }
 /**
  * Who sees the approver queue (web RegularisationApprovals): HR / admin roles always; anyone else (a reporting
- * manager) only once their queue has had a request (GET …/regularisation-requests?status=all&limit=1).
+ * manager, or a role given a step of the regularisation approval flow) only once their queue has had a request
+ * (GET …/regularisation-requests?status=all&limit=1).
  */
 function useApproverAccess() {
   const role = useCurrentUser().role;
@@ -163,14 +174,14 @@ function useApproverAccess() {
   });
   return { isHr, visible: isHr || (probe.data?.length ?? 0) > 0 };
 }
-/** Approver queue — reporting managers and HR. */
-function Approvals({ isHr }) {
+/** Approver queue — reporting managers, HR, and the roles holding a step of the regularisation approval flow. */
+function Approvals() {
   const c = useColors();
   const qc = useQueryClient();
   const [status, setStatus] = useState('pending');
   const [rejecting, setRejecting] = useState(null);
   const [reason, setReason] = useState('');
-  // Web: HR deciding at the HR stage may correct the out time ({ [requestId]: 'HH:MM' }).
+  // Web: the last step (HR, or the flow's final approval) may correct the out time ({ [requestId]: 'HH:MM' }).
   const [outTimes, setOutTimes] = useState({});
   const query = useQuery({
     queryKey: ['attendance', 'regularisations', 'queue', status],
@@ -211,11 +222,13 @@ function Approvals({ isHr }) {
             badge={<Badge label={statusLabel(r)} tone={r.status === 'PENDING' ? 'warning' : undefined} />}
             lines={[
               `${fmtDate(r.date)} · in ${fmtTime(r.requested_in_time)} · out ${fmtTime(r.requested_out_time)}${r.next_day ? ' (+1 day)' : ''}`,
+              r.kind === 'ADD_DAY' ? 'No punch that day · approving adds the attendance' : null,
               r.reason,
+              waitingFor(r),
             ]}>
             {r.can_decide ? (
               <View style={{ gap: 8, marginTop: 6 }}>
-                {isHr && r.stage === 'HR' ? (
+                {r.stage === 'HR' ? (
                   <DateField
                     label="Approved out time (optional)"
                     mode="time"
@@ -234,7 +247,7 @@ function Approvals({ isHr }) {
                         decide.mutate({
                           id: r.id,
                           action: 'approve',
-                          outTime: isHr && r.stage === 'HR' ? outTimes[r.id] : undefined,
+                          outTime: r.stage === 'HR' ? outTimes[r.id] : undefined,
                         })
                       }
                     />
@@ -286,7 +299,7 @@ function Approvals({ isHr }) {
 export default function RegularisationScreen() {
   const router = useRouter();
   const [chosen, setTab] = useState('mine');
-  const { isHr, visible } = useApproverAccess();
+  const { visible } = useApproverAccess();
   // Web: the approvals card is not shown at all to someone who is not an approver.
   const tab = visible ? chosen : 'mine';
   return (
@@ -304,7 +317,7 @@ export default function RegularisationScreen() {
           />
         </View>
       ) : null}
-      {tab === 'mine' ? <MyRequests /> : <Approvals isHr={isHr} />}
+      {tab === 'mine' ? <MyRequests /> : <Approvals />}
       {tab === 'mine' ? <Fab onPress={() => router.push('/attendance/regularisation-new')} /> : null}
     </View>
   );

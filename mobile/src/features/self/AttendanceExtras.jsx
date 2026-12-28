@@ -8,10 +8,9 @@ import { LinkText } from './parts';
 
 const hhmm = (t) => (t ? String(t).slice(0, 5) : '');
 
-/** Time since the open punch. Server times are IST; the punch may belong to an earlier date (night shift). */
+/** Time since the open punch (`active_punch` of GET /attendance/today; it may be from an earlier date). */
 function elapsedSince(active) {
-  if (!active?.date || !active?.in_time) return '';
-  const start = Date.parse(`${active.date}T${String(active.in_time).slice(0, 8)}+05:30`);
+  const start = Date.parse(active?.punch_in ?? '');
   const now = Date.now();
   if (!Number.isFinite(start) || now < start) return '';
   const mins = Math.floor((now - start) / 60000);
@@ -54,8 +53,10 @@ export function ShiftNotes({ today }) {
   const c = useColors();
   const router = useRouter();
   if (!today) return null;
-  const { shift, active_punch: active } = today;
-  const elapsed = today.is_punched_in ? elapsedSince(active) : '';
+  const { shift } = today;
+  // active_punch has the punch-in instant only; its row in today_punches has the date and in time
+  const active = today.today_punches?.find((p) => p.id === today.active_punch?.id);
+  const elapsed = today.is_punched_in ? elapsedSince(today.active_punch) : '';
   const night = today.is_punched_in && active?.date && today.date && active.date !== today.date;
   const missed = today.missed_punch_outs?.length ?? 0;
   return (
