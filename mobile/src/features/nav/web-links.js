@@ -13,6 +13,7 @@ const SCREENS = {
   '/emp/handbook': '/handbook',
   '/emp/notices': '/notices',
   '/emp/movements': '/movements',
+  '/emp/warnings': '/warnings',
   '/emp/complaints': '/complaints',
   '/emp/referrals': '/referrals',
   '/emp/resignation': '/resignation',
@@ -23,6 +24,7 @@ const SCREENS = {
   '/emp/it-declaration': '/it-declaration',
   '/emp/tax': '/proof-of-investment',
   '/emp/reimbursements': '/my-claims',
+  '/emp/growth-reimbursements': '/reimbursements',
   '/emp/loans': '/my-loans',
   '/emp/goals': '/my-goals',
   '/emp/tasks': '/my-tasks',
@@ -37,6 +39,8 @@ const SCREENS = {
   '/org/leave': '/leave/approvals',
   '/org/timesheets': '/timesheets/approvals',
   '/org/team': '/team',
+  '/org/assets/assignments': '/my-assets/approvals',
+  '/org/claims/requests': '/reimbursements/approvals',
 };
 
 export function hrefForWeb(to) {

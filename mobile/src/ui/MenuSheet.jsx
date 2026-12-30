@@ -15,7 +15,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { create } from 'zustand';
 import { isScreenItem, useMenuItems } from '@/features/nav/menu';
-import { displayName, profileOf, useSession } from '@/store/session';
+import { displayName, keepAccessFresh, profileOf, useSession } from '@/store/session';
 import { MyAvatar } from './MyAvatar';
 import { useColors } from './theme';
 import { tone } from './tones';
@@ -33,6 +33,7 @@ const GROUP_TONE = {
   'group:pay': 'violet',
   'group:work': 'orange',
   'group:workplace': 'teal',
+  'group:support': 'blue',
   'group:career': 'slate',
   'group:assigned': 'green',
 };
@@ -79,6 +80,11 @@ export function MenuSheet() {
   const [sheetH, setSheetH] = useState(screenH * 0.8);
   // 0 = fully open; larger = pushed down by that many points.
   const y = useRef(new Animated.Value(screenH)).current;
+
+  // Web EmpSidebar: what the person may open is read again when the menu is shown.
+  useEffect(() => {
+    if (open) keepAccessFresh();
+  }, [open]);
 
   useEffect(() => {
     if (open) {

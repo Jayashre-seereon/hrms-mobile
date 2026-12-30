@@ -21,6 +21,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { errorMessage } from '@/lib/api';
 import { Card, ErrorText, Muted } from './components';
 import { SkeletonCard } from './dashboard';
+import { Enter } from './Enter';
 import { useColors } from './theme';
 /** Sets the header title of a stack screen. */
 export function Header({ title, right }) {
@@ -151,9 +152,9 @@ export function Select({ label, value, options, onChange, placeholder = 'Selectâ
         <Ionicons name={editIcon ? 'pencil-outline' : 'chevron-down'} size={editIcon ? 17 : 18} color={c.muted} />
       </Pressable>
       {error ? <Text style={{ color: c.danger, fontSize: 13 }}>{error}</Text> : null}
-      <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
+      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
         <Pressable style={styles.backdrop} onPress={() => setOpen(false)} />
-        <View style={[styles.sheet, { backgroundColor: c.card }]}>
+        <Enter from={360} fade={false} style={[styles.sheet, { backgroundColor: c.card }]}>
           <Text style={{ color: c.text, fontWeight: '700', fontSize: 16, marginBottom: 8 }}>{label}</Text>
           <ScrollView style={{ maxHeight: 420 }}>
             {options.length === 0 ? <Muted>No options</Muted> : null}
@@ -170,7 +171,7 @@ export function Select({ label, value, options, onChange, placeholder = 'Selectâ
               </Pressable>
             ))}
           </ScrollView>
-        </View>
+        </Enter>
       </Modal>
     </View>
   );

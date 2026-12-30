@@ -35,7 +35,8 @@ export default function RootLayout() {
       <QueryClientProvider client={queryClient}>
         <ThemeProvider value={navTheme(scheme === 'dark' ? DarkTheme : DefaultTheme, c)}>
           <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
-          <Stack screenOptions={{ headerShown: false }}>
+          {/* Signing in or out fades between the sign-in screen and the app. */}
+          <Stack screenOptions={{ headerShown: false, animation: 'fade' }}>
             <Stack.Protected guard={!signedIn}>
               <Stack.Screen name="login" />
             </Stack.Protected>

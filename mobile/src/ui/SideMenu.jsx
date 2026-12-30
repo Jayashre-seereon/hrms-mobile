@@ -5,8 +5,9 @@ import { Animated, Dimensions, Modal, Pressable, ScrollView, StyleSheet, Text, V
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { create } from 'zustand';
 import { useMenuItems } from '@/features/nav/menu';
-import { useSession } from '@/store/session';
+import { keepAccessFresh, useSession } from '@/store/session';
 import { BrandLogo } from './BrandLogo';
+import { Enter } from './Enter';
 import { useColors } from './theme';
 
 /** Open / close the side menu from anywhere (the ☰ button; the Menu tab opens the menu sheet instead). */
@@ -53,6 +54,11 @@ export function SideMenu() {
   const [expanded, setExpanded] = useState({});
   const [visible, setVisible] = useState(false);
   const x = useRef(new Animated.Value(-WIDTH)).current;
+
+  // Web EmpSidebar: what the person may open is read again when the menu is shown.
+  useEffect(() => {
+    if (open) keepAccessFresh();
+  }, [open]);
 
   useEffect(() => {
     if (open) {
@@ -148,31 +154,35 @@ export function SideMenu() {
                     ) : null}
                   </Pressable>
                   {isExpanded ? (
-                    <View style={[styles.sub, { borderLeftColor: c.sidebarBorder }]}>
-                      {kids.map((ch) => {
+                    <Enter from={-8} duration={180} style={[styles.sub, { borderLeftColor: c.sidebarBorder }]}>
+                      {kids.map((ch, n) => {
                         const on = ch.href === activeHref;
+                        // Web: assigned modules are listed under their section ("Time & Leave", "Work & Assets" …).
+                        const section = ch.section !== kids[n - 1]?.section ? ch.section : null;
                         return (
-                          <Pressable
-                            key={ch.id ?? ch.href}
-                            onPress={() => go(ch.href)}
-                            style={({ pressed }) => [
-                              styles.subItem,
-                              { backgroundColor: on ? c.sidebarActive : pressed ? c.sidebarAccent : 'transparent' },
-                            ]}>
-                            <Text
-                              numberOfLines={2}
-                              style={{
-                                color: on ? c.sidebarActiveText : c.sidebarText,
-                                fontWeight: on ? '700' : '500',
-                                fontSize: 13.5,
-                                opacity: on ? 1 : 0.9,
-                              }}>
-                              {ch.label}
-                            </Text>
-                          </Pressable>
+                          <View key={ch.id ?? ch.href}>
+                            {section ? <Text style={[styles.section, { color: c.sidebarMuted }]}>{section}</Text> : null}
+                            <Pressable
+                              onPress={() => go(ch.href)}
+                              style={({ pressed }) => [
+                                styles.subItem,
+                                { backgroundColor: on ? c.sidebarActive : pressed ? c.sidebarAccent : 'transparent' },
+                              ]}>
+                              <Text
+                                numberOfLines={2}
+                                style={{
+                                  color: on ? c.sidebarActiveText : c.sidebarText,
+                                  fontWeight: on ? '700' : '500',
+                                  fontSize: 13.5,
+                                  opacity: on ? 1 : 0.9,
+                                }}>
+                                {ch.label}
+                              </Text>
+                            </Pressable>
+                          </View>
                         );
                       })}
-                    </View>
+                    </Enter>
                   ) : null}
                 </View>
               );
@@ -221,5 +231,14 @@ const styles = StyleSheet.create({
   },
   sub: { marginLeft: 21, paddingLeft: 10, borderLeftWidth: 1, marginBottom: 4 },
   subItem: { paddingHorizontal: 10, paddingVertical: 8, borderRadius: 8, marginVertical: 1 },
+  section: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
+    paddingHorizontal: 10,
+    paddingTop: 8,
+    paddingBottom: 2,
+  },
   foot: { borderTopWidth: StyleSheet.hairlineWidth, paddingHorizontal: 10, paddingTop: 8 },
 });

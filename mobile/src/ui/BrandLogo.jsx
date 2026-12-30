@@ -30,14 +30,14 @@ export function BrandLogo({ dark = false, fixed = false, stacked = false, title 
             height: 78,
             borderRadius: 18,
             borderWidth: 1,
-            borderColor: c.gold,
+            borderColor: dark ? '#4FC5FE' : c.gold,
             backgroundColor: '#F7F7F7',
             alignItems: 'center',
             justifyContent: 'center',
             overflow: 'hidden',
           }}>
           {logo === failed ? (
-            <Text style={{ color: '#0B4F3A', fontWeight: '800', fontSize: 30 }}>W</Text>
+            <Text style={{ color: '#082998', fontWeight: '800', fontSize: 30 }}>W</Text>
           ) : (
             <Image
               source={{ uri: logo }}

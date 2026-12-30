@@ -34,13 +34,13 @@ export function Card({ children, style }) {
 }
 /**
  * `size="sm"` is the web's small button; `icon` is an Ionicons name drawn before the text (after it with `iconAfter`).
- * `color` = a custom fill for a primary button (the sign-in button uses the brand navy).
+ * `color` = a custom fill for a primary button (the sign-in button's blue), with white text.
  * `style` = extra box style (e.g. a lower height), applied last.
  */
 export function Button({ title, onPress, loading, disabled, variant = 'primary', size, icon, iconAfter, color, style }) {
   const c = useColors();
   const bg = variant === 'primary' ? color || c.primary : variant === 'danger' ? c.danger : 'transparent';
-  const fg = variant === 'outline' ? c.text : c.primaryText;
+  const fg = variant === 'outline' ? c.text : variant === 'primary' && color ? '#FFFFFF' : c.primaryText;
   const small = size === 'sm';
   return (
     <Pressable

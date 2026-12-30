@@ -8,7 +8,7 @@
     "scheme": "hrms",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "icon": "./assets/expo.icon",
+      "icon": "./assets/images/icon.png",
       "bundleIdentifier": "com.hrms.mobile",
       "supportsTablet": true
     },
@@ -36,7 +36,7 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#0B4F3A",
+          "backgroundColor": "#082998",
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 192
         }
