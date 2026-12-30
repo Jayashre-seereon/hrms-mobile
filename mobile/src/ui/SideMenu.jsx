@@ -7,6 +7,7 @@ import { create } from 'zustand';
 import { useMenuItems } from '@/features/nav/menu';
 import { keepAccessFresh, useSession } from '@/store/session';
 import { BrandLogo } from './BrandLogo';
+import { Enter } from './Enter';
 import { useColors } from './theme';
 
 /** Open / close the side menu from anywhere (the ☰ button; the Menu tab opens the menu sheet instead). */
@@ -153,7 +154,7 @@ export function SideMenu() {
                     ) : null}
                   </Pressable>
                   {isExpanded ? (
-                    <View style={[styles.sub, { borderLeftColor: c.sidebarBorder }]}>
+                    <Enter from={-8} duration={180} style={[styles.sub, { borderLeftColor: c.sidebarBorder }]}>
                       {kids.map((ch, n) => {
                         const on = ch.href === activeHref;
                         // Web: assigned modules are listed under their section ("Time & Leave", "Work & Assets" …).
@@ -181,7 +182,7 @@ export function SideMenu() {
                           </View>
                         );
                       })}
-                    </View>
+                    </Enter>
                   ) : null}
                 </View>
               );

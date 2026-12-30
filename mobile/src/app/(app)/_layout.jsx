@@ -29,6 +29,8 @@ const TITLES = {
   'reimbursements/approvals': 'Reimbursement requests',
   'reimbursements/[id]': 'Reimbursement',
 };
+/** Forms to fill in: they rise from the bottom and go back down. Every other screen comes from the right and returns there. */
+const FORM = /(^|[/-])(new|new-for|apply)$/;
 const SEGMENT = { new: 'New', edit: 'Edit', form: 'Details', '[id]': 'Details', index: '' };
 /** "helpdesk/index" → "Helpdesk"; "[type]/[id]" → "Details" — never the raw file path. */
 function titleOf(name) {
@@ -61,6 +63,7 @@ export default function AppLayout() {
         screenOptions={({ route }) => ({
           title: titleOf(route.name),
           headerShown: true,
+          animation: FORM.test(route.name) ? 'slide_from_bottom' : 'ios_from_right',
           headerStyle: { backgroundColor: c.card },
           headerTintColor: c.text,
           headerTitleStyle: { fontWeight: '600' },

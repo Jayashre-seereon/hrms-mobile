@@ -18,6 +18,8 @@ export default function TabsLayout() {
       screenLayout={({ children }) => <ScreenBackdrop>{children}</ScreenBackdrop>}
       screenOptions={{
         headerShown: false,
+        // The tabs slide a little towards the side of the tab that was tapped.
+        animation: 'shift',
         tabBarActiveTintColor: c.primary,
         tabBarLabelStyle: { fontWeight: '600', fontSize: 11 },
         tabBarInactiveTintColor: c.muted,

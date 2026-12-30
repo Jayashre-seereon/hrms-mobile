@@ -6,6 +6,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { StatusBar } from 'expo-status-bar';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Enter } from './Enter';
 
 export const BLUE = { sky: '#4FC5FE', bright: '#1767F0', main: '#0945D8', deep: '#082998', night: '#020C3B' };
 
@@ -36,7 +37,7 @@ export function AuthScreen({ children }) {
       <SafeAreaView style={{ flex: 1 }}>
         <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-            <View style={styles.column}>{children}</View>
+            <Enter duration={450} style={styles.column}>{children}</Enter>
           </ScrollView>
         </KeyboardAvoidingView>
       </SafeAreaView>
