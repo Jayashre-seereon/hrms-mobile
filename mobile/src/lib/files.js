@@ -44,14 +44,10 @@ function bytesToText(buf) {
   return s;
 }
 
-/**
- * GET a PDF through the api client (token refresh included) and save it with saveBytes: share sheet on a phone,
- * browser download on web. Saved under the server's file name, else `fallbackName`. Returns the file name.
- */
-export async function downloadPdf(path, { params, fallbackName = 'document.pdf' } = {}) {
-  let res;
+/** GET a file through the api client; a refused call keeps the server's message readable (errorMessage). */
+async function getBytes(path, config) {
   try {
-    res = await api.get(path, { params, responseType: 'arraybuffer', headers: { Accept: 'application/pdf' } });
+    return await api.get(path, { ...config, responseType: 'arraybuffer' });
   } catch (error) {
     // The error body is an ArrayBuffer too — read the backend's `detail` out of it.
     const body = error?.response?.data;
@@ -64,9 +60,27 @@ export async function downloadPdf(path, { params, fallbackName = 'document.pdf' 
     }
     throw error;
   }
+}
+
+/**
+ * GET a PDF through the api client (token refresh included) and save it with saveBytes: share sheet on a phone,
+ * browser download on web. Saved under the server's file name, else `fallbackName`. Returns the file name.
+ */
+export async function downloadPdf(path, { params, fallbackName = 'document.pdf' } = {}) {
+  const res = await getBytes(path, { params, headers: { Accept: 'application/pdf' } });
   const disposition = res.headers?.['content-disposition'] || '';
   const m = disposition.match(/filename\*=UTF-8''([^;]+)|filename="?([^";]+)"?/i);
   const filename = decodeURIComponent(m?.[1] || m?.[2] || fallbackName);
   await saveBytes(res.data, filename, 'application/pdf');
   return filename;
+}
+
+/**
+ * GET an attachment of any type whose name is already known (its stored address is private, so it is read through the
+ * API) and hand it over like downloadPdf does.
+ */
+export async function downloadFile(path, name) {
+  const res = await getBytes(path, { headers: { Accept: '*/*' }, timeout: 120000 });
+  const type = String(res.headers?.['content-type'] || 'application/octet-stream').split(';')[0].trim();
+  await saveBytes(res.data, name || 'attachment', type);
 }

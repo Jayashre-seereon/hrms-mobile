@@ -1,6 +1,6 @@
 {
   "master-data": ["/org/masters"],
-  "employee": ["/org/employees", "/org/team", "/org/departments", "/org/designations", "/org/grades", "/org/categories", "/org/sections","/emp/movements","/emp/warnings"],
+  "employee": ["/org/employees", "/org/employees/resignations", "/org/employees/full-and-final", "/org/team", "/org/departments", "/org/designations", "/org/grades", "/org/categories", "/org/sections","/emp/movements","/emp/warnings"],
   "attendance": ["/org/attendance", "/emp/attendance", "/emp/holidays"],
   "leave": ["/org/leave", "/emp/leave"],
   "payroll": [
@@ -15,13 +15,13 @@
     "/emp/tax",
     "/emp/loans"
   ],
-  "expense": ["/org/claims", "/org/expenditure", "/emp/reimbursements"],
+  "expense": ["/org/expenses", "/org/claims", "/org/claims/requests", "/org/expenditure", "/emp/reimbursements"],
   "performance": ["/org/performance", "/org/goals", "/emp/goals", "/emp/appraisals", "/emp/reviews", "/emp/growth-reimbursements"],
   "recruitment": ["/org/recruitment", "/emp/referrals"],
   "learning": ["/org/training", "/emp/training"],
   "engagement": ["/org/announcements", "/emp/notices"],
   "tours": ["/org/tours", "/emp/tours"],
-  "assets": ["/org/assets", "/org/asset-rollup", "/emp/assets"],
+  "assets": ["/org/assets", "/org/assets/assignments", "/org/asset-rollup", "/emp/assets"],
   "helpdesk": ["/helpdesk", "/emp/complaints"],
   "compliance": ["/org/compliance", "/org/grievances"],
   "analytics": ["/org/reports", "/emp/reports-analytics"],

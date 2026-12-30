@@ -26,12 +26,15 @@ const moduleGrantedByRole = (key, assigned, permissions) =>
     (m) => m?.key === key && (m.submodules ?? []).some((s) => (s.screens ?? []).some((sc) => sc.view)),
   ) || permissions.some((p) => String(p).startsWith(`${key}.`));
 
+/** Web OWN_DATA_ROUTES: an employee's own movements and warnings are open whatever modules their roles list. */
+const OWN_DATA_PAGES = ['/emp/movements', '/emp/warnings'];
+
 /**
  * Web useModuleAccess: a screen of a module the company has not enabled is left out. Admins skip the module check
  * (as on the web); other people also get any page a screen granted with View opens.
  */
 function moduleOn(me, webPath) {
-  if (webPath === '/emp/movements') return true;
+  if (OWN_DATA_PAGES.includes(webPath)) return true;
   const modules = me?.permitted_modules ?? me?.user?.permitted_modules;
   if (!Array.isArray(modules)) return true; // an older /me without the list: the server decides
   const admin = isAdminRole(roleOf(me));
@@ -62,6 +65,8 @@ const ASSIGNED_ICONS = {
   workplace: 'megaphone-outline',
   configuration: 'business-outline',
   'career-exit': 'exit-outline',
+  assets: 'cube-outline',
+  reimbursement: 'receipt-outline',
 };
 /** Web EmpSidebar: Resignation Approvals is listed only for roles holding one of its tabs (the server decides what it lists). */
 const RESIGNATION_APPROVAL_SCREENS = [
@@ -78,9 +83,9 @@ const GRANTED_ORG_PAGES = [
 ];
 
 /**
- * Web "Assigned modules": what a plain employee's roles grant, listed in the employee menu, one entry per module
- * (as in the web EmpSidebar). Only pages this app has are listed (leave / timesheet approvals and My Team for
- * managers): the other organisation pages are in the web portal.
+ * Web "Assigned modules": what a plain employee's roles grant, listed in the employee menu, one entry per sidebar
+ * item of the Permission Matrix (as in the web EmpSidebar). Only pages this app has are listed (web-links.js: the
+ * leave, timesheet, asset and reimbursement approvals, and My Team): the other organisation pages are in the web portal.
  */
 function assignedGroup(me, webRole) {
   const roles = Array.isArray(me?.roles) ? me.roles : [];
@@ -88,33 +93,38 @@ function assignedGroup(me, webRole) {
     roles.length > 0 && roles.every((r) => /^employee[\s-]*self[\s-]*service$/i.test(String(r?.name ?? '').trim()));
   if (String(webRole ?? '').trim().toLowerCase() !== 'employee' || selfServiceOnly) return null;
   const seen = new Set();
-  const link = (to, label, icon, id) => {
+  // Two grants can open one page (the web then lists it twice); here each page is listed once.
+  const link = (to, label, icon, section) => {
     const href = hrefForWeb(to);
-    if (!href || href === '/' || seen.has(`${id}|${href}`)) return [];
-    seen.add(`${id}|${href}`);
-    return [{ icon, label, href, id: `${id}|${href}` }];
+    if (!href || href === '/' || seen.has(href)) return [];
+    seen.add(href);
+    return [{ icon, label, href, section, id: `assigned|${href}` }];
   };
 
   let items;
   if (Array.isArray(me?.assigned_modules)) {
     const screens = assignedScreens({ assignedModules: me.assigned_modules });
-    items = [...new Set(screens.map((sc) => sc.module))].flatMap((moduleKey) => {
+    const groupOf = (sc) => `${sc.module}::${sc.moduleLabel ?? ''}`;
+    items = [...new Set(screens.map(groupOf))].flatMap((group) => {
+      const moduleKey = group.split('::')[0];
       const list = screens
-        .filter((sc) => sc.module === moduleKey)
+        .filter((sc) => groupOf(sc) === group)
         .map((sc) => ({ ...sc, to: sc.to ?? sc.alt }))
-        .filter((sc) => sc.to);
+        // Web: a flow role keeps its grant when the company switches Assets off; its approval page is closed then.
+        .filter((sc) => sc.to && (sc.module !== 'assets' || (me.permitted_modules ?? []).includes('assets')));
       if (!list.length) return [];
       const icon = ASSIGNED_ICONS[moduleKey] ?? 'business-outline';
       const label = list[0].moduleLabel ?? list[0].label;
+      const section = list[0].section;
       if (moduleKey === 'employee') {
         const main = list.find((sc) => pageOf(sc.to) === '/org/employees') ?? list[0];
-        return link(main.to, label, icon, moduleKey);
+        return link(main.to, label, icon, section);
       }
       if (new Set(list.map((sc) => pageOf(sc.to))).size === 1)
-        return link(list[0].to, label, icon, moduleKey);
+        return link(list[0].to, label, icon, section);
       return [
-        ...link(list[0].to, label, icon, moduleKey),
-        ...list.slice(1).flatMap((sc) => link(sc.to, sc.label, icon, sc.id ?? sc.label)),
+        ...link(list[0].to, label, icon, section),
+        ...list.slice(1).flatMap((sc) => link(sc.to, sc.label, icon, section)),
       ];
     });
   } else {
@@ -122,7 +132,7 @@ function assignedGroup(me, webRole) {
     const granted = grantedModules({ permissions: permissionsOf(me) });
     items = GRANTED_ORG_PAGES.filter((i) => granted.has(moduleOfRoute(i.web)))
       .filter((i) => canOpen(webRole, i.web) && moduleOn(me, i.web))
-      .flatMap((i) => link(i.web, i.label, 'apps-outline', i.label));
+      .flatMap((i) => link(i.web, i.label, 'apps-outline'));
   }
   return items.length ? { label: 'Assigned modules', items } : null;
 }
@@ -197,15 +207,20 @@ function employeeItems(me, webRole) {
       // Web ROLE_EMP_NAV: only the admin / CXO / HR / HOD / Manager roles list /emp/reviews.
       emp('/emp/reviews', 'people-outline', 'Team Reviews', '/team-reviews'),
       emp('/emp/training', 'school-outline', 'My Trainings', '/my-training'),
+      // The web lists the reimbursements page here too, next to Claims & Insurance.
+      emp('/emp/growth-reimbursements', 'receipt-outline', 'Reimbursements', '/reimbursements'),
     ]),
     folder('workplace', 'megaphone-outline', 'Workplace', [
       emp('/emp/notices', 'megaphone-outline', 'Notices & Circulars', '/notices'),
       emp('/helpdesk', 'help-buoy-outline', 'Helpdesk', '/helpdesk'),
-      emp('/emp/complaints', 'chatbubble-ellipses-outline', 'Raise a Grievance', '/complaints'),
       emp('/emp/referrals', 'person-add-outline', 'Refer a Candidate', '/referrals'),
+    ]),
+    folder('support', 'headset-outline', 'Support', [
+      emp('/emp/complaints', 'chatbubble-ellipses-outline', 'Complaint Management', '/complaints'),
     ]),
     folder('career', 'exit-outline', 'Career & Exit', [
       emp('/emp/movements', 'git-compare-outline', 'My Movements & Letters', '/movements'),
+      emp('/emp/warnings', 'alert-circle-outline', 'My Warnings', '/warnings'),
       emp('/emp/resignation', 'exit-outline', 'Resignation & Exit', '/resignation'),
       emp(
         '/emp/resignation-approvals',

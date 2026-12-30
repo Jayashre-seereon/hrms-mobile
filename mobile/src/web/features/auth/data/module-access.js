@@ -264,6 +264,33 @@ const SELF_SCREEN_ROUTES = {
   policies: "/emp/handbook",
 };
 
+// The asset approval page. It has no screen of its own on the Permission Matrix, so it is listed from the screens
+// that lead to it: any Asset Lifecycle screen, or Approve on the flow screen (given to a role holding a flow step).
+const ASSET_ASSIGNMENTS_ROUTE = "/org/assets/assignments";
+
+function assetAssignmentsEntry(screens) {
+  const lifecycle = screens.some((sc) => String(sc.id).startsWith("assets.asset-lifecycle."));
+  const approver = screens.some(
+    (sc) =>
+      sc.id === "master-data.assets.asset-flow" &&
+      sc.actions.some((action) => actionSlug(action) === "approve"),
+  );
+  if (!lifecycle && !approver) return null;
+  return {
+    id: "assets.assignment-requests",
+    label: "Assignment Requests",
+    moduleLabel: lifecycle ? "Asset Lifecycle" : "Assignment Requests",
+    section: "Work & Assets",
+    module: "assets",
+    to: ASSET_ASSIGNMENTS_ROUTE,
+    alt: null,
+    view: true,
+    edit: false,
+    delete: false,
+    actions: ["View"],
+  };
+}
+
 const SIDEBAR_SECTION_BY_MODULE = {
   overview: "Overview",
   "master-data": "Overview",
@@ -388,6 +415,9 @@ export function assignedScreens(s = useSessionStore.getState()) {
       });
     }
   }
+  // after the module's own screens, so it is listed under "Asset Lifecycle" (the sort below is stable)
+  const assignments = assetAssignmentsEntry(out);
+  if (assignments) out.push(assignments);
   const ordered = out.sort(
     (a, b) =>
       SIDEBAR_SECTION_ORDER.indexOf(a.section) - SIDEBAR_SECTION_ORDER.indexOf(b.section),

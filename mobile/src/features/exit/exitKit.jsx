@@ -328,7 +328,6 @@ export function StepTrack({ steps }) {
  * line. `rolesOf(key)`: the roles of a step when the item does not name them.
  */
 export function ExitTimeline({ r, rolesOf }) {
-  const c = useColors();
   const nodes = [{ key: 'submitted', title: 'Submitted', state: 'done', icon: 'paper-plane', note: dayText(r.submitted_at) }];
   let reached = false;
   for (const st of r.steps ?? []) {
@@ -380,7 +379,15 @@ export function ExitTimeline({ r, rolesOf }) {
   } else if (r.status === 'Pending') {
     nodes.push({ key: 'notice', title: 'Notice period', state: 'waiting', note: 'Starts with the final approval' });
   }
+  return <Timeline nodes={nodes} />;
+}
 
+/**
+ * Steps down a line, each with its state's dot. `nodes`: [{ key, title, state, icon?, tag?, note?, remark? }] with
+ * state "done" | "current" | "waiting" | "failed" | "withdrawn" | "skipped".
+ */
+export function Timeline({ nodes }) {
+  const c = useColors();
   const [green] = tone(c, 'green');
   const [gold, goldSoft] = tone(c, 'gold');
   const [red] = tone(c, 'red');

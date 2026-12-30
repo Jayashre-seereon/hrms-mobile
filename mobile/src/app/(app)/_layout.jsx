@@ -1,4 +1,7 @@
+import { focusManager } from '@tanstack/react-query';
 import { Stack } from 'expo-router';
+import { useEffect } from 'react';
+import { keepAccessFresh } from '@/store/session';
 import { ScreenBackdrop } from '@/ui/Backdrop';
 import { MenuSheet } from '@/ui/MenuSheet';
 import { SideMenu } from '@/ui/SideMenu';
@@ -12,10 +15,19 @@ const TITLES = {
   'timesheets/approvals': 'Timesheet approvals',
   'attendance/history': 'Attendance history',
   'attendance/punches': 'My punches',
+  warnings: 'My Warnings',
   resignation: 'Resignation & Exit',
   'resignation/apply': 'Apply for resignation',
   'resignation-approvals': 'Resignation approvals',
   'resignation-approvals/fnf/[id]': 'Full & Final',
+  'my-assets/new': 'Request an asset',
+  'my-assets/approvals': 'Assignment requests',
+  'my-assets/[id]': 'Asset request',
+  'my-claims': 'Claims & Insurance',
+  'reimbursements/new': 'New reimbursement',
+  'reimbursements/new-for': 'New claim',
+  'reimbursements/approvals': 'Reimbursement requests',
+  'reimbursements/[id]': 'Reimbursement',
 };
 const SEGMENT = { new: 'New', edit: 'Edit', form: 'Details', '[id]': 'Details', index: '' };
 /** "helpdesk/index" → "Helpdesk"; "[type]/[id]" → "Details" — never the raw file path. */
@@ -40,6 +52,8 @@ export const unstable_settings = { anchor: '(tabs)' };
  */
 export default function AppLayout() {
   const c = useColors();
+  // Back in the app: the menu follows roles and modules changed meanwhile (lib/queryClient links focus to AppState).
+  useEffect(() => focusManager.subscribe((focused) => focused && keepAccessFresh()), []);
   return (
     <>
       <Stack

@@ -87,6 +87,7 @@ export const useSession = create((set, get) => ({
   },
   async refreshMe() {
     const me = await getMe();
+    if (get().status === 'signedOut') return; // signed out while the answer was on its way
     if (notForThisApp(me)) {
       // e.g. an admin-only account that had to change its password first: /me is only complete now.
       await get().signOut();
@@ -107,22 +108,33 @@ export const useSession = create((set, get) => ({
   },
 }));
 let accessRefresh = null;
+let accessReadAt = 0;
+/** Web refreshAccess: GET /me again, one at a time. */
+function refreshAccess() {
+  if (accessRefresh || useSession.getState().status !== 'signedIn') return;
+  accessReadAt = Date.now();
+  accessRefresh = useSession
+    .getState()
+    .refreshMe()
+    .catch(() => {})
+    .finally(() => {
+      accessRefresh = null;
+    });
+}
+/**
+ * Roles or company modules may have been changed since sign-in, and the app can stay open for days. The web reads
+ * GET /me whenever its sidebar loads; here it is read when a menu opens or the app comes back, at most every 15 s.
+ */
+export function keepAccessFresh() {
+  if (Date.now() - accessReadAt > 15_000) refreshAccess();
+}
 setApiHandlers({
   onSignedOut: () => {
     useSession.getState().signOut();
   },
   onPasswordChangeRequired: () => useSession.setState({ mustChangePassword: true }),
   // Web refreshAccess: after a token refresh or a "permission denied", GET /me again (one at a time).
-  onAccessChanged: () => {
-    if (accessRefresh || useSession.getState().status !== 'signedIn') return;
-    accessRefresh = useSession
-      .getState()
-      .refreshMe()
-      .catch(() => {})
-      .finally(() => {
-        accessRefresh = null;
-      });
-  },
+  onAccessChanged: refreshAccess,
 });
 /** Flattens the different /me shapes (top level, .user, .employee) into one profile object. */
 export function profileOf(me) {
