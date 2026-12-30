@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, View } from 'react-native';
+import { View } from 'react-native';
 import { errorMessage } from '@/lib/api';
 import { useSession } from '@/store/session';
+import { AuthScreen, BLUE } from '@/ui/AuthScreen';
 import { BrandLogo } from '@/ui/BrandLogo';
-import { Button, Card, ErrorText, Field, Muted, Screen } from '@/ui/components';
+import { Button, Card, ErrorText, Field, Muted } from '@/ui/components';
 export default function LoginScreen() {
   const signIn = useSession((s) => s.signIn);
   // Why the last session was closed (e.g. an admin-only account), until the next try.
@@ -41,38 +42,36 @@ export default function LoginScreen() {
     }
   }
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <Screen>
-        <View style={{ marginTop: 40, marginBottom: 12, gap: 8, alignItems: 'center' }}>
-          <BrandLogo fixed stacked />
-          <Muted style={{ textAlign: 'center' }}>Employee self-service · sign in with your work account</Muted>
-        </View>
-        <Card style={{ gap: 16 }}>
-          <Field
-            label="Email or Employee ID"
-            value={identifier}
-            onChangeText={setIdentifier}
-            autoCapitalize="none"
-            autoCorrect={false}
-            keyboardType="email-address"
-            textContentType="username"
-            placeholder="you@company.com"
-          />
-          <Field
-            label="Password"
-            value={password}
-            onChangeText={setPassword}
-            secureTextEntry
-            revealable
-            textContentType="password"
-            placeholder="••••••••"
-            onSubmitEditing={submit}
-            returnKeyType="go"
-          />
-          <ErrorText>{error || notice}</ErrorText>
-          <Button title="Sign in" onPress={submit} loading={busy} color="#2B387D" />
-        </Card>
-      </Screen>
-    </KeyboardAvoidingView>
+    <AuthScreen>
+      <View style={{ gap: 8, alignItems: 'center' }}>
+        <BrandLogo fixed stacked dark />
+        <Muted style={{ textAlign: 'center', color: '#D6E6FF' }}>Employee self-service · sign in with your work account</Muted>
+      </View>
+      <Card style={{ gap: 16 }}>
+        <Field
+          label="Email or Employee ID"
+          value={identifier}
+          onChangeText={setIdentifier}
+          autoCapitalize="none"
+          autoCorrect={false}
+          keyboardType="email-address"
+          textContentType="username"
+          placeholder="you@company.com"
+        />
+        <Field
+          label="Password"
+          value={password}
+          onChangeText={setPassword}
+          secureTextEntry
+          revealable
+          textContentType="password"
+          placeholder="••••••••"
+          onSubmitEditing={submit}
+          returnKeyType="go"
+        />
+        <ErrorText>{error || notice}</ErrorText>
+        <Button title="Sign in" onPress={submit} loading={busy} color={BLUE.main} />
+      </Card>
+    </AuthScreen>
   );
 }

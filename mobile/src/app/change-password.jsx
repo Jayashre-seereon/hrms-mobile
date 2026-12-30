@@ -1,8 +1,10 @@
 import { useState } from 'react';
+import { Text, View } from 'react-native';
 import { changeMyPassword } from '@/api/auth';
 import { errorMessage } from '@/lib/api';
 import { useSession } from '@/store/session';
-import { Button, Card, ErrorText, Field, Muted, Screen, Title } from '@/ui/components';
+import { AuthScreen, BLUE } from '@/ui/AuthScreen';
+import { Button, Card, ErrorText, Field, Muted } from '@/ui/components';
 /** Shown after login when the account has a temporary / admin-reset password (same rule as the web app). */
 export default function ChangePasswordScreen() {
   const passwordChanged = useSession((s) => s.passwordChanged);
@@ -27,17 +29,19 @@ export default function ChangePasswordScreen() {
     }
   }
   return (
-    <Screen>
-      <Title>Set a new password</Title>
-      <Muted>You signed in with a temporary password. Choose a new one to continue.</Muted>
+    <AuthScreen>
+      <View style={{ gap: 6 }}>
+        <Text style={{ color: '#FFFFFF', fontSize: 24, fontWeight: '700' }}>Set a new password</Text>
+        <Muted style={{ color: '#D6E6FF' }}>You signed in with a temporary password. Choose a new one to continue.</Muted>
+      </View>
       <Card style={{ gap: 16 }}>
         <Field label="Current (temporary) password" value={current} onChangeText={setCurrent} secureTextEntry />
         <Field label="New password" value={next} onChangeText={setNext} secureTextEntry />
         <Field label="Confirm new password" value={confirm} onChangeText={setConfirm} secureTextEntry />
         <ErrorText>{error}</ErrorText>
-        <Button title="Save password" onPress={submit} loading={busy} />
+        <Button title="Save password" onPress={submit} loading={busy} color={BLUE.main} />
         <Button title="Sign out" variant="outline" onPress={signOut} />
       </Card>
-    </Screen>
+    </AuthScreen>
   );
 }
